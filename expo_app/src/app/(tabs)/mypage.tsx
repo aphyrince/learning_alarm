@@ -1,10 +1,10 @@
 import { View, Text } from 'react-native';
 import React from 'react';
 
-export default function NavBar() {
+export default function MyPageScreen() {
     return (
         <View>
-            <Text>NavBar</Text>
+            <Text>MyPage</Text>
         </View>
     );
 }

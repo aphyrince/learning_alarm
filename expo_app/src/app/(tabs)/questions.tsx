@@ -1,10 +1,10 @@
 import { View, Text } from 'react-native';
 import React from 'react';
 
-export default function HistoryScreen() {
+export default function QuestionsScreen() {
     return (
         <View>
-            <Text>History</Text>
+            <Text>Questions</Text>
         </View>
     );
 }

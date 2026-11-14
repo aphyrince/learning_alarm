@@ -1,10 +1,10 @@
 import { View, Text } from 'react-native';
 import React from 'react';
 
-export default function SettingScreen() {
+export default function HomeScreen() {
     return (
         <View>
-            <Text>Setting</Text>
+            <Text>Home</Text>
         </View>
     );
 }

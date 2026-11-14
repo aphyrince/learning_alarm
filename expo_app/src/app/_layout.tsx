@@ -1,6 +1,7 @@
 import '@/global.css';
-import { Stack } from 'expo-router';
+import { Stack, Tabs } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function RootLayout() {
-    return <Stack screenOptions={{ headerShown: false }} />;
+    return <Stack />;
 }
