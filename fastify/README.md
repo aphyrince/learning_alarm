@@ -25,7 +25,7 @@ DB 이름은 URI에 포함된 이름과 무관하게 `studyalarm1_dev`로 지정
 
 - `src/server.ts`: DB 플러그인 등록과 로컬 서버 실행
 - `src/app.ts`: Fastify 생성, 공통 플러그인과 라우트 등록
-- `src/plugins/`: MongoDB 연결·종료와 공통 오류 처리
+- `src/plugins/`: MongoDB 연결 캐싱·종료(`connectDB.ts`, `database.ts`)와 공통 오류 처리
 - `src/routes/`: 사용자, 문제, 공지, 알람, 코인 도메인별 API
 - `src/schemas/`: 컬렉션별 Mongoose 모델 및 공통 스키마 옵션
 - `src/utils/validation.ts`: 라우트에서 공유하는 요청 검증 규칙
