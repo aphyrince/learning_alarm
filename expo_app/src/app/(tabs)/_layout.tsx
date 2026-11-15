@@ -57,7 +57,7 @@ export default function TabLayout() {
             />
             {/* <Tabs.Screen name='statistics' /> */}
             <Tabs.Screen
-                name='mypage'
+                name='setting'
                 options={{
                     title: '설정',
                     tabBarIcon: ({ color, size }) => (
