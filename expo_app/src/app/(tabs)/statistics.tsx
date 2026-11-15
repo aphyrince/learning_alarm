@@ -1,10 +1,13 @@
 import { View, Text } from 'react-native';
 import React from 'react';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function StatisticsScreen() {
     return (
-        <View>
-            <Text>Statistics</Text>
-        </View>
+        <SafeAreaView className='bg-background' edges={['top']}>
+            <View className='w-full h-full bg-background p-4 pb-0 gap-4 overflow-auto'>
+                <Text>MyPage</Text>
+            </View>
+        </SafeAreaView>
     );
 }
