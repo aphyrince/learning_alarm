@@ -1,12 +1,12 @@
 import mongoose, { Schema } from 'mongoose';
-import { options, requiredDate, requiredString } from './common.js';
+import { options, requiredDate, requiredRef, requiredString } from './common.js';
 
 export const QuestionAttempt = mongoose.model(
     'QuestionAttempt',
     new Schema(
         {
-            userId: requiredString,
-            questionId: requiredString,
+            userId: requiredRef('User'),
+            questionId: requiredRef('Question'),
             submittedAnswer: requiredString,
             isCorrect: { type: Boolean, required: true },
             solvedAt: requiredDate,

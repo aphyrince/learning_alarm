@@ -1,13 +1,13 @@
 import mongoose, { Schema } from 'mongoose';
-import { options, requiredDate, requiredString } from './common.js';
+import { options, requiredDate, requiredRef, requiredString } from './common.js';
 
 export const AlarmHistory = mongoose.model(
     'AlarmHistory',
     new Schema(
         {
             alarmId: requiredString,
-            userId: requiredString,
-            questionId: requiredString,
+            userId: requiredRef('User'),
+            questionId: requiredRef('Question'),
             result: requiredString,
             startedAt: requiredDate,
             completedAt: requiredDate,

@@ -6,6 +6,7 @@ import { Question } from '../dist/schemas/question.js';
 import { QuestionAttempt } from '../dist/schemas/questionAttempt.js';
 import { CoinAccount } from '../dist/schemas/coinAccount.js';
 import { Payment } from '../dist/schemas/payment.js';
+import { AlarmHistory } from '../dist/schemas/alarmHistory.js';
 import { Notice } from '../dist/schemas/notice.js';
 
 const app = buildApp();
@@ -105,6 +106,20 @@ test('filters financial reads by user and does not expose writes', async () => {
     } finally {
         account.mock.restore(); payments.mock.restore();
     }
+});
+
+test('reference columns are ObjectId refs and serialize as id strings', () => {
+    assert.equal(QuestionAttempt.schema.path('userId').options.ref, 'User');
+    assert.equal(QuestionAttempt.schema.path('questionId').options.ref, 'Question');
+    assert.equal(Payment.schema.path('userId').options.ref, 'User');
+    assert.equal(AlarmHistory.schema.path('alarmId').instance, 'String');
+    const attempt = new QuestionAttempt({
+        userId, questionId, submittedAnswer: 'a', isCorrect: true,
+        solvedAt: new Date(), solveTime: 1,
+    });
+    const json = JSON.parse(JSON.stringify(attempt));
+    assert.equal(json.userId, userId);
+    assert.equal(json.questionId, questionId);
 });
 
 test('serializes ids and dates in the app shape', () => {
