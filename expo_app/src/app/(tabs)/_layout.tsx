@@ -3,7 +3,7 @@ import React from 'react';
 import { Tabs } from 'expo-router';
 import { TabsScreen } from 'expo-router/build/native-tabs/NativeTabsView.shared.js';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { House, LibraryBig, Settings } from 'lucide-react-native';
+import { AlarmClock, House, LibraryBig, Settings } from 'lucide-react-native';
 import { useColorScheme, useUnstableNativeVariable } from 'nativewind';
 import { themes } from '@/constants/theme';
 import { TabBarIcon } from 'expo-router/build/react-navigation/bottom-tabs/views/TabBarIcon.js';
@@ -40,9 +40,9 @@ export default function TabLayout() {
             <Tabs.Screen
                 name='index'
                 options={{
-                    title: '홈',
+                    title: '알람',
                     tabBarIcon: ({ color, size }) => (
-                        <House color={color} size={size} />
+                        <AlarmClock color={color} size={size} />
                     ),
                 }}
             />
