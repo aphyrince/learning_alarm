@@ -7,6 +7,7 @@ import { QuestionAttempt } from '../dist/schemas/questionAttempt.js';
 import { CoinAccount } from '../dist/schemas/coinAccount.js';
 import { Payment } from '../dist/schemas/payment.js';
 import { AlarmHistory } from '../dist/schemas/alarmHistory.js';
+import { Password } from '../dist/schemas/password.js';
 import { Notice } from '../dist/schemas/notice.js';
 
 const app = buildApp();
@@ -120,6 +121,14 @@ test('reference columns are ObjectId refs and serialize as id strings', () => {
     const json = JSON.parse(JSON.stringify(attempt));
     assert.equal(json.userId, userId);
     assert.equal(json.questionId, questionId);
+});
+
+test('password model is unique per user and never serializes the password', () => {
+    assert.equal(Password.schema.path('userId').options.ref, 'User');
+    assert.equal(Password.schema.path('userId').options.unique, true);
+    assert.equal(Password.schema.path('password').options.select, false);
+    const json = JSON.parse(JSON.stringify(new Password({ userId, password: 'hashed' })));
+    assert.deepEqual(json, { userId });
 });
 
 test('serializes ids and dates in the app shape', () => {
