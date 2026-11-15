@@ -1,12 +1,58 @@
 import assert from 'node:assert/strict';
 import { after, test, mock } from 'node:test';
 import { buildApp } from '../dist/app.js';
-import { User, Question, QuestionAttempt, CoinAccount, Payment } from '../dist/models.js';
+import { User } from '../dist/schemas/user.js';
+import { Question } from '../dist/schemas/question.js';
+import { QuestionAttempt } from '../dist/schemas/questionAttempt.js';
+import { CoinAccount } from '../dist/schemas/coinAccount.js';
+import { Payment } from '../dist/schemas/payment.js';
+import { Notice } from '../dist/schemas/notice.js';
 
 const app = buildApp();
 const userId = '507f1f77bcf86cd799439011';
 const questionId = '507f1f77bcf86cd799439012';
 after(async () => { await app.close(); });
+
+test('registers the existing routes from each domain', async () => {
+    await app.ready();
+    const routes = [
+        ['GET', '/health'],
+        ['POST', '/users'], ['GET', '/users/:id'],
+        ['GET', '/questions'], ['GET', '/questions/:id'], ['POST', '/questions'],
+        ['GET', '/question-attempts'], ['POST', '/question-attempts'],
+        ['GET', '/notices'], ['GET', '/notices/:id'], ['POST', '/notices'],
+        ['GET', '/alarm-history'], ['POST', '/alarm-history'],
+        ['GET', '/coin-account'], ['GET', '/coin-transactions'], ['GET', '/payments'],
+    ];
+    for (const [method, url] of routes) {
+        assert.equal(app.hasRoute({ method, url }), true, `${method} ${url}`);
+    }
+});
+
+test('notice routes retain sorting, pagination, and shared error handling', async () => {
+    const find = mock.method(Notice, 'find', () => ({
+        sort: (sort) => {
+            assert.deepEqual(sort, { isPinned: -1, createdAt: -1, _id: -1 });
+            return { skip: (skip) => {
+                assert.equal(skip, 2);
+                return { limit: (limit) => {
+                    assert.equal(limit, 3);
+                    return [];
+                } };
+            } };
+        },
+    }));
+    try {
+        const list = await app.inject({ method: 'GET', url: '/notices?skip=2&limit=3' });
+        assert.equal(list.statusCode, 200);
+        assert.deepEqual(list.json(), []);
+        const invalid = await app.inject({ method: 'POST', url: '/notices', payload: {} });
+        assert.equal(invalid.statusCode, 400);
+        assert.equal(invalid.json().error, 'Invalid request');
+    } finally {
+        find.mock.restore();
+    }
+});
 
 test('validates input before accessing the database', async () => {
     const invalidId = await app.inject({ method: 'GET', url: '/users/not-an-id' });
