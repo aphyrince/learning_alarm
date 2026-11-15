@@ -5,17 +5,20 @@
     "main": "index.js",
     "private": true,
     "scripts": {
-        "test": "echo \"Error: no test specified\" && exit 1",
-        "dev": "tsx watch src/index.ts",
+        "test": "npm run build && node --test test/*.test.js",
+        "dev": "node --env-file=.env.dev --import tsx --watch src/server.ts",
         "build": "tsc",
-        "start": "node dist/index.js"
+        "start": "node --env-file-if-exists=.env.dev dist/server.js"
     },
     "keywords": [],
     "author": "",
     "license": "ISC",
     "type": "module",
     "dependencies": {
-        "fastify": "^5.12.8"
+        "fastify": "^5.12.8",
+        "fastify-plugin": "^6.0.1",
+        "mongoose": "^9.12.1",
+        "zod": "^4.6.7"
     },
     "devDependencies": {
         "@types/node": "^26.6.5",
