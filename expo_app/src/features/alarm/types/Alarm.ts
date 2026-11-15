@@ -1,0 +1,10 @@
+export default interface Alarm {
+    id: string;
+    userId: string;
+    time: string; // 알람 시간 (예 : 07:30)
+    repeatDays: number[]; // 반복 요일
+    isEnabled: boolean; // 활성화 여부
+    memo?: string; // 알람 메모
+    studyPrompt: string; // 학습 분야 프롬프트
+    difficulty: string; // 문제 난이도
+}
