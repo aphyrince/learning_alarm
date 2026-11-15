@@ -1,7 +1,8 @@
-import { View, Text } from 'react-native';
+import { View, Text, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronRight, CircleLetterC } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
+import { router } from 'expo-router';
 
 export default function SettingScreen() {
     const primary = useUnstableNativeVariable('--color-primary');
@@ -34,12 +35,15 @@ export default function SettingScreen() {
                         <ChevronRight size={16} color={secondary} />
                     </View>
                     <View className='w-full h-[1px] bg-border' />
-                    <View className='flex flex-row items-center py-6'>
+                    <TouchableOpacity
+                        className='flex flex-row items-center py-6'
+                        onPress={() => router.push('/setting/ThemeSetting')}
+                    >
                         <Text className='flex-1 text-foreground text-lg'>
                             테마 설정
                         </Text>
                         <ChevronRight size={16} color={secondary} />
-                    </View>
+                    </TouchableOpacity>
                     <View className='w-full h-[1px] bg-border' />
                     <View className='flex flex-row items-center py-6'>
                         <Text className='flex-1 text-foreground text-lg'>
