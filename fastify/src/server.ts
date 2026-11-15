@@ -2,9 +2,9 @@ import { buildApp } from './app.js';
 import { databasePlugin } from './plugins/database.js';
 
 const start = async () => {
-    // 인증이 없는 개발용 API가 배포 환경에 노출되지 않도록 차단한다.
+    // 서버리스 진입점과 공유 요청 제한이 준비되기 전에는 배포 환경 실행을 차단한다.
     if (process.env.NODE_ENV === 'production' || process.env.VERCEL) {
-        throw new Error('This unauthenticated server is for local development only and cannot be deployed.');
+        throw new Error('This server is for local development only and cannot be deployed yet.');
     }
     if (!process.env.MONGODB_URI) {
         throw new Error('MONGODB_URI is required.');

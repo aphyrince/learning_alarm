@@ -17,6 +17,15 @@ export const errorHandlerPlugin = fp(async (app) => {
         ) {
             return reply.code(400).send({ error: 'Invalid data' });
         }
+        // 고유 인덱스 위반(중복된 값)은 충돌로 응답한다.
+        if (
+            typeof error === 'object' &&
+            error !== null &&
+            'code' in error &&
+            error.code === 11000
+        ) {
+            return reply.code(409).send({ error: 'Already exists' });
+        }
         if (
             error instanceof Error &&
             'statusCode' in error &&

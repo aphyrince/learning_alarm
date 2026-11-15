@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
+import { assertOwner } from '../plugins/authenticate.js';
 import { CoinAccount } from '../schemas/coinAccount.js';
 import { CoinTransaction } from '../schemas/coinTransaction.js';
 import { Payment } from '../schemas/payment.js';
@@ -8,6 +9,7 @@ import { userPageQuery, userQuery } from '../utils/validation.js';
 export const coinRoutes: FastifyPluginAsync = async (app) => {
     app.get('/coin-account', async (request, reply) => {
         const { userId } = userQuery.parse(request.query);
+        assertOwner(request, userId);
         const account = await CoinAccount.findOne({ userId });
         return (
             account ?? reply.code(404).send({ error: 'Coin account not found' })
@@ -15,6 +17,7 @@ export const coinRoutes: FastifyPluginAsync = async (app) => {
     });
     app.get('/coin-transactions', async (request) => {
         const { userId, limit, skip } = userPageQuery.parse(request.query);
+        assertOwner(request, userId);
         return CoinTransaction.find({ userId })
             .sort({ createdAt: -1, _id: -1 })
             .skip(skip)
@@ -22,6 +25,7 @@ export const coinRoutes: FastifyPluginAsync = async (app) => {
     });
     app.get('/payments', async (request) => {
         const { userId, limit, skip } = userPageQuery.parse(request.query);
+        assertOwner(request, userId);
         return Payment.find({ userId })
             .sort({ createdAt: -1, _id: -1 })
             .skip(skip)

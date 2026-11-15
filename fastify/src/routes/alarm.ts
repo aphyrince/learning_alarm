@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
+import { assertOwner } from '../plugins/authenticate.js';
 import { AlarmHistory } from '../schemas/alarmHistory.js';
 import { Question } from '../schemas/question.js';
 import { User } from '../schemas/user.js';
@@ -26,6 +27,7 @@ const historyBody = z
 export const alarmRoutes: FastifyPluginAsync = async (app) => {
     app.get('/alarm-history', async (request) => {
         const { userId, limit, skip } = userPageQuery.parse(request.query);
+        assertOwner(request, userId);
         return AlarmHistory.find({ userId })
             .sort({ startedAt: -1, _id: -1 })
             .skip(skip)
@@ -33,6 +35,7 @@ export const alarmRoutes: FastifyPluginAsync = async (app) => {
     });
     app.post('/alarm-history', async (request, reply) => {
         const body = historyBody.parse(request.body);
+        assertOwner(request, body.userId);
         // 알람 자체는 앱에서 관리하므로 서버에서는 사용자와 문제만 확인한다.
         const [user, question] = await Promise.all([
             User.exists({ _id: body.userId }),

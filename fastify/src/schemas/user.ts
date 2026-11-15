@@ -5,7 +5,7 @@ export const User = mongoose.model(
     'User',
     new Schema(
         {
-            name: requiredString,
+            name: { ...requiredString, unique: true },
             email: String,
             createdAt,
         },

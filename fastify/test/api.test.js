@@ -9,17 +9,22 @@ import { Payment } from '../dist/schemas/payment.js';
 import { AlarmHistory } from '../dist/schemas/alarmHistory.js';
 import { Password } from '../dist/schemas/password.js';
 import { Notice } from '../dist/schemas/notice.js';
+import { Session } from '../dist/schemas/session.js';
 
 const app = buildApp();
 const userId = '507f1f77bcf86cd799439011';
 const questionId = '507f1f77bcf86cd799439012';
+process.env.ADMIN_TOKEN = 'test-admin-token';
+// 보호된 라우트를 통과하도록 로그인한 사용자 세션을 흉내 낸다.
+mock.method(Session, 'findOne', async () => ({ userId, expiresAt: new Date(Date.now() + 60000) }));
+const inject = (options) => app.inject({ ...options, headers: { authorization: 'Bearer t', 'x-admin-token': 'test-admin-token', ...options.headers } });
 after(async () => { await app.close(); });
 
 test('registers the existing routes from each domain', async () => {
     await app.ready();
     const routes = [
         ['GET', '/health'],
-        ['POST', '/users'], ['GET', '/users/:id'],
+        ['GET', '/users/:id'],
         ['GET', '/questions'], ['GET', '/questions/:id'], ['POST', '/questions'],
         ['GET', '/question-attempts'], ['POST', '/question-attempts'],
         ['GET', '/notices'], ['GET', '/notices/:id'], ['POST', '/notices'],
@@ -45,10 +50,10 @@ test('notice routes retain sorting, pagination, and shared error handling', asyn
         },
     }));
     try {
-        const list = await app.inject({ method: 'GET', url: '/notices?skip=2&limit=3' });
+        const list = await inject({ method: 'GET', url: '/notices?skip=2&limit=3' });
         assert.equal(list.statusCode, 200);
         assert.deepEqual(list.json(), []);
-        const invalid = await app.inject({ method: 'POST', url: '/notices', payload: {} });
+        const invalid = await inject({ method: 'POST', url: '/notices', payload: {} });
         assert.equal(invalid.statusCode, 400);
         assert.equal(invalid.json().error, 'Invalid request');
     } finally {
@@ -57,19 +62,19 @@ test('notice routes retain sorting, pagination, and shared error handling', asyn
 });
 
 test('validates input before accessing the database', async () => {
-    const invalidId = await app.inject({ method: 'GET', url: '/users/not-an-id' });
+    const invalidId = await inject({ method: 'GET', url: '/users/not-an-id' });
     assert.equal(invalidId.statusCode, 400);
-    const badQuestion = await app.inject({
+    const badQuestion = await inject({
         method: 'POST', url: '/questions',
         payload: { topic: 't', prompt: 'p', question: 'q', selections: ['a', 'b'], answer: 'c', explanation: 'e', difficulty: 'easy' },
     });
     assert.equal(badQuestion.statusCode, 400);
-    const badHistory = await app.inject({
+    const badHistory = await inject({
         method: 'POST', url: '/alarm-history',
         payload: { alarmId: 'local', userId, questionId, result: 'ok', startedAt: '2026-01-02T00:00:00Z', completedAt: '2026-01-01T00:00:00Z' },
     });
     assert.equal(badHistory.statusCode, 400);
-    assert.equal((await app.inject({ method: 'GET', url: '/payments?userId=bad' })).statusCode, 400);
+    assert.equal((await inject({ method: 'GET', url: '/payments?userId=bad' })).statusCode, 400);
 });
 
 test('calculates answer correctness and rejects invalid selections', async () => {
@@ -79,11 +84,11 @@ test('calculates answer correctness and rejects invalid selections', async () =>
     const create = mock.method(QuestionAttempt, 'create', async (value) => { created = value; return value; });
     try {
         const payload = { userId, questionId, submittedAnswer: 'a', solvedAt: '2026-01-01T00:00:00Z', solveTime: 3 };
-        const result = await app.inject({ method: 'POST', url: '/question-attempts', payload: { ...payload, userId: userId.toUpperCase() } });
+        const result = await inject({ method: 'POST', url: '/question-attempts', payload: { ...payload, userId: userId.toUpperCase() } });
         assert.equal(result.statusCode, 201);
         assert.equal(created.isCorrect, false);
         assert.equal(created.userId, userId);
-        const invalid = await app.inject({ method: 'POST', url: '/question-attempts', payload: { ...payload, submittedAnswer: 'c' } });
+        const invalid = await inject({ method: 'POST', url: '/question-attempts', payload: { ...payload, submittedAnswer: 'c' } });
         assert.equal(invalid.statusCode, 400);
         assert.equal(create.mock.callCount(), 1);
     } finally {
@@ -101,9 +106,9 @@ test('filters financial reads by user and does not expose writes', async () => {
         return { sort: () => ({ skip: () => ({ limit: () => [] }) }) };
     });
     try {
-        assert.equal((await app.inject({ method: 'GET', url: `/coin-account?userId=${userId}` })).statusCode, 404);
-        assert.deepEqual((await app.inject({ method: 'GET', url: `/payments?userId=${userId}` })).json(), []);
-        assert.equal((await app.inject({ method: 'POST', url: '/payments', payload: {} })).statusCode, 404);
+        assert.equal((await inject({ method: 'GET', url: `/coin-account?userId=${userId}` })).statusCode, 404);
+        assert.deepEqual((await inject({ method: 'GET', url: `/payments?userId=${userId}` })).json(), []);
+        assert.equal((await inject({ method: 'POST', url: '/payments', payload: {} })).statusCode, 404);
     } finally {
         account.mock.restore(); payments.mock.restore();
     }

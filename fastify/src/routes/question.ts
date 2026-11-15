@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
+import { assertOwner, requireAdmin } from '../plugins/authenticate.js';
 import { Question } from '../schemas/question.js';
 import { QuestionAttempt } from '../schemas/questionAttempt.js';
 import { User } from '../schemas/user.js';
@@ -45,7 +46,8 @@ export const questionRoutes: FastifyPluginAsync = async (app) => {
             question ?? reply.code(404).send({ error: 'Question not found' })
         );
     });
-    app.post('/questions', async (request, reply) => {
+    // 문제 등록은 관리자 전용이다.
+    app.post('/questions', { onRequest: requireAdmin }, async (request, reply) => {
         const question = await Question.create(
             questionBody.parse(request.body),
         );
@@ -54,6 +56,7 @@ export const questionRoutes: FastifyPluginAsync = async (app) => {
 
     app.get('/question-attempts', async (request) => {
         const { userId, limit, skip } = userPageQuery.parse(request.query);
+        assertOwner(request, userId);
         return QuestionAttempt.find({ userId })
             .sort({ solvedAt: -1, _id: -1 })
             .skip(skip)
@@ -61,6 +64,7 @@ export const questionRoutes: FastifyPluginAsync = async (app) => {
     });
     app.post('/question-attempts', async (request, reply) => {
         const body = attemptBody.parse(request.body);
+        assertOwner(request, body.userId);
         const [user, question] = await Promise.all([
             User.findById(body.userId),
             Question.findById(body.questionId),
