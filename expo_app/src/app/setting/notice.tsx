@@ -1,6 +1,6 @@
 import PageHeader from '@/shared/PageHeader';
 import PageLayout from '@/shared/PageLayout';
-import { View, Text } from 'react-native';
+import { Text } from 'react-native';
 
 export default function NoticeScreen() {
     return (
