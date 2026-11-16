@@ -1,13 +1,14 @@
 import { View, Text, TouchableOpacity } from 'react-native';
-import React from 'react';
-import { useColorScheme } from 'nativewind';
-import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PageHeader from '@/shared/PageHeader';
 import cn from '@/lib/utils/cn';
+import {
+    setTheme,
+    useSettingStore,
+} from '@/features/settings/hooks/useSettingStore';
 
 export default function ThemeSetting() {
-    const { colorScheme, setColorScheme, toggleColorScheme } = useColorScheme();
+    const theme = useSettingStore((s) => s.theme);
 
     return (
         <SafeAreaView className='bg-background' edges={['top']}>
@@ -15,7 +16,7 @@ export default function ThemeSetting() {
                 <PageHeader text='테마 설정' />
                 <TouchableOpacity
                     className='flex flex-row p-4 items-center'
-                    onPress={() => setColorScheme('dark')}
+                    onPress={() => setTheme('system')}
                 >
                     <Text className='text-foreground flex-1 text-2xl'>
                         시스템 모드
@@ -23,7 +24,7 @@ export default function ThemeSetting() {
                     <View
                         className={cn(
                             'size-12 rounded-full border-2 border-border items-center justify-center',
-                            colorScheme === undefined && 'bg-primary',
+                            theme === 'system' && 'bg-primary',
                         )}
                     >
                         <View className='size-6 rounded-full bg-border' />
@@ -31,7 +32,7 @@ export default function ThemeSetting() {
                 </TouchableOpacity>
                 <TouchableOpacity
                     className='flex flex-row p-4 items-center'
-                    onPress={() => setColorScheme('light')}
+                    onPress={() => setTheme('light')}
                 >
                     <Text className='text-foreground flex-1 text-2xl'>
                         라이트 모드
@@ -39,7 +40,7 @@ export default function ThemeSetting() {
                     <View
                         className={cn(
                             'size-12 rounded-full border-2 border-border items-center justify-center',
-                            colorScheme === 'light' && 'bg-primary',
+                            theme === 'light' && 'bg-primary',
                         )}
                     >
                         <View className='size-6 rounded-full bg-border' />
@@ -47,7 +48,7 @@ export default function ThemeSetting() {
                 </TouchableOpacity>
                 <TouchableOpacity
                     className='flex flex-row p-4 items-center'
-                    onPress={() => setColorScheme('dark')}
+                    onPress={() => setTheme('dark')}
                 >
                     <Text className='text-foreground flex-1 text-2xl'>
                         다크 모드
@@ -55,7 +56,7 @@ export default function ThemeSetting() {
                     <View
                         className={cn(
                             'size-12 rounded-full border-2 border-border items-center justify-center',
-                            colorScheme === 'dark' && 'bg-primary',
+                            theme === 'dark' && 'bg-primary',
                         )}
                     >
                         <View className='size-6 rounded-full bg-border' />

@@ -1,10 +1,16 @@
-import { PropsWithChildren } from 'react';
+import { PropsWithChildren, useEffect } from 'react';
 import { View } from 'react-native';
 import { useColorScheme } from 'nativewind';
 import { themes } from '@/constants/theme';
+import { useSettingStore } from '@/features/settings/hooks/useSettingStore';
 
 export default function ThemeProvider({ children }: PropsWithChildren) {
-    const { colorScheme } = useColorScheme();
+    const themeMode = useSettingStore((s) => s.theme);
+    const { colorScheme, setColorScheme } = useColorScheme();
+
+    useEffect(() => {
+        setColorScheme(themeMode);
+    }, [themeMode, setColorScheme]);
 
     const theme = colorScheme === 'dark' ? themes.dark : themes.light;
 

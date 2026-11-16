@@ -16,5 +16,5 @@ export const useSettingStore = create<SettingState>()((set) => ({
 }));
 
 export function setTheme(theme: SettingState['theme']) {
-    useColorScheme().setColorScheme(theme);
+    useSettingStore.setState({ theme });
 }
