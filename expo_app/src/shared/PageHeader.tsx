@@ -3,7 +3,11 @@ import { X } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { useUnstableNativeVariable } from 'nativewind';
 
-export default function PageHeader(text: string) {
+interface Props {
+    text: string;
+}
+
+export default function PageHeader({ text }: Props) {
     const foreground = useUnstableNativeVariable('--color-foreground');
 
     return (
