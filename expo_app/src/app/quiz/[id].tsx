@@ -6,7 +6,7 @@ import PageHeader from '@/shared/PageHeader';
 export default function QuizScreen() {
     return (
         <PageLayout>
-            <PageHeader text='문제 기록' />
+            <PageHeader text='' />
             <View>
                 <Text className='text-foreground'>문제 분야</Text>
                 <Text className='text-foreground'>난이도</Text>
