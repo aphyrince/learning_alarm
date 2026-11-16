@@ -1,12 +1,10 @@
 import { View, Text, TouchableOpacity } from 'react-native';
-import React from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
 import { useUnstableNativeVariable } from 'nativewind';
-import { Check, X } from 'lucide-react-native';
+import { Check } from 'lucide-react-native';
+import PageHeader from '@/shared/PageHeader';
 
 export default function ModifyAlarmScreen() {
-    const foreground = useUnstableNativeVariable('--color-foreground');
     const primary_foreground = useUnstableNativeVariable(
         '--color-primary-foreground',
     );
@@ -14,14 +12,7 @@ export default function ModifyAlarmScreen() {
     return (
         <SafeAreaView className='bg-background' edges={['top']}>
             <View className='w-full h-full bg-backgroundp p-4 pb-16 gap-4 overflow-auto'>
-                <View className='flex flex-row p-4'>
-                    <Text className='flex-1 text-foreground text-3xl font-semibold text-center'>
-                        알람
-                    </Text>
-                    <TouchableOpacity onPress={() => router.back()}>
-                        <X size={32} color={foreground} />
-                    </TouchableOpacity>
-                </View>
+                <PageHeader text='알람' />
                 <Text className='text-foreground'>알람 이름</Text>
                 <Text className='text-foreground'>시간</Text>
                 <Text className='text-foreground'>반복</Text>

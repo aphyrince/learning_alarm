@@ -3,6 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useUnstableNativeVariable } from 'nativewind';
 import { Check, X } from 'lucide-react-native';
 import { router } from 'expo-router';
+import PageHeader from '@/shared/PageHeader';
 
 export default function CreateAlarmScreen() {
     const primary = useUnstableNativeVariable('--color-primary');
@@ -15,14 +16,7 @@ export default function CreateAlarmScreen() {
     return (
         <SafeAreaView className='bg-background' edges={['top']}>
             <View className='w-full h-full bg-backgroundp p-4 pb-16 gap-4 overflow-auto'>
-                <View className='flex flex-row p-4'>
-                    <Text className='flex-1 text-foreground text-3xl font-semibold text-center'>
-                        알람 추가
-                    </Text>
-                    <TouchableOpacity onPress={() => router.back()}>
-                        <X size={32} color={foreground} />
-                    </TouchableOpacity>
-                </View>
+                <PageHeader text={'알람 추가'} />
                 <Text className='text-foreground'>알람 이름</Text>
                 <Text className='text-foreground'>시간</Text>
                 <Text className='text-foreground'>반복</Text>
