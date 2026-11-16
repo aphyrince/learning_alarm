@@ -5,23 +5,15 @@ import { router } from 'expo-router';
 import PageLayout from '@/shared/PageLayout';
 import HorizonLine from '@/shared/HorizonLine';
 import SettingCard from '@/features/settings/components/SettingCard';
+import UserCard from '@/features/user/components/UserCard';
 
 export default function SettingScreen() {
     const primary = useUnstableNativeVariable('--color-primary');
-    const secondary = useUnstableNativeVariable('--color-secondary');
 
     return (
         <PageLayout>
             <View className='bg-surface p-4 mt-4 rounded-2xl gap-4'>
-                <TouchableOpacity
-                    className='flex flex-row items-center py-4'
-                    onPress={() => router.push('/user/profile')}
-                >
-                    <Text className='flex-1 text-foreground text-3xl'>
-                        사용자 이름
-                    </Text>
-                    <ChevronRight size={20} color={primary} />
-                </TouchableOpacity>
+                <UserCard />
                 <HorizonLine />
                 <TouchableOpacity
                     className='flex flex-row items-center gap-2 py-2'
