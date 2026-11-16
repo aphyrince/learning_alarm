@@ -1,11 +1,11 @@
-import { View, Text, FlatList } from 'react-native';
-import React from 'react';
-import { SafeAreaView } from 'react-native-safe-area-context';
-
+import { View, FlatList, TouchableOpacity } from 'react-native';
 import QuestionCard from '@/features/question/components/QuestionCard';
 import PageLayout from '@/shared/PageLayout';
+import { Menu } from 'lucide-react-native';
+import { useUnstableNativeVariable } from 'nativewind';
 
 export default function QuestionsScreen() {
+    const foreground = useUnstableNativeVariable('--color-foreground');
     return (
         <PageLayout>
             <FlatList
@@ -14,9 +14,9 @@ export default function QuestionsScreen() {
                 contentContainerStyle={{ gap: 16 }}
                 ListHeaderComponent={
                     <View className='p-4'>
-                        <Text className='text-foreground text-3xl font-semibold text-center'>
-                            문제 기록
-                        </Text>
+                        <TouchableOpacity className='justify-center ml-auto'>
+                            <Menu size={20} color={foreground} />
+                        </TouchableOpacity>
                     </View>
                 }
             />
