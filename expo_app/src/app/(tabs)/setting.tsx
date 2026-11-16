@@ -35,13 +35,16 @@ export default function SettingScreen() {
                 </TouchableOpacity>
             </View>
             <View className='px-2'>
-                <View className='flex flex-row items-center py-6'>
+                <TouchableOpacity
+                    className='flex flex-row items-center py-6'
+                    onPress={() => router.push('/coin/charge')}
+                >
                     <Text className='flex-1 text-foreground text-lg'>
                         코인 충전하기
                     </Text>
                     <ChevronRight size={16} color={secondary} />
-                </View>
-                <View className='w-full h-[1px] bg-border' />
+                </TouchableOpacity>
+                <HorizonLine />
                 <TouchableOpacity
                     className='flex flex-row items-center py-6'
                     onPress={() => router.push('/setting/ThemeSetting')}
