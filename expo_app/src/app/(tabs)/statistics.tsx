@@ -6,7 +6,7 @@ export default function StatisticsScreen() {
     return (
         <SafeAreaView className='bg-background' edges={['top']}>
             <View className='w-full h-full bg-background p-4 pb-0 gap-4 overflow-auto'>
-                <Text>MyPage</Text>
+                <Text className='flex-1 text-foreground text-3xl'>MyPage</Text>
             </View>
         </SafeAreaView>
     );
