@@ -1,10 +1,10 @@
 import { View, Text, TouchableOpacity } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronRight, CircleLetterC } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
 import { router } from 'expo-router';
 import PageLayout from '@/shared/PageLayout';
 import HorizonLine from '@/shared/HorizonLine';
+import SettingCard from '@/features/settings/components/SettingCard';
 
 export default function SettingScreen() {
     const primary = useUnstableNativeVariable('--color-primary');
@@ -35,47 +35,16 @@ export default function SettingScreen() {
                 </TouchableOpacity>
             </View>
             <View className='px-2'>
-                <TouchableOpacity
-                    className='flex flex-row items-center py-6'
-                    onPress={() => router.push('/coin/charge')}
-                >
-                    <Text className='flex-1 text-foreground text-lg'>
-                        코인 충전하기
-                    </Text>
-                    <ChevronRight size={16} color={secondary} />
-                </TouchableOpacity>
+                <SettingCard text='코인 충전하기' uri='/coin/charge' />
                 <HorizonLine />
-                <TouchableOpacity
-                    className='flex flex-row items-center py-6'
-                    onPress={() => router.push('/setting/ThemeSetting')}
-                >
-                    <Text className='flex-1 text-foreground text-lg'>
-                        테마 설정
-                    </Text>
-                    <ChevronRight size={16} color={secondary} />
-                </TouchableOpacity>
+                <SettingCard text='테마 설정' uri='/setting/theme' />
                 <HorizonLine />
-                <View className='flex flex-row items-center py-6'>
-                    <Text className='flex-1 text-foreground text-lg'>
-                        앱 설정
-                    </Text>
-                    <ChevronRight size={16} color={secondary} />
-                </View>
+                <SettingCard text='앱 설정' uri='/setting/app' />
                 <HorizonLine />
-                <View className='flex flex-row items-center py-6'>
-                    <Text className='flex-1 text-foreground text-lg'>
-                        공지사항
-                    </Text>
-                    <ChevronRight size={16} color={secondary} />
-                </View>
+                <SettingCard text='공지사항' uri='/setting/notice' />
                 <HorizonLine />
-                <View className='flex flex-row items-center py-6'>
-                    <Text className='flex-1 text-foreground text-lg'>
-                        앱 정보
-                    </Text>
-                    <ChevronRight size={16} color={secondary} />
-                </View>
-                <View className='w-full h-[1px] bg-border' />
+                <SettingCard text='앱 정보' uri='/setting/info' />
+                <HorizonLine />
             </View>
         </PageLayout>
     );
