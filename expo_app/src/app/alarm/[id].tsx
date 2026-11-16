@@ -3,6 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useUnstableNativeVariable } from 'nativewind';
 import { Check } from 'lucide-react-native';
 import PageHeader from '@/shared/PageHeader';
+import PageLayout from '@/shared/PageLayout';
 
 export default function ModifyAlarmScreen() {
     const primary_foreground = useUnstableNativeVariable(
@@ -10,19 +11,17 @@ export default function ModifyAlarmScreen() {
     );
 
     return (
-        <SafeAreaView className='bg-background' edges={['top']}>
-            <View className='w-full h-full bg-backgroundp p-4 pb-16 gap-4 overflow-auto'>
-                <PageHeader text='알람' />
-                <Text className='text-foreground'>알람 이름</Text>
-                <Text className='text-foreground'>시간</Text>
-                <Text className='text-foreground'>반복</Text>
-                <Text className='text-foreground'>문제 주제</Text>
-                <Text className='text-foreground'>난이도</Text>
-                <Text className='text-foreground'>알람 소리 등의 설정</Text>
-                <TouchableOpacity className='absolute bottom-4 left-4 right-4 bg-primary p-4 rounded-full items-center'>
-                    <Check size={32} color={primary_foreground} />
-                </TouchableOpacity>
-            </View>
-        </SafeAreaView>
+        <PageLayout>
+            <PageHeader text='알람' />
+            <Text className='text-foreground'>알람 이름</Text>
+            <Text className='text-foreground'>시간</Text>
+            <Text className='text-foreground'>반복</Text>
+            <Text className='text-foreground'>문제 주제</Text>
+            <Text className='text-foreground'>난이도</Text>
+            <Text className='text-foreground'>알람 소리 등의 설정</Text>
+            <TouchableOpacity className='absolute bottom-4 left-4 right-4 bg-primary p-4 rounded-full items-center'>
+                <Check size={32} color={primary_foreground} />
+            </TouchableOpacity>
+        </PageLayout>
     );
 }

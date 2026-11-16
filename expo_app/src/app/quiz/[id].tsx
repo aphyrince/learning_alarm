@@ -1,10 +1,13 @@
 import { View, Text } from 'react-native';
 import React from 'react';
+import PageLayout from '@/shared/PageLayout';
 
 export default function QuizScreen() {
     return (
-        <View>
-            <Text>QuizScreen</Text>
-        </View>
+        <PageLayout>
+            <View>
+                <Text className='text-foreground'>QuizScreen</Text>
+            </View>
+        </PageLayout>
     );
 }
