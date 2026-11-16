@@ -4,6 +4,7 @@ import { ChevronRight, CircleLetterC } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
 import { router } from 'expo-router';
 import PageLayout from '@/shared/PageLayout';
+import HorizonLine from '@/shared/HorizonLine';
 
 export default function SettingScreen() {
     const primary = useUnstableNativeVariable('--color-primary');
@@ -21,14 +22,17 @@ export default function SettingScreen() {
                     </Text>
                     <ChevronRight size={20} color={primary} />
                 </TouchableOpacity>
-                <View className='w-full h-[1px] bg-secondary' />
-                <View className='flex flex-row items-center gap-2 py-2'>
+                <HorizonLine />
+                <TouchableOpacity
+                    className='flex flex-row items-center gap-2 py-2'
+                    onPress={() => router.push('/coin/detail')}
+                >
                     <Text className='text-foreground flex-1 text-xl'>
                         내 코인
                     </Text>
                     <CircleLetterC size={20} color={primary} />
                     <Text className='text-foreground text-xl'>300</Text>
-                </View>
+                </TouchableOpacity>
             </View>
             <View className='px-2'>
                 <View className='flex flex-row items-center py-6'>
@@ -47,21 +51,21 @@ export default function SettingScreen() {
                     </Text>
                     <ChevronRight size={16} color={secondary} />
                 </TouchableOpacity>
-                <View className='w-full h-[1px] bg-border' />
+                <HorizonLine />
                 <View className='flex flex-row items-center py-6'>
                     <Text className='flex-1 text-foreground text-lg'>
                         앱 설정
                     </Text>
                     <ChevronRight size={16} color={secondary} />
                 </View>
-                <View className='w-full h-[1px] bg-border' />
+                <HorizonLine />
                 <View className='flex flex-row items-center py-6'>
                     <Text className='flex-1 text-foreground text-lg'>
                         공지사항
                     </Text>
                     <ChevronRight size={16} color={secondary} />
                 </View>
-                <View className='w-full h-[1px] bg-border' />
+                <HorizonLine />
                 <View className='flex flex-row items-center py-6'>
                     <Text className='flex-1 text-foreground text-lg'>
                         앱 정보
