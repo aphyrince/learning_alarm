@@ -3,11 +3,11 @@ import { useState } from 'react';
 import { router } from 'expo-router';
 import PageLayout from '@/shared/PageLayout';
 import PageHeader from '@/shared/PageHeader';
+import { useUser } from '@/features/user/hooks/useUser';
 
 export default function ProfileScreen() {
-    const [isLogin, setIsLogin] = useState(true);
-
-    if (!isLogin) {
+    const user = useUser();
+    if (!user.data) {
         router.replace('/user/login');
     }
 
