@@ -26,7 +26,7 @@ const darkColors = {
     '--color-background': '#211b20',
     '--color-foreground': '#fff5f8',
     '--color-primary-foreground': '#211b20',
-    '--color-foreground-secondary': '#c0aeb7',
+    '--color-foreground-secondary': 'rgba(192 174 183 / 0.3)',
 
     '--color-border': '#51404a',
 
