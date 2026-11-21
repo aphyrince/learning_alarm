@@ -1,5 +1,5 @@
 import LoginButton from '@/features/user/components/LoginButton';
-import LoginInputCard from '@/features/user/components/LoginInputCard';
+import InputCard from '@/features/user/components/InputCard';
 import { useLogin } from '@/features/user/hooks/useLogin';
 import PageHeader from '@/shared/PageHeader';
 import PageLayout from '@/shared/PageLayout';
@@ -27,13 +27,13 @@ export default function LoginScreen() {
         <PageLayout>
             <PageHeader text='로그인' />
             <View className='gap-10'>
-                <LoginInputCard
+                <InputCard
                     label='이름'
                     name={name}
                     onChangeText={setName}
                     placeholder='이름을 입력하세요.'
                 />
-                <LoginInputCard
+                <InputCard
                     label='비밀번호'
                     name={password}
                     onChangeText={setPassword}

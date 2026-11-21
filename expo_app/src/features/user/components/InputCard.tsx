@@ -8,7 +8,7 @@ interface Props {
     placeholder?: string;
 }
 
-export default function LoginInputCard({ label, name, onChangeText, placeholder }: Props) {
+export default function InputCard({ label, name, onChangeText, placeholder }: Props) {
     return (
         <View className='gap-4'>
             <Text className={cn('text-primary text-3xl font-light')}>{label}</Text>
