@@ -3,12 +3,13 @@ import { View, Text, TextInput } from 'react-native';
 
 interface Props {
     label: string;
-    name: string;
+    value: string;
     onChangeText: (text: string) => void;
     placeholder?: string;
+    secure?: true;
 }
 
-export default function InputCard({ label, name, onChangeText, placeholder }: Props) {
+export default function InputCard({ label, value, onChangeText, placeholder, secure }: Props) {
     return (
         <View className='gap-4'>
             <Text className={cn('text-primary text-3xl font-light')}>{label}</Text>
@@ -20,10 +21,11 @@ export default function InputCard({ label, name, onChangeText, placeholder }: Pr
                     'border-b border-border',
                     'focus:border-primary',
                 )}
-                value={name}
+                value={value}
                 onChangeText={onChangeText}
                 placeholder={placeholder}
                 textAlignVertical='center'
+                secureTextEntry={secure}
             />
         </View>
     );

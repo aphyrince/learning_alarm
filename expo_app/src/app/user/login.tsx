@@ -29,15 +29,16 @@ export default function LoginScreen() {
             <View className='gap-10'>
                 <InputCard
                     label='이름'
-                    name={name}
+                    value={name}
                     onChangeText={setName}
                     placeholder='이름을 입력하세요.'
                 />
                 <InputCard
                     label='비밀번호'
-                    name={password}
+                    value={password}
                     onChangeText={setPassword}
                     placeholder='비밀번호를 입력하세요.'
+                    secure
                 />
                 <LoginButton isPending={isPending} text='Log in' onPress={handleLogin} />
 
