@@ -14,10 +14,13 @@ const start = async () => {
     app.register(databasePlugin, { uri: process.env.MONGODB_URI });
     try {
         // 플러그인 초기화와 DB 연결이 완료된 후 로컬에서만 요청을 받는다.
-        await app.listen({ port: 3000, host: '127.0.0.1' });
+        await app.listen({ port: 3000, host: '0.0.0.0' });
     } catch (error) {
         // 연결 오류에 포함될 수 있는 접속 정보를 로그에 남기지 않는다.
-        app.log.error({ errorType: error instanceof Error ? error.name : 'UnknownError' }, 'Failed to connect to MongoDB or start the server.');
+        app.log.error(
+            { errorType: error instanceof Error ? error.name : 'UnknownError' },
+            'Failed to connect to MongoDB or start the server.',
+        );
         await app.close();
         process.exit(1);
     }
