@@ -6,11 +6,6 @@ import PageHeader from '@/shared/PageHeader';
 import { useUser } from '@/features/user/hooks/useUser';
 
 export default function ProfileScreen() {
-    const user = useUser();
-    if (!user.data) {
-        router.replace('/user/login');
-    }
-
     return (
         <PageLayout>
             <PageHeader text='프로필' />

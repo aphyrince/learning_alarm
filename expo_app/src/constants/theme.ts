@@ -32,7 +32,8 @@ const darkColors = {
 
     '--color-success': '#4ade80',
     '--color-warning': '#fbbf24',
-    '--color-danger': '#fb7185',
+    // '--color-danger': '#fb7185',
+    '--color-danger': '#E11D48',
     '--color-info': '#38bdf8',
 };
 
