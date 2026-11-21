@@ -43,13 +43,15 @@ export default function LoginScreen() {
 
                 {isError && <Text className='text-danger'>로그인 실패</Text>}
 
-                <TouchableOpacity onPress={() => router.push('/user/signup')}>
-                    <Text className='text-foreground'>회원가입</Text>
-                </TouchableOpacity>
+                <View className='flex-row justify-center gap-20'>
+                    <TouchableOpacity onPress={() => router.push('/user/signup')}>
+                        <Text className='text-primary'>회원가입</Text>
+                    </TouchableOpacity>
 
-                <TouchableOpacity>
-                    <Text className='text-foreground'>id or 비밀번호 까먹음</Text>
-                </TouchableOpacity>
+                    <TouchableOpacity>
+                        <Text className='text-foreground'>id or 비밀번호 까먹음</Text>
+                    </TouchableOpacity>
+                </View>
             </View>
         </PageLayout>
     );
