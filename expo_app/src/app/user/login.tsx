@@ -4,7 +4,7 @@ import { useLogin } from '@/features/user/hooks/useLogin';
 import PageHeader from '@/shared/PageHeader';
 import PageLayout from '@/shared/PageLayout';
 import { router } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 
 export default function LoginScreen() {
@@ -13,7 +13,7 @@ export default function LoginScreen() {
 
     const { mutateAsync: loginMutate, isPending, isError } = useLogin();
 
-    const handleLogin = useCallback(async () => {
+    const handleLogin = async () => {
         try {
             await loginMutate({ name, password });
 
@@ -21,7 +21,7 @@ export default function LoginScreen() {
         } catch (error) {
             console.error(error);
         }
-    }, []);
+    };
 
     return (
         <PageLayout>
