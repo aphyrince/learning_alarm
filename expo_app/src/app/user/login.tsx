@@ -22,7 +22,7 @@ export default function LoginScreen() {
 
             console.log(user);
 
-            router.replace('/user/profile');
+            router.replace('/(tabs)');
         } catch (error) {
             console.error(error);
         }
