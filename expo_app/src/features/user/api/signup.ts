@@ -1,4 +1,5 @@
-import { parseUser, request } from './utils';
+import { request } from './utils';
+import { parseUser } from './session/schemas';
 
 export async function signup(name: string, password: string, email?: string) {
     const response = await request('/auth/signup', {

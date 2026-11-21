@@ -1,31 +1,30 @@
-import { parseUser, request } from './utils';
-import { loginResponseSchema } from './session/schemas';
+import { request } from './utils';
+import { parseLoginResponse, parseUser } from './session/schemas';
 import { saveSession, withSessionLock } from './session/session';
+import { queryClient } from '../../../lib/storage/queryClient';
+import { userKeys } from '../queries/user.keys';
 
 export async function login(name: string, password: string) {
-    return withSessionLock(async () => {
+    const user = await withSessionLock(async () => {
         const response = await request('/auth/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name, password }),
         });
 
-        const result = loginResponseSchema.safeParse(await response.json());
-        if (
-            !result.success ||
-            Date.parse(result.data.expiresAt) <= Date.now()
-        ) {
-            throw new Error('유효하지 않은 로그인 응답입니다.');
-        }
-
-        const user = parseUser(result.data.user);
+        const result = parseLoginResponse(await response.json());
+        const user = parseUser(result.user);
 
         await saveSession({
-            token: result.data.token,
+            token: result.token,
             userId: user.id,
-            expiresAt: result.data.expiresAt,
+            expiresAt: result.expiresAt,
         });
 
         return user;
     });
+
+    queryClient.invalidateQueries({ queryKey: userKeys.all });
+
+    return user;
 }
