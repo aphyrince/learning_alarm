@@ -20,7 +20,7 @@ export default function ConFirmButton({ isPending, text, onPress }: Props) {
             {isPending ? (
                 <LoaderCircle size={30} color={primary_foreground} />
             ) : (
-                <Text className='text-3xl text-primary-foreground'>{text}</Text>
+                <Text className='text-3xl text-primary-foreground font-bold'>{text}</Text>
             )}
         </TouchableOpacity>
     );
