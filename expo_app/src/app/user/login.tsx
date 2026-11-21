@@ -1,10 +1,10 @@
-import LoginButton from '@/features/user/components/LoginButton';
+import ConFirmButton from '@/features/user/components/ConFirmButton';
 import InputCard from '@/features/user/components/InputCard';
 import { useLogin } from '@/features/user/hooks/useLogin';
 import PageHeader from '@/shared/PageHeader';
 import PageLayout from '@/shared/PageLayout';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 
 export default function LoginScreen() {
@@ -13,7 +13,7 @@ export default function LoginScreen() {
 
     const { mutateAsync: loginMutate, isPending, isError } = useLogin();
 
-    const handleLogin = async () => {
+    const handleLogin = useCallback(async () => {
         try {
             await loginMutate({ name, password });
 
@@ -21,7 +21,7 @@ export default function LoginScreen() {
         } catch (error) {
             console.error(error);
         }
-    };
+    }, []);
 
     return (
         <PageLayout>
@@ -40,7 +40,7 @@ export default function LoginScreen() {
                     placeholder='비밀번호를 입력하세요.'
                     secure
                 />
-                <LoginButton isPending={isPending} text='Log in' onPress={handleLogin} />
+                <ConFirmButton isPending={isPending} text='Log in' onPress={handleLogin} />
 
                 {isError && <Text className='text-danger'>로그인 실패</Text>}
 

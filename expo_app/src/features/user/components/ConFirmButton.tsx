@@ -9,7 +9,7 @@ interface Props {
     onPress: () => void;
 }
 
-export default function LoginButton({ isPending, text, onPress }: Props) {
+export default function ConFirmButton({ isPending, text, onPress }: Props) {
     const primary_foreground = useUnstableNativeVariable('--color-primary-foreground');
 
     return (
