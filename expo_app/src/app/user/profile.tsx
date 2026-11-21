@@ -5,7 +5,7 @@ import PageLayout from '@/shared/PageLayout';
 import PageHeader from '@/shared/PageHeader';
 
 export default function ProfileScreen() {
-    const [isLogin, setIsLogin] = useState(false);
+    const [isLogin, setIsLogin] = useState(true);
 
     if (!isLogin) {
         router.replace('/user/login');
