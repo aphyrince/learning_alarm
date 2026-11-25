@@ -3,9 +3,10 @@ import { getBalance } from '../api/balance';
 import { getPaymentList } from '../api/payments';
 import { getProducts } from '../api/products';
 import { getTransactions } from '../api/transactions';
+import { freshQuery } from '@/lib/storage/freshQuery';
 import { coinKeys } from './coin.keys';
 
-const fresh = { staleTime: 0, refetchOnMount: 'always', retry: false } as const;
+const fresh = freshQuery;
 
 export const coinProductsQueryOptions = () =>
     queryOptions({
