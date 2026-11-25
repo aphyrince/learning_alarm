@@ -10,7 +10,7 @@ import { ApiError, request } from './request';
 // 세션이 없거나 만료되면 요청하지 않고, 서버가 401을 반환하면 세션을 삭제한다.
 export async function authorizedRequest(
     path: string | ((session: Session) => string),
-    options: RequestInit = {},
+    options: RequestInit | ((session: Session) => RequestInit) = {},
 ): Promise<Response> {
     const session = await withSessionLock(readSession);
     if (!session) throw new Error('로그인 세션이 없습니다.');
@@ -22,9 +22,10 @@ export async function authorizedRequest(
     }
 
     try {
+        const init = typeof options === 'function' ? options(session) : options;
         return await request(typeof path === 'function' ? path(session) : path, {
-            ...options,
-            headers: { ...options.headers, Authorization: `Bearer ${session.token}` },
+            ...init,
+            headers: { ...init.headers, Authorization: `Bearer ${session.token}` },
         });
     } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
