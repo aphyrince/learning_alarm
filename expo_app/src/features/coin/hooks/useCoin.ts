@@ -15,12 +15,19 @@ interface PurchaseInput {
     requestId?: string;
 }
 
+// 잔액만 필요한 화면에서 불필요한 요청을 하지 않도록 따로 제공한다.
+export function useCoinBalance() {
+    const userId = useUser().data?.id ?? '';
+
+    return useQuery({ ...coinBalanceQueryOptions(userId), enabled: userId !== '' });
+}
+
 export function useCoin() {
     const queryClient = useQueryClient();
     const userId = useUser().data?.id ?? '';
     const enabled = userId !== '';
 
-    const balance = useQuery({ ...coinBalanceQueryOptions(userId), enabled });
+    const balance = useCoinBalance();
     const transactions = useQuery({ ...coinTransactionsQueryOptions(userId), enabled });
     const payments = useQuery({ ...coinPaymentsQueryOptions(userId), enabled });
     const products = useQuery(coinProductsQueryOptions());

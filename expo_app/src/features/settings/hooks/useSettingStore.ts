@@ -7,6 +7,8 @@ interface SettingState {
     theme: 'system' | 'dark' | 'light';
     fontSize: 'medium' | 'large';
     language: 'ko';
+    // 알림 사용 여부. OS 알림 권한과 연결되기 전까지는 사용자의 선택만 저장한다.
+    notificationsEnabled: boolean;
 }
 
 const initialState: SettingState = {
@@ -14,6 +16,7 @@ const initialState: SettingState = {
     theme: 'system',
     fontSize: 'medium',
     language: 'ko',
+    notificationsEnabled: true,
 };
 
 // 서버와 동기화하지 않고 기기에만 저장한다.
@@ -35,6 +38,10 @@ export function setFontSize(fontSize: SettingState['fontSize']) {
 
 export function setLanguage(language: SettingState['language']) {
     useSettingStore.setState({ language });
+}
+
+export function setNotificationsEnabled(notificationsEnabled: boolean) {
+    useSettingStore.setState({ notificationsEnabled });
 }
 
 export function resetSettings() {

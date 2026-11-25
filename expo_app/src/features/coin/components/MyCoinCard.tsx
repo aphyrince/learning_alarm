@@ -2,9 +2,11 @@ import { Text, TouchableOpacity } from 'react-native';
 import { router } from 'expo-router';
 import { CircleLetterC } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
+import { useCoinBalance } from '../hooks/useCoin';
 
 export default function MyCoinCard() {
     const primary = useUnstableNativeVariable('--color-primary');
+    const { data: balance } = useCoinBalance();
 
     return (
         <TouchableOpacity
@@ -13,7 +15,7 @@ export default function MyCoinCard() {
         >
             <Text className='text-foreground flex-1 text-xl'>내 코인</Text>
             <CircleLetterC size={20} color={primary} />
-            <Text className='text-foreground text-xl'>300</Text>
+            <Text className='text-foreground text-xl'>{balance ?? '-'}</Text>
         </TouchableOpacity>
     );
 }
