@@ -34,23 +34,16 @@ const attemptBody = z
 export const questionRoutes: FastifyPluginAsync = async (app) => {
     app.get('/questions', async (request) => {
         const { limit, skip } = pageQuery.parse(request.query);
-        return Question.find()
-            .sort({ createdAt: -1, _id: -1 })
-            .skip(skip)
-            .limit(limit);
+        return Question.find().sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit);
     });
     app.get('/questions/:id', async (request, reply) => {
         const { id: questionId } = params.parse(request.params);
         const question = await Question.findById(questionId);
-        return (
-            question ?? reply.code(404).send({ error: 'Question not found' })
-        );
+        return question ?? reply.code(404).send({ error: 'Question not found' });
     });
     // 문제 등록은 관리자 전용이다.
     app.post('/questions', { onRequest: requireAdmin }, async (request, reply) => {
-        const question = await Question.create(
-            questionBody.parse(request.body),
-        );
+        const question = await Question.create(questionBody.parse(request.body));
         return reply.code(201).send(question);
     });
 
@@ -70,15 +63,11 @@ export const questionRoutes: FastifyPluginAsync = async (app) => {
             Question.findById(body.questionId),
         ]);
         if (!user || !question)
-            return reply
-                .code(404)
-                .send({ error: 'User or question not found' });
+            return reply.code(404).send({ error: 'User or question not found' });
         if (!question.selections.includes(body.submittedAnswer)) {
-            return reply
-                .code(400)
-                .send({
-                    error: 'submittedAnswer must be one of the selections',
-                });
+            return reply.code(400).send({
+                error: 'submittedAnswer must be one of the selections',
+            });
         }
         // 정오 여부는 클라이언트가 보낸 값이 아니라 저장된 정답으로 계산한다.
         const attempt = await QuestionAttempt.create({

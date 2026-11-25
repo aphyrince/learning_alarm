@@ -13,21 +13,25 @@ const products = {
     coin_100: { coins: 100, price: 1100 },
 } as const;
 const requestId = z.uuid().transform((value) => value.toLowerCase());
-const purchaseBody = z.object({
-    requestId,
-    productId: z.enum(['coin_50', 'coin_100']),
-}).strict();
-const spendBody = z.object({
-    requestId,
-    amount: z.number().int().min(1).max(1000000),
-    description: z.string().trim().min(1).max(200),
-}).strict();
+const purchaseBody = z
+    .object({
+        requestId,
+        productId: z.enum(['coin_50', 'coin_100']),
+    })
+    .strict();
+const spendBody = z
+    .object({
+        requestId,
+        amount: z.number().int().min(1).max(1000000),
+        description: z.string().trim().min(1).max(200),
+    })
+    .strict();
 const maxBalance = 1000000000;
 
 export const coinRoutes: FastifyPluginAsync = async (app) => {
-    app.get('/coin-products', async () => Object.entries(products).map(
-        ([productId, product]) => ({ productId, ...product }),
-    ));
+    app.get('/coin-products', async () =>
+        Object.entries(products).map(([productId, product]) => ({ productId, ...product })),
+    );
 
     app.get('/coin-account', async (request, reply) => {
         const { userId } = userQuery.parse(request.query);
@@ -41,17 +45,31 @@ export const coinRoutes: FastifyPluginAsync = async (app) => {
         assertOwner(request, userId);
         const [account, legacy] = await Promise.all([
             CoinAccount.findOne({ userId, deleting: { $ne: true } }),
-            CoinTransaction.find({ userId }).sort({ createdAt: -1, _id: -1 }).limit(skip + limit),
+            CoinTransaction.find({ userId })
+                .sort({ createdAt: -1, _id: -1 })
+                .limit(skip + limit),
         ]);
         const entries = (account?.entries ?? []).map((entry) => ({
-            id: String(entry._id), userId, amount: entry.amount,
-            type: entry.type, description: entry.description, createdAt: entry.createdAt,
+            id: String(entry._id),
+            userId,
+            amount: entry.amount,
+            type: entry.type,
+            description: entry.description,
+            createdAt: entry.createdAt,
         }));
-        return [...legacy.map((doc) => ({
-            id: String(doc._id), userId: String(doc.userId), amount: doc.amount,
-            type: doc.type, description: doc.description, createdAt: doc.createdAt,
-        })), ...entries]
-            .sort(compareHistory).slice(skip, skip + limit);
+        return [
+            ...legacy.map((doc) => ({
+                id: String(doc._id),
+                userId: String(doc.userId),
+                amount: doc.amount,
+                type: doc.type,
+                description: doc.description,
+                createdAt: doc.createdAt,
+            })),
+            ...entries,
+        ]
+            .sort(compareHistory)
+            .slice(skip, skip + limit);
     });
 
     app.get('/payments', async (request) => {
@@ -59,19 +77,39 @@ export const coinRoutes: FastifyPluginAsync = async (app) => {
         assertOwner(request, userId);
         const [account, legacy] = await Promise.all([
             CoinAccount.findOne({ userId, deleting: { $ne: true } }),
-            Payment.find({ userId }).sort({ createdAt: -1, _id: -1 }).limit(skip + limit),
+            Payment.find({ userId })
+                .sort({ createdAt: -1, _id: -1 })
+                .limit(skip + limit),
         ]);
-        const entries = (account?.entries ?? []).flatMap((entry) => entry.payment ? [{
-            id: String(entry.payment._id), userId, productId: entry.payment.productId,
-            amount: entry.payment.amount, status: entry.payment.status,
-            transactionId: entry.payment.transactionId, createdAt: entry.createdAt,
-        }] : []);
-        return [...legacy.map((doc) => ({
-            id: String(doc._id), userId: String(doc.userId), productId: doc.productId,
-            amount: doc.amount, status: doc.status, transactionId: doc.transactionId,
-            createdAt: doc.createdAt,
-        })), ...entries]
-            .sort(compareHistory).slice(skip, skip + limit);
+        const entries = (account?.entries ?? []).flatMap((entry) =>
+            entry.payment
+                ? [
+                      {
+                          id: String(entry.payment._id),
+                          userId,
+                          productId: entry.payment.productId,
+                          amount: entry.payment.amount,
+                          status: entry.payment.status,
+                          transactionId: entry.payment.transactionId,
+                          createdAt: entry.createdAt,
+                      },
+                  ]
+                : [],
+        );
+        return [
+            ...legacy.map((doc) => ({
+                id: String(doc._id),
+                userId: String(doc.userId),
+                productId: doc.productId,
+                amount: doc.amount,
+                status: doc.status,
+                transactionId: doc.transactionId,
+                createdAt: doc.createdAt,
+            })),
+            ...entries,
+        ]
+            .sort(compareHistory)
+            .slice(skip, skip + limit);
     });
 
     app.post('/payments', async (request, reply) => {
@@ -144,30 +182,43 @@ async function applyEntry(userId: string, entry: NewEntry) {
                 $lte: change > 0 ? maxBalance - change : Number.MAX_SAFE_INTEGER,
             },
         },
-        [{
-            $set: {
-                entries: {
-                    $concatArrays: [
-                        { $ifNull: ['$entries', []] },
-                        [{ $mergeObjects: [
-                            { $literal: newEntry },
-                            { balanceAfter: { $add: ['$balance', change] } },
-                        ] }],
-                    ],
+        [
+            {
+                $set: {
+                    entries: {
+                        $concatArrays: [
+                            { $ifNull: ['$entries', []] },
+                            [
+                                {
+                                    $mergeObjects: [
+                                        { $literal: newEntry },
+                                        { balanceAfter: { $add: ['$balance', change] } },
+                                    ],
+                                },
+                            ],
+                        ],
+                    },
+                    balance: { $add: ['$balance', change] },
                 },
-                balance: { $add: ['$balance', change] },
             },
-        }],
+        ],
         { returnDocument: 'after', updatePipeline: true },
     );
-    const current = account ?? await CoinAccount.findOne({ userId, deleting: { $ne: true } });
+    const current = account ?? (await CoinAccount.findOne({ userId, deleting: { $ne: true } }));
     if (!current) throw Object.assign(new Error('Coin account not found'), { statusCode: 404 });
     const saved = current.entries.find((item) => item.requestId === entry.requestId);
     if (!saved) {
-        throw Object.assign(new Error(change < 0 ? 'Insufficient balance' : 'Balance limit exceeded'), { statusCode: 409 });
+        throw Object.assign(
+            new Error(change < 0 ? 'Insufficient balance' : 'Balance limit exceeded'),
+            { statusCode: 409 },
+        );
     }
-    if (saved.amount !== entry.amount || saved.type !== entry.type ||
-        saved.description !== entry.description || saved.payment?.productId !== entry.payment?.productId) {
+    if (
+        saved.amount !== entry.amount ||
+        saved.type !== entry.type ||
+        saved.description !== entry.description ||
+        saved.payment?.productId !== entry.payment?.productId
+    ) {
         throw Object.assign(new Error('Request ID already used'), { statusCode: 409 });
     }
     return {
@@ -175,14 +226,26 @@ async function applyEntry(userId: string, entry: NewEntry) {
         body: {
             balance: saved.balanceAfter,
             transaction: {
-                id: String(saved._id), userId, amount: saved.amount, type: saved.type,
-                description: saved.description, createdAt: saved.createdAt,
+                id: String(saved._id),
+                userId,
+                amount: saved.amount,
+                type: saved.type,
+                description: saved.description,
+                createdAt: saved.createdAt,
             },
-            ...(saved.payment ? { payment: {
-                id: String(saved.payment._id), userId, productId: saved.payment.productId,
-                amount: saved.payment.amount, status: saved.payment.status,
-                transactionId: saved.payment.transactionId, createdAt: saved.createdAt,
-            } } : {}),
+            ...(saved.payment
+                ? {
+                      payment: {
+                          id: String(saved.payment._id),
+                          userId,
+                          productId: saved.payment.productId,
+                          amount: saved.payment.amount,
+                          status: saved.payment.status,
+                          transactionId: saved.payment.transactionId,
+                          createdAt: saved.createdAt,
+                      },
+                  }
+                : {}),
         },
     };
 }

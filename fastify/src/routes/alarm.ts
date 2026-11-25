@@ -16,13 +16,10 @@ const historyBody = z
         completedAt: date,
     })
     .strict()
-    .refine(
-        (value) => Date.parse(value.completedAt) >= Date.parse(value.startedAt),
-        {
-            message: 'completedAt must not be before startedAt',
-            path: ['completedAt'],
-        },
-    );
+    .refine((value) => Date.parse(value.completedAt) >= Date.parse(value.startedAt), {
+        message: 'completedAt must not be before startedAt',
+        path: ['completedAt'],
+    });
 
 export const alarmRoutes: FastifyPluginAsync = async (app) => {
     app.get('/alarm-history', async (request) => {
@@ -42,9 +39,7 @@ export const alarmRoutes: FastifyPluginAsync = async (app) => {
             Question.exists({ _id: body.questionId }),
         ]);
         if (!user || !question)
-            return reply
-                .code(404)
-                .send({ error: 'User or question not found' });
+            return reply.code(404).send({ error: 'User or question not found' });
         const history = await AlarmHistory.create(body);
         return reply.code(201).send(history);
     });

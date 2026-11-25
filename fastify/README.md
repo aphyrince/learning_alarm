@@ -35,33 +35,33 @@ ObjectId 문자열입니다. 목록은 배열을 반환하며 `limit`(기본 50,
 `skip`(기본 0)을 지원합니다. 유효하지 않은 요청은 400, 없는 단일 문서는
 404를 반환합니다.
 
-| 메서드 | 경로 | 내용 |
-| --- | --- | --- |
-| POST | `/auth/signup` | `name`(고유), `password`(8~128자), 선택적 `email`. 비밀번호는 scrypt 해시로 저장 |
-| POST | `/auth/login` | `name`, `password` → `{ token, expiresAt, user }`. 실패 시 401 |
-| POST | `/auth/logout` | `Authorization: Bearer <token>` 세션 삭제 → 204. 없거나 만료된 토큰은 401 |
-| GET | `/health` | 서버 상태 |
+| 메서드 | 경로           | 내용                                                                             |
+| ------ | -------------- | -------------------------------------------------------------------------------- |
+| POST   | `/auth/signup` | `name`(고유), `password`(8~128자), 선택적 `email`. 비밀번호는 scrypt 해시로 저장 |
+| POST   | `/auth/login`  | `name`, `password` → `{ token, expiresAt, user }`. 실패 시 401                   |
+| POST   | `/auth/logout` | `Authorization: Bearer <token>` 세션 삭제 → 204. 없거나 만료된 토큰은 401        |
+| GET    | `/health`      | 서버 상태                                                                        |
 
 아래 API는 모두 `Authorization: Bearer <token>` 이 필요하며, `userId` 는 로그인한 본인의 ID만 허용됩니다(다르면 403). `(관리자)` API는 추가로 `x-admin-token` 헤더가 `.env` 의 `ADMIN_TOKEN` 과 같아야 합니다. 값이 없으면 항상 403입니다.
 
-| 메서드 | 경로 | 내용 |
-| --- | --- | --- |
-| GET | `/users/:id` | 사용자 조회 |
-| DELETE | `/users/:id` | 본인 탈퇴. 사용자·비밀번호·세션·코인 계정 삭제 |
-| GET | `/questions`, `/questions/:id` | 문제 목록/상세 |
-| POST | `/questions` (관리자) | `topic`, `prompt`, `question`, `selections`, `answer`, `explanation`, `difficulty` |
-| GET | `/notices`, `/notices/:id` | 공지 목록/상세 (고정 공지 우선) |
-| POST | `/notices` (관리자) | `title`, `content`, `isPinned` |
-| GET | `/question-attempts?userId=...` | 사용자 문제 풀이 목록 |
-| POST | `/question-attempts` | `userId`, `questionId`, `submittedAnswer`, `solvedAt`, `solveTime`(초) |
-| GET | `/alarm-history?userId=...` | 사용자 알람 기록 목록 |
-| POST | `/alarm-history` | `alarmId`, `userId`, `questionId`, `result`, `startedAt`, `completedAt` |
-| GET | `/coin-account?userId=...` | 코인 계정 조회 (없으면 404) |
-| GET | `/coin-transactions?userId=...` | 코인 거래 목록 |
-| GET | `/payments?userId=...` | 결제 목록 |
-| GET | `/coin-products` | 테스트 충전 상품 목록 |
-| POST | `/payments` | 테스트 결제로 코인 충전 |
-| POST | `/coin-transactions` | 코인 사용 |
+| 메서드 | 경로                            | 내용                                                                               |
+| ------ | ------------------------------- | ---------------------------------------------------------------------------------- |
+| GET    | `/users/:id`                    | 사용자 조회                                                                        |
+| DELETE | `/users/:id`                    | 본인 탈퇴. 사용자·비밀번호·세션·코인 계정 삭제                                     |
+| GET    | `/questions`, `/questions/:id`  | 문제 목록/상세                                                                     |
+| POST   | `/questions` (관리자)           | `topic`, `prompt`, `question`, `selections`, `answer`, `explanation`, `difficulty` |
+| GET    | `/notices`, `/notices/:id`      | 공지 목록/상세 (고정 공지 우선)                                                    |
+| POST   | `/notices` (관리자)             | `title`, `content`, `isPinned`                                                     |
+| GET    | `/question-attempts?userId=...` | 사용자 문제 풀이 목록                                                              |
+| POST   | `/question-attempts`            | `userId`, `questionId`, `submittedAnswer`, `solvedAt`, `solveTime`(초)             |
+| GET    | `/alarm-history?userId=...`     | 사용자 알람 기록 목록                                                              |
+| POST   | `/alarm-history`                | `alarmId`, `userId`, `questionId`, `result`, `startedAt`, `completedAt`            |
+| GET    | `/coin-account?userId=...`      | 코인 계정 조회 (없으면 404)                                                        |
+| GET    | `/coin-transactions?userId=...` | 코인 거래 목록                                                                     |
+| GET    | `/payments?userId=...`          | 결제 목록                                                                          |
+| GET    | `/coin-products`                | 테스트 충전 상품 목록                                                              |
+| POST   | `/payments`                     | 테스트 결제로 코인 충전                                                            |
+| POST   | `/coin-transactions`            | 코인 사용                                                                          |
 
 사용자 및 문제 ID는 서버에 존재해야 기록을 생성할 수 있습니다. 문제 정답은
 선택지 중 하나여야 하며, 제출 답변의 정오 여부는 서버에서 계산합니다.

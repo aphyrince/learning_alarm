@@ -28,27 +28,45 @@ export const userRoutes: FastifyPluginAsync = async (app) => {
             { returnDocument: 'after' },
         );
         if (account && account.entries.length > 0) {
-            await CoinTransaction.bulkWrite(account.entries.map((entry) => ({
-                updateOne: {
-                    filter: { _id: entry._id },
-                    update: { $setOnInsert: {
-                        userId, amount: entry.amount, type: entry.type,
-                        description: entry.description, createdAt: entry.createdAt,
-                    } },
-                    upsert: true,
-                },
-            })));
-            const payments = account.entries.flatMap((entry) => entry.payment ? [{
-                updateOne: {
-                    filter: { _id: entry.payment._id },
-                    update: { $setOnInsert: {
-                        userId, productId: entry.payment.productId, amount: entry.payment.amount,
-                        status: entry.payment.status, transactionId: entry.payment.transactionId,
-                        createdAt: entry.createdAt,
-                    } },
-                    upsert: true,
-                },
-            }] : []);
+            await CoinTransaction.bulkWrite(
+                account.entries.map((entry) => ({
+                    updateOne: {
+                        filter: { _id: entry._id },
+                        update: {
+                            $setOnInsert: {
+                                userId,
+                                amount: entry.amount,
+                                type: entry.type,
+                                description: entry.description,
+                                createdAt: entry.createdAt,
+                            },
+                        },
+                        upsert: true,
+                    },
+                })),
+            );
+            const payments = account.entries.flatMap((entry) =>
+                entry.payment
+                    ? [
+                          {
+                              updateOne: {
+                                  filter: { _id: entry.payment._id },
+                                  update: {
+                                      $setOnInsert: {
+                                          userId,
+                                          productId: entry.payment.productId,
+                                          amount: entry.payment.amount,
+                                          status: entry.payment.status,
+                                          transactionId: entry.payment.transactionId,
+                                          createdAt: entry.createdAt,
+                                      },
+                                  },
+                                  upsert: true,
+                              },
+                          },
+                      ]
+                    : [],
+            );
             if (payments.length > 0) await Payment.bulkWrite(payments);
         }
         await CoinAccount.deleteOne({ userId, deleting: true });

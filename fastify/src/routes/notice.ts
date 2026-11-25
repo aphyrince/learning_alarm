@@ -4,17 +4,12 @@ import { requireAdmin } from '../plugins/authenticate.js';
 import { Notice } from '../schemas/notice.js';
 import { pageQuery, params, text } from '../utils/validation.js';
 
-const noticeBody = z
-    .object({ title: text, content: text, isPinned: z.boolean() })
-    .strict();
+const noticeBody = z.object({ title: text, content: text, isPinned: z.boolean() }).strict();
 
 export const noticeRoutes: FastifyPluginAsync = async (app) => {
     app.get('/notices', async (request) => {
         const { limit, skip } = pageQuery.parse(request.query);
-        return Notice.find()
-            .sort({ isPinned: -1, createdAt: -1, _id: -1 })
-            .skip(skip)
-            .limit(limit);
+        return Notice.find().sort({ isPinned: -1, createdAt: -1, _id: -1 }).skip(skip).limit(limit);
     });
     app.get('/notices/:id', async (request, reply) => {
         const { id: noticeId } = params.parse(request.params);
