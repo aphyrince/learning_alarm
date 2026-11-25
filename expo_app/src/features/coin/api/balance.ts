@@ -1,11 +1,10 @@
 import { authorizedRequest } from '@/lib/api/authorizedRequest';
+import { parseCoinAccount } from './schemas';
 
 export async function getBalance() {
     const response = await authorizedRequest(
         (session) => `/coin-account?userId=${encodeURIComponent(session.userId)}`,
     );
 
-    const result = await response.json();
-
-    return result.balance;
+    return parseCoinAccount(await response.json()).balance;
 }

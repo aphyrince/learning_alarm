@@ -1,13 +1,10 @@
 import { authorizedRequest } from '@/lib/api/authorizedRequest';
+import { parseTransactions } from './schemas';
 
 export async function getTransactions() {
     const response = await authorizedRequest(
         (session) => `/coin-transactions?userId=${encodeURIComponent(session.userId)}`,
     );
 
-    const result = await response.json();
-
-    console.log(result);
-
-    return result;
+    return parseTransactions(await response.json());
 }

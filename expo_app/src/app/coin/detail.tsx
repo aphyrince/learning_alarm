@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { getBalance } from '@/features/coin/api/balance';
 import { useUser } from '@/features/user/hooks/useUser';
 import { getTransactions } from '@/features/coin/api/transactions';
-import { getPayments } from '@/features/coin/api/payments';
+import { getPaymentList } from '@/features/coin/api/payments';
 
 export default function CoinDetailScreen() {
     const [balance, setBalance] = useState(0);
@@ -39,7 +39,7 @@ export default function CoinDetailScreen() {
         console.log('getPayments click!');
         console.log(user.id);
 
-        await getPayments();
+        await getPaymentList();
     };
 
     return (
