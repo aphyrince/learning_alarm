@@ -1,4 +1,4 @@
-import { request } from './utils';
+import { request } from '@/lib/api/request';
 import { parseUser } from './session/schemas';
 
 export async function signup(name: string, password: string, email?: string) {

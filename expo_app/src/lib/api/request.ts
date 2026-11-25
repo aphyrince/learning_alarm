@@ -1,5 +1,3 @@
-export { parseUser } from './session/schemas';
-
 export class ApiError extends Error {
     constructor(readonly status: number) {
         super(`API 요청 실패: ${status}`);

@@ -1,4 +1,4 @@
-import { request } from './utils';
+import { request } from '@/lib/api/request';
 import { parseLoginResponse, parseUser } from './session/schemas';
 import { saveSession, withSessionLock } from './session/session';
 import { queryClient } from '../../../lib/storage/queryClient';

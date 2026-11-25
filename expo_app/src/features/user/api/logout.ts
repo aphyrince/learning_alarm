@@ -1,4 +1,4 @@
-import { ApiError, request } from './utils';
+import { ApiError, request } from '@/lib/api/request';
 import { clearSession, readSession, withSessionLock } from './session/session';
 
 export async function logout(): Promise<void> {
