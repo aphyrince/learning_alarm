@@ -63,3 +63,11 @@ export const parsePurchaseResult = parseWith(
     purchaseResultSchema,
     '유효하지 않은 결제 응답입니다.',
 );
+
+const spendResultSchema = z.object({
+    balance: z.number().int().min(0),
+    transaction: coinTransactionSchema,
+});
+
+export type SpendResult = z.infer<typeof spendResultSchema>;
+export const parseSpendResult = parseWith(spendResultSchema, '유효하지 않은 코인 사용 응답입니다.');

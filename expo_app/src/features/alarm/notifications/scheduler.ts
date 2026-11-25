@@ -1,10 +1,14 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import type Alarm from '../types/Alarm';
-import { nextOccurrence, parseTime } from '../utils/time';
+import { nextAlarmDate, nextOccurrence, parseTime } from '../utils/time';
 
 const CHANNEL_ID = 'alarm';
 const { WEEKLY, DATE } = Notifications.SchedulableTriggerInputTypes;
+
+// 사용자가 끌 때까지 계속 울리도록, 알람 시각 뒤로 1분 간격의 알림을 이어서 예약한다.
+const NAG_COUNT = 9;
+const NAG_INTERVAL_MS = 60 * 1000;
 
 // 앱이 열려 있을 때도 알람이 보이고 소리가 나도록 하고, Android 알림 채널을 만든다.
 export async function setupNotifications() {
@@ -40,6 +44,8 @@ export async function ensureNotificationPermission(): Promise<boolean> {
 const identifierOf = (alarmId: string, suffix: number | string) => `${alarmId}:${suffix}`;
 const onceIdentifierOf = (alarm: Alarm) =>
     identifierOf(alarm.id, `once-${alarm.time.replace(':', '')}`);
+const nagPrefixOf = (alarmId: string) => `${alarmId}:nag-`;
+
 async function scheduledIdentifiers(): Promise<string[]> {
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();
     return scheduled.map((item) => item.identifier).filter((id) => id.includes(':'));
@@ -87,6 +93,20 @@ async function scheduleAlarm(alarm: Alarm) {
     }
 }
 
+// 다음 울림 시각 뒤로 이어지는 알림을 예약한다.
+async function scheduleNags(alarm: Alarm) {
+    const first = nextAlarmDate(alarm.time, alarm.repeatDays).getTime();
+    const channelId = Platform.OS === 'android' ? CHANNEL_ID : undefined;
+
+    for (let count = 1; count <= NAG_COUNT; count++) {
+        await schedule(alarm, `${nagPrefixOf(alarm.id)}${count}`, {
+            type: DATE,
+            date: first + count * NAG_INTERVAL_MS,
+            channelId,
+        });
+    }
+}
+
 // 예약된 알림을 현재 알람 목록과 일치시킨다. 사라진 알람의 알림은 취소한다.
 // 반복하지 않는 알람은 이미 예약돼 있으면 유지한다(새로 예약하면 다음 날로 밀리기 때문).
 export async function syncNotifications(alarms: Alarm[]) {
@@ -101,9 +121,26 @@ export async function syncNotifications(alarms: Alarm[]) {
     }
 
     for (const alarm of enabled) {
-        if (alarm.repeatDays.length === 0 && existing.includes(onceIdentifierOf(alarm))) continue;
+        if (alarm.repeatDays.length === 0 && existing.includes(onceIdentifierOf(alarm))) {
+            await scheduleNags(alarm);
+            continue;
+        }
         await scheduleAlarm(alarm);
+        await scheduleNags(alarm);
     }
+}
+
+// 알람을 껐을 때: 이어지는 알림과 알림창에 남은 알림을 지운다.
+// 반복 알람은 다음 울림을 위해 이어지는 알림을 다시 예약한다.
+export async function stopRinging(alarm: Alarm | undefined, alarmId: string) {
+    for (const identifier of await scheduledIdentifiers()) {
+        if (identifier.startsWith(nagPrefixOf(alarmId))) {
+            await Notifications.cancelScheduledNotificationAsync(identifier);
+        }
+    }
+    await Notifications.dismissAllNotificationsAsync();
+
+    if (alarm?.isEnabled && alarm.repeatDays.length > 0) await scheduleNags(alarm);
 }
 
 export async function cancelAllAlarmNotifications() {

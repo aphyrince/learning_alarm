@@ -44,3 +44,16 @@ export function nextOccurrence(time: string, now = new Date()): Date {
     if (next <= now) next.setDate(next.getDate() + 1);
     return next;
 }
+
+// 반복 요일을 고려해 다음에 울릴 시각을 구한다.
+export function nextAlarmDate(time: string, repeatDays: number[], now = new Date()): Date {
+    const first = nextOccurrence(time, now);
+    if (repeatDays.length === 0) return first;
+
+    for (let offset = 0; offset < 7; offset++) {
+        const candidate = new Date(first);
+        candidate.setDate(first.getDate() + offset);
+        if (repeatDays.includes(candidate.getDay())) return candidate;
+    }
+    return first;
+}

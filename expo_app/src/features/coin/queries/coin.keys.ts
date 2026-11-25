@@ -7,4 +7,5 @@ export const coinKeys = {
     transactions: (userId: string) => [...coinKeys.user(userId), 'transactions'] as const,
     payments: (userId: string) => [...coinKeys.user(userId), 'payments'] as const,
     purchase: () => [...coinKeys.all, 'purchase'] as const,
+    spend: () => [...coinKeys.all, 'spend'] as const,
 };

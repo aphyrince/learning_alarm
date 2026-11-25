@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useUser } from '@/features/user/hooks/useUser';
 import { useSettingStore } from '@/features/settings/hooks/useSettingStore';
 import { useAlarmStore } from './useAlarmStore';
+import { useAlarmStoreHydrated } from './useAlarmStoreHydrated';
 import {
     cancelAllAlarmNotifications,
     ensureNotificationPermission,
@@ -13,21 +14,10 @@ import type Alarm from '../types/Alarm';
 
 const noAlarms: Alarm[] = [];
 
-function useHydrated() {
-    const [hydrated, setHydrated] = useState(() => useAlarmStore.persist.hasHydrated());
-
-    useEffect(() => {
-        if (useAlarmStore.persist.hasHydrated()) setHydrated(true);
-        return useAlarmStore.persist.onFinishHydration(() => setHydrated(true));
-    }, []);
-
-    return hydrated;
-}
-
 // 저장된 알람 목록과 예약된 알림을 일치시킨다. 앱 최상단에서 한 번만 사용한다.
 // 알람·로그인 사용자·알림 설정이 바뀔 때마다 다시 예약한다.
 export function useAlarmNotificationSync() {
-    const hydrated = useHydrated();
+    const hydrated = useAlarmStoreHydrated();
     const { data: user, isPending } = useUser();
     const userId = user?.id ?? '';
     const alarms = useAlarmStore((state) => state.alarmsByUser[userId] ?? noAlarms);
