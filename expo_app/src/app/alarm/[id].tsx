@@ -1,27 +1,52 @@
-import { View, Text, TouchableOpacity } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useUnstableNativeVariable } from 'nativewind';
-import { Check } from 'lucide-react-native';
+import { Alert, Text } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
 import PageHeader from '@/shared/PageHeader';
 import PageLayout from '@/shared/PageLayout';
+import ConFirmButton from '@/features/user/components/ConFirmButton';
+import AlarmForm from '@/features/alarm/components/AlarmForm';
+import { useAlarms } from '@/features/alarm/hooks/useAlarms';
+import type { AlarmInput } from '@/features/alarm/hooks/useAlarmStore';
 
 export default function ModifyAlarmScreen() {
-    const primary_foreground = useUnstableNativeVariable(
-        '--color-primary-foreground',
-    );
+    const { id } = useLocalSearchParams<{ id: string }>();
+    const { alarms, update, remove } = useAlarms();
+    const alarm = alarms.find((item) => item.id === id);
+
+    if (!alarm) {
+        return (
+            <PageLayout>
+                <PageHeader text='알람' />
+                <Text className='text-foreground-secondary'>알람을 찾을 수 없습니다.</Text>
+            </PageLayout>
+        );
+    }
+
+    const handleSubmit = (input: AlarmInput) => {
+        update(alarm.id, input);
+        router.back();
+    };
+
+    const confirmRemove = () =>
+        Alert.alert('알람 삭제', '이 알람을 삭제하시겠습니까?', [
+            { text: '취소', style: 'cancel' },
+            {
+                text: '삭제',
+                style: 'destructive',
+                onPress: () => {
+                    remove(alarm.id);
+                    router.back();
+                },
+            },
+        ]);
+
+    const { id: _id, userId: _userId, ...initial } = alarm;
 
     return (
         <PageLayout>
-            <PageHeader text='알람' />
-            <Text className='text-foreground'>알람 이름</Text>
-            <Text className='text-foreground'>시간</Text>
-            <Text className='text-foreground'>반복</Text>
-            <Text className='text-foreground'>문제 주제</Text>
-            <Text className='text-foreground'>난이도</Text>
-            <Text className='text-foreground'>알람 소리 등의 설정</Text>
-            <TouchableOpacity className='absolute bottom-4 left-4 right-4 bg-primary p-4 rounded-full items-center'>
-                <Check size={32} color={primary_foreground} />
-            </TouchableOpacity>
+            <PageHeader text='알람 수정' />
+            <AlarmForm initial={initial} onSubmit={handleSubmit}>
+                <ConFirmButton variant='danger' size='md' text='알람 삭제' onPress={confirmRemove} />
+            </AlarmForm>
         </PageLayout>
     );
 }

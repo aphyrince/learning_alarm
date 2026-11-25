@@ -1,37 +1,65 @@
-import { View, Text, TouchableOpacity } from 'react-native';
-import React from 'react';
+import { Alert, Text, TouchableOpacity, View } from 'react-native';
 import { router } from 'expo-router';
+import ThemedSwitch from '@/shared/ThemedSwitch';
+import cn from '@/lib/utils/cn';
+import type Alarm from '../types/Alarm';
+import { dayLabels, displayDayOrder, formatRepeat, formatTime } from '../utils/time';
 
-export default function AlarmCard() {
+interface Props {
+    alarm: Alarm;
+    onToggle: (id: string) => void;
+    onRemove: (id: string) => void;
+}
+
+export default function AlarmCard({ alarm, onToggle, onRemove }: Props) {
+    const { period, text } = formatTime(alarm.time);
+
+    const confirmRemove = () =>
+        Alert.alert('알람 삭제', '이 알람을 삭제하시겠습니까?', [
+            { text: '취소', style: 'cancel' },
+            { text: '삭제', style: 'destructive', onPress: () => onRemove(alarm.id) },
+        ]);
+
     return (
         <TouchableOpacity
-            className='bg-surface p-4 gap-4 rounded-2xl'
-            onPress={() => router.push('/alarm/1')}
+            className={cn('bg-surface p-4 gap-4 rounded-2xl', !alarm.isEnabled && 'opacity-60')}
+            onPress={() => router.push({ pathname: '/alarm/[id]', params: { id: alarm.id } })}
+            onLongPress={confirmRemove}
         >
-            <View className='flex flex-row'>
-                <View className='flex-1 gap-4'>
-                    <Text className='text-foreground'>알람 카드</Text>
-                    <Text className='text-foreground text-4xl font-bold'>
-                        8:00 AM
-                    </Text>
+            <View className='flex flex-row items-center'>
+                <View className='flex-1 gap-2'>
+                    <Text className='text-foreground'>{alarm.memo || '알람'}</Text>
+                    <View className='flex flex-row items-end gap-2'>
+                        <Text className='text-foreground-secondary pb-1'>{period}</Text>
+                        <Text className='text-foreground text-4xl font-bold'>{text}</Text>
+                    </View>
                 </View>
-                <View>
-                    <Text className='flex-1 text-foreground-secondary'>
-                        월 화 수 목 금 토 일
-                    </Text>
-                    <TouchableOpacity onPress={(e) => e.stopPropagation()}>
-                        <View className='p-1 h-8 w-14 rounded-full bg-primary ml-auto justify-center'>
-                            <View className='size-6 rounded-full bg-foreground ml-auto' />
-                        </View>
-                    </TouchableOpacity>
-                </View>
+                <ThemedSwitch value={alarm.isEnabled} onValueChange={() => onToggle(alarm.id)} />
             </View>
-            <View className='w-full h-[1px] bg-secondary' />
+            <View className='w-full h-[1px] bg-border' />
+            {alarm.repeatDays.length === 0 || alarm.repeatDays.length === 7 ? (
+                <Text className='text-foreground-secondary'>{formatRepeat(alarm.repeatDays)}</Text>
+            ) : (
+                <View className='flex flex-row gap-3'>
+                    {displayDayOrder.map((day) => (
+                        <Text
+                            key={day}
+                            className={cn(
+                                alarm.repeatDays.includes(day)
+                                    ? 'text-primary font-bold'
+                                    : 'text-foreground-secondary',
+                            )}
+                        >
+                            {dayLabels[day]}
+                        </Text>
+                    ))}
+                </View>
+            )}
             <View className='flex flex-row'>
-                <Text className='flex-1 text-foreground-secondary'>
-                    학습 주제 :
+                <Text className='flex-1 text-foreground-secondary'>학습 주제 :</Text>
+                <Text className='text-foreground-secondary'>
+                    {alarm.studyPrompt} · {alarm.difficulty}
                 </Text>
-                <Text className='text-foreground-secondary'>돼지</Text>
             </View>
         </TouchableOpacity>
     );

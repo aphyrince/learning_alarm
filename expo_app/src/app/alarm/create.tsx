@@ -1,31 +1,32 @@
-import { View, Text, TouchableOpacity } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useUnstableNativeVariable } from 'nativewind';
-import { Check, X } from 'lucide-react-native';
+import { Alert } from 'react-native';
 import { router } from 'expo-router';
 import PageHeader from '@/shared/PageHeader';
 import PageLayout from '@/shared/PageLayout';
+import AlarmForm from '@/features/alarm/components/AlarmForm';
+import { useAlarms } from '@/features/alarm/hooks/useAlarms';
+import { ensureNotificationPermission } from '@/features/alarm/notifications/scheduler';
+import type { AlarmInput } from '@/features/alarm/hooks/useAlarmStore';
 
 export default function CreateAlarmScreen() {
-    const primary = useUnstableNativeVariable('--color-primary');
-    const secondary = useUnstableNativeVariable('--color-secondary');
-    const foreground = useUnstableNativeVariable('--color-foreground');
-    const primary_foreground = useUnstableNativeVariable(
-        '--color-primary-foreground',
-    );
+    const { add, isReady } = useAlarms();
+
+    const handleSubmit = async (input: AlarmInput) => {
+        if (!isReady) {
+            Alert.alert('로그인이 필요합니다', '로그인 후 알람을 추가할 수 있습니다.');
+            return;
+        }
+        add(input);
+        // 권한이 없어도 알람은 저장하되, 울리지 않는 이유를 알려 준다.
+        if (!(await ensureNotificationPermission())) {
+            Alert.alert('알림 권한 필요', '설정에서 알림을 허용해야 알람이 울립니다.');
+        }
+        router.back();
+    };
 
     return (
         <PageLayout>
-            <PageHeader text={'알람 추가'} />
-            <Text className='text-foreground'>알람 이름</Text>
-            <Text className='text-foreground'>시간</Text>
-            <Text className='text-foreground'>반복</Text>
-            <Text className='text-foreground'>문제 주제</Text>
-            <Text className='text-foreground'>난이도</Text>
-            <Text className='text-foreground'>알람 소리 등의 설정</Text>
-            <TouchableOpacity className='absolute bottom-4 left-4 right-4 bg-primary p-4 rounded-full items-center'>
-                <Check size={32} color={primary_foreground} />
-            </TouchableOpacity>
+            <PageHeader text='알람 추가' />
+            <AlarmForm onSubmit={handleSubmit} />
         </PageLayout>
     );
 }
