@@ -1,26 +1,50 @@
-import HorizonLine from '@/shared/HorizonLine';
 import { router } from 'expo-router';
-import { View, Text, TouchableOpacity } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
+import HorizonLine from '@/shared/HorizonLine';
+import cn from '@/lib/utils/cn';
+import type Question from '../types/Question';
+import type QuestionAttempt from '../types/QuestionAttempt';
 
-export default function QuestionCard() {
+interface Props {
+    question: Question;
+    // 가장 최근 풀이. 없으면 아직 풀지 않은 문제이다.
+    attempt?: QuestionAttempt;
+}
+
+export default function QuestionCard({ question, attempt }: Props) {
     return (
         <TouchableOpacity
             className='bg-surface p-4 gap-4 rounded-2xl'
-            onPress={() => router.push('/quiz/1')}
+            onPress={() => router.push({ pathname: '/quiz/[id]', params: { id: question.id } })}
         >
             <View className='flex flex-row items-center'>
-                <View className='flex-1'>
-                    <Text className='text-foreground'>문제 분야</Text>
+                <View className='flex-1 gap-1'>
+                    <Text className='text-foreground text-lg font-semibold'>{question.topic}</Text>
+                    <Text
+                        className={cn(
+                            'font-bold',
+                            !attempt && 'text-foreground-secondary',
+                            attempt?.isCorrect && 'text-success',
+                            attempt && !attempt.isCorrect && 'text-danger',
+                        )}
+                    >
+                        {!attempt ? '미풀이' : attempt.isCorrect ? '정답' : '오답'}
+                    </Text>
                 </View>
-                <View className='gap-2 items-end justify-center'>
-                    <Text className='text-foreground'>날짜</Text>
-                    <Text className='text-foreground'>난이도</Text>
+                <View className='gap-1 items-end justify-center'>
+                    <Text className='text-foreground-secondary'>
+                        {question.createdAt.toLocaleDateString('ko-KR')}
+                    </Text>
+                    <Text className='text-foreground-secondary'>{question.difficulty}</Text>
                 </View>
             </View>
             <HorizonLine />
-            <View className='justify-center'>
-                <Text className='text-foreground'>프롬프트 내용</Text>
-            </View>
+            <Text className='text-foreground' numberOfLines={2}>
+                {question.question}
+            </Text>
+            <Text className='text-foreground-secondary' numberOfLines={1}>
+                {question.prompt}
+            </Text>
         </TouchableOpacity>
     );
 }
