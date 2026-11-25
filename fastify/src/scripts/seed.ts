@@ -136,7 +136,13 @@ async function seed() {
         question_attempt: await upsertAll(QuestionAttempt, attempts),
         alarm_history: await upsertAll(AlarmHistory, history),
         coin_transaction: await upsertAll(CoinTransaction, transactions),
-        coin_account: await upsertAll(CoinAccount, coinAccounts),
+        coin_account: (await CoinAccount.bulkWrite(coinAccounts.map((account) => ({
+            updateOne: {
+                filter: { _id: account._id },
+                update: { $setOnInsert: account },
+                upsert: true,
+            },
+        })))).upsertedCount,
         payment: await upsertAll(Payment, payments),
     };
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, test, mock } from 'node:test';
 import { buildApp } from '../dist/app.js';
 import { User } from '../dist/schemas/user.js';
+import { CoinAccount } from '../dist/schemas/coinAccount.js';
 import { Password } from '../dist/schemas/password.js';
 import { Session } from '../dist/schemas/session.js';
 import { Notice } from '../dist/schemas/notice.js';
@@ -10,6 +11,7 @@ import { getBearerToken, hashToken } from '../dist/utils/token.js';
 
 const app = buildApp();
 const userId = '507f1f77bcf86cd799439011';
+mock.method(User, 'exists', async () => ({ _id: userId }));
 after(async () => { await app.close(); });
 
 test('password hashing verifies only the original password', async () => {
@@ -71,6 +73,12 @@ test('signup validates input, hashes the password, and rolls back the user on fa
     let created;
     const user = mock.method(User, 'create', async (value) => new User({ _id: userId, ...value }));
     const pw = mock.method(Password, 'create', async (value) => { created = value; return value; });
+    const account = mock.method(CoinAccount, 'create', async (value) => {
+        assert.equal(String(value.userId), userId);
+        assert.equal(value.balance, 0);
+    });
+    const deleteAccount = mock.method(CoinAccount, 'deleteOne', async () => ({}));
+    const deletePassword = mock.method(Password, 'deleteOne', async () => ({}));
     const deleteUser = mock.method(User, 'deleteOne', async () => ({}));
     try {
         const ok = await app.inject({ method: 'POST', url: '/auth/signup', payload: { name: 'kim', password: 'long enough pw' } });
@@ -82,9 +90,30 @@ test('signup validates input, hashes the password, and rolls back the user on fa
         const conflict = await app.inject({ method: 'POST', url: '/auth/signup', payload: { name: 'kim', password: 'long enough pw' } });
         assert.equal(conflict.statusCode, 409);
         assert.equal(deleteUser.mock.callCount(), 1);
+        assert.equal(deleteAccount.mock.callCount(), 1);
         failing.mock.restore();
     } finally {
-        user.mock.restore(); deleteUser.mock.restore();
+        user.mock.restore(); deleteUser.mock.restore(); account.mock.restore(); deleteAccount.mock.restore(); deletePassword.mock.restore();
+    }
+});
+
+test('signup removes the user if the coin account cannot be created', async () => {
+    const user = mock.method(User, 'create', async () => new User({ _id: userId, name: 'failure' }));
+    const account = mock.method(CoinAccount, 'create', async () => { throw new Error('injected failure'); });
+    const deletePassword = mock.method(Password, 'deleteOne', async () => ({}));
+    const deleteAccount = mock.method(CoinAccount, 'deleteOne', async () => ({}));
+    const deleteUser = mock.method(User, 'deleteOne', async () => ({}));
+    try {
+        const response = await app.inject({
+            method: 'POST', url: '/auth/signup', payload: { name: 'failure', password: 'long enough pw' },
+        });
+        assert.equal(response.statusCode, 500);
+        assert.equal(deleteUser.mock.callCount(), 1);
+        assert.equal(deleteAccount.mock.callCount(), 1);
+        assert.equal(deletePassword.mock.callCount(), 1);
+    } finally {
+        user.mock.restore(); account.mock.restore(); deletePassword.mock.restore();
+        deleteAccount.mock.restore(); deleteUser.mock.restore();
     }
 });
 

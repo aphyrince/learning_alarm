@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
+import { CoinAccount } from '../schemas/coinAccount.js';
 import { Password } from '../schemas/password.js';
 import { Session } from '../schemas/session.js';
 import { User } from '../schemas/user.js';
@@ -30,12 +31,14 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
             ...(body.email === undefined ? {} : { email: body.email }),
         });
         try {
+            await CoinAccount.create({ userId: user._id, balance: 0 });
             await Password.create({
                 userId: user._id,
                 password: await hashPassword(body.password),
             });
         } catch (error) {
-            // 비밀번호 없는 사용자가 남지 않도록 되돌린다.
+            await Password.deleteOne({ userId: user._id });
+            await CoinAccount.deleteOne({ userId: user._id });
             await User.deleteOne({ _id: user._id });
             throw error;
         }

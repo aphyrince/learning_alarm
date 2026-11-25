@@ -5,6 +5,7 @@ import type {
     onRequestAsyncHookHandler,
 } from 'fastify';
 import { Session } from '../schemas/session.js';
+import { User } from '../schemas/user.js';
 import { getBearerToken, hashToken } from '../utils/token.js';
 
 declare module 'fastify' {
@@ -29,7 +30,8 @@ const authenticate: onRequestAsyncHookHandler = async (request) => {
     if (!token) throw new HttpError(401, 'Authentication required');
     const session = await Session.findOne({ tokenHash: hashToken(token) });
     // TTL 삭제는 최대 1분 늦을 수 있어 만료 시각도 직접 확인한다.
-    if (!session || session.expiresAt.getTime() <= Date.now()) {
+    if (!session || session.expiresAt.getTime() <= Date.now() ||
+        !(await User.exists({ _id: session.userId }))) {
         throw new HttpError(401, 'Invalid or expired token');
     }
     request.userId = String(session.userId);

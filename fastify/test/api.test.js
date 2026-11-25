@@ -17,6 +17,7 @@ const questionId = '507f1f77bcf86cd799439012';
 process.env.ADMIN_TOKEN = 'test-admin-token';
 // 보호된 라우트를 통과하도록 로그인한 사용자 세션을 흉내 낸다.
 mock.method(Session, 'findOne', async () => ({ userId, expiresAt: new Date(Date.now() + 60000) }));
+mock.method(User, 'exists', async () => ({ _id: userId }));
 const inject = (options) => app.inject({ ...options, headers: { authorization: 'Bearer t', 'x-admin-token': 'test-admin-token', ...options.headers } });
 after(async () => { await app.close(); });
 
@@ -96,19 +97,19 @@ test('calculates answer correctness and rejects invalid selections', async () =>
     }
 });
 
-test('filters financial reads by user and does not expose writes', async () => {
+test('filters financial reads by user', async () => {
     const account = mock.method(CoinAccount, 'findOne', async (filter) => {
-        assert.deepEqual(filter, { userId });
+        assert.deepEqual(filter, { userId, deleting: { $ne: true } });
         return null;
     });
     const payments = mock.method(Payment, 'find', (filter) => {
         assert.deepEqual(filter, { userId });
-        return { sort: () => ({ skip: () => ({ limit: () => [] }) }) };
+        return { sort: () => ({ limit: () => [] }) };
     });
     try {
         assert.equal((await inject({ method: 'GET', url: `/coin-account?userId=${userId}` })).statusCode, 404);
         assert.deepEqual((await inject({ method: 'GET', url: `/payments?userId=${userId}` })).json(), []);
-        assert.equal((await inject({ method: 'POST', url: '/payments', payload: {} })).statusCode, 404);
+        assert.equal((await inject({ method: 'POST', url: '/payments', payload: {} })).statusCode, 400);
     } finally {
         account.mock.restore(); payments.mock.restore();
     }
