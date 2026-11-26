@@ -5,6 +5,7 @@ import QuestionCard from '@/features/question/components/QuestionCard';
 import { useQuestions } from '@/features/question/hooks/useQuestion';
 import { useQuestionAttempt } from '@/features/question/hooks/useQuestionAttempt';
 import { latestAttemptByQuestion } from '@/features/question/utils/attempts';
+import EmptyQuestionCard from '@/features/question/components/EmptyQuestionCard';
 
 export default function QuestionsScreen() {
     const questions = useQuestions();
@@ -48,17 +49,11 @@ export default function QuestionsScreen() {
                     attempts.refetch();
                 }}
                 ListEmptyComponent={
-                    <View className='items-center py-16'>
-                        {questions.isPending && (
-                            <Text className='text-foreground-secondary'>불러오는 중...</Text>
-                        )}
-                        {questions.isError && (
-                            <Text className='text-danger'>문제를 불러오지 못했습니다.</Text>
-                        )}
-                        {questions.isSuccess && (
-                            <Text className='text-foreground-secondary'>문제가 없습니다.</Text>
-                        )}
-                    </View>
+                    <EmptyQuestionCard
+                        isPending={questions.isPending}
+                        isError={questions.isError}
+                        isSuccess={questions.isSuccess}
+                    />
                 }
             />
         </PageLayout>
