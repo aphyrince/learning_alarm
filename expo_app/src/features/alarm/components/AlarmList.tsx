@@ -2,6 +2,7 @@ import { View, Text, FlatList } from 'react-native';
 import { useAlarms } from '../hooks/useAlarms';
 import { parseTime } from '../utils/time';
 import AlarmCard from './AlarmCard';
+import EmptyAlarmCard from './EmptyAlarmCard';
 
 export default function AlarmList() {
     const { alarms, toggle, remove } = useAlarms();
@@ -21,14 +22,7 @@ export default function AlarmList() {
                 <AlarmCard alarm={item} onToggle={toggle} onRemove={remove} />
             )}
             contentContainerStyle={{ gap: 16, paddingBottom: 80 }}
-            ListEmptyComponent={
-                <View className='items-center py-16 gap-2'>
-                    <Text className='text-foreground text-xl'>등록된 알람이 없습니다.</Text>
-                    <Text className='text-foreground-secondary'>
-                        + 버튼을 눌러 알람을 추가해 보세요.
-                    </Text>
-                </View>
-            }
+            ListEmptyComponent={<EmptyAlarmCard />}
         />
     );
 }
