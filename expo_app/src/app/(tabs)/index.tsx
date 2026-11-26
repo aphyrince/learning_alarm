@@ -6,9 +6,9 @@ import PageLayout from '@/shared/PageLayout';
 import AlarmCard from '@/features/alarm/components/AlarmCard';
 import { useAlarms } from '@/features/alarm/hooks/useAlarms';
 import { parseTime } from '@/features/alarm/utils/time';
+import CreateAlarmBtn from '@/features/alarm/components/CreateAlarmBtn';
 
 export default function HomeScreen() {
-    const primaryForeground = useUnstableNativeVariable('--color-primary-foreground');
     const { alarms, toggle, remove } = useAlarms();
 
     // 시간이 이른 알람부터 보여 준다.
@@ -36,12 +36,7 @@ export default function HomeScreen() {
                     </View>
                 }
             />
-            <TouchableOpacity
-                className='absolute bottom-4 right-4 bg-primary size-16 rounded-full items-center justify-center'
-                onPress={() => router.push('/alarm/create')}
-            >
-                <Plus size={28} color={primaryForeground} strokeWidth={3} />
-            </TouchableOpacity>
+            <CreateAlarmBtn />
         </PageLayout>
     );
 }
