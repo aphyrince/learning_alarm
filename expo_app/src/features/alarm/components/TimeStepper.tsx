@@ -21,17 +21,19 @@ function Stepper({ label, value, max, onChange }: StepperProps) {
     const step = (delta: number) => onChange((value + delta + max + 1) % (max + 1));
 
     return (
-        <View className='items-center gap-2'>
-            <TouchableOpacity className='p-3 rounded-full bg-surface' onPress={() => step(1)}>
-                <Plus size={20} color={foreground} />
-            </TouchableOpacity>
-            <Text className='text-foreground text-4xl font-bold'>
-                {String(value).padStart(2, '0')}
-            </Text>
+        <View className='flex-row items-center gap-2'>
+            <View className='items-center gap-2'>
+                <TouchableOpacity className='p-3 rounded-full bg-surface' onPress={() => step(1)}>
+                    <Plus size={20} color={foreground} />
+                </TouchableOpacity>
+                <Text className='text-foreground text-4xl font-bold'>
+                    {String(value).padStart(2, '0')}
+                </Text>
+                <TouchableOpacity className='p-3 rounded-full bg-surface' onPress={() => step(-1)}>
+                    <Minus size={20} color={foreground} />
+                </TouchableOpacity>
+            </View>
             <Text className='text-foreground-secondary'>{label}</Text>
-            <TouchableOpacity className='p-3 rounded-full bg-surface' onPress={() => step(-1)}>
-                <Minus size={20} color={foreground} />
-            </TouchableOpacity>
         </View>
     );
 }
