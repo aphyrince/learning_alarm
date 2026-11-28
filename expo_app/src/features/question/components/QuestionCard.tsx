@@ -19,7 +19,10 @@ export default function QuestionCard({ question, attempt }: Props) {
         >
             <View className='flex flex-row items-center'>
                 <View className='flex-1 gap-1'>
-                    <Text className='text-foreground text-lg font-semibold'>{question.topic}</Text>
+                    <Text className='text-foreground text-lg font-semibold'>
+                        {question.topic}
+                        <Text className='text-foreground-secondary'> · {question.difficulty}</Text>
+                    </Text>
                     <Text
                         className={cn(
                             'font-bold',
@@ -31,19 +34,15 @@ export default function QuestionCard({ question, attempt }: Props) {
                         {!attempt ? '미풀이' : attempt.isCorrect ? '정답' : '오답'}
                     </Text>
                 </View>
-                <View className='gap-1 items-end justify-center'>
+                <View className='mb-auto'>
                     <Text className='text-foreground-secondary'>
                         {question.createdAt.toLocaleDateString('ko-KR')}
                     </Text>
-                    <Text className='text-foreground-secondary'>{question.difficulty}</Text>
                 </View>
             </View>
             <HorizonLine />
             <Text className='text-foreground' numberOfLines={2}>
                 {question.question}
-            </Text>
-            <Text className='text-foreground-secondary' numberOfLines={1}>
-                {question.prompt}
             </Text>
         </TouchableOpacity>
     );
