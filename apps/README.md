@@ -53,26 +53,30 @@ dependencies in a later phase. AI provider credentials are not required yet.
 | `DATABASE_MAX_CONNECTIONS` | App API: No | `1` | Per-instance Neon pool size, integer 1–5. Keep low for serverless deployments. |
 | `DATABASE_IDLE_TIMEOUT_MS` | App API: No | `10000` | Close idle pool connections after this many milliseconds, integer 1000–60000. |
 | `DATABASE_CONNECT_TIMEOUT_MS` | App API: No | `10000` | Connection timeout in milliseconds, integer 500–30000. |
+| `ALARM_PENALTY_COINS` | App API: No | `100` | Fixed allowed alarm-problem penalty, integer 1–1,000,000. |
+| `QUESTION_CORRECT_REWARD_COINS` | App API: No | `0` | Correct-answer reward, integer 0–1,000,000. Zero disables coin credits pending policy approval. |
 
 Unknown variables are ignored by current configuration. Later phases will add and
 document validated queue and AI-provider variables. Never put secrets in Expo
 `EXPO_PUBLIC_*` variables or commit a local `.env` file.
 
-## Phase 1–3 scope
+## Phase 1–6 scope
 
 Both applications have independent Fastify foundations. App API now has a Neon
 serverless PostgreSQL pool, Drizzle schema, generated migrations, and a database-aware
 `/ready` endpoint. The App API also provides signup, login, logout, authenticated user
-profile, account deletion, alarm CRUD, question retrieval, and question-attempt routes at
-both the legacy paths and `/v1` paths. Alarm records are scoped to the authenticated
-user, soft-deleted, paginated with `limit`/`skip`, and support optional optimistic
-revision checks. Question responses never expose the answer before an attempt; the
-authenticated attempt result/history reveals the correct answer and explanation only
-after that user has submitted an answer. Attempt submissions are idempotent and scored
-against the stored answer. Passwords are stored as salted scrypt hashes; opaque bearer
-tokens are stored as SHA-256 hashes. Signup is limited to 10 attempts per IP per hour,
-and login to 5 attempts per IP/account per 10 minutes. These counters are stored in
-PostgreSQL.
+profile, account deletion, alarm CRUD, question retrieval/attempts, and coin account,
+history, and spend routes at both the legacy paths and `/v1` paths. Alarm records are
+scoped to the authenticated user, soft-deleted, paginated with `limit`/`skip`, and
+support optional optimistic revision checks. Question responses never expose the
+answer before an attempt; the authenticated attempt result/history reveals the correct
+answer and explanation only after that user has submitted an answer. Attempt
+submissions are idempotent and scored against the stored answer. Coin changes update
+the account and append-only ledger in one transaction. Alarm penalties default to 100
+coins, while correct-answer rewards default to 0 until the reward policy is approved.
+Passwords are stored as salted scrypt hashes; opaque bearer tokens are stored as
+SHA-256 hashes. Signup is limited to 10 attempts per IP per hour, and login to 5
+attempts per IP/account per 10 minutes. These counters are stored in PostgreSQL.
 
 Account deletion anonymizes the user record, revokes its sessions, and removes user
 settings. Coin history and other records are retained pending a product/legal retention
@@ -82,4 +86,6 @@ legacy MongoDB development server and is not imported or modified.
 
 Migrations can be generated without Neon credentials. Applying migrations, starting App
 API, and a live database readiness check require a valid `DATABASE_URL`. No live Neon
-connection or migration application has been performed. Coin, AI provider, and Vercel features remain for later phases.
+connection or migration application has been performed. Payment charging is disabled
+until a real provider is configured; AI provider and Vercel features remain for later
+phases.

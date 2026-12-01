@@ -14,6 +14,8 @@ const configSchema = z.object({
     DATABASE_MAX_CONNECTIONS: z.coerce.number().int().min(1).max(5).default(1),
     DATABASE_IDLE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(10000),
     DATABASE_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(500).max(30000).default(10000),
+    ALARM_PENALTY_COINS: z.coerce.number().int().min(1).max(1_000_000).default(100),
+    QUESTION_CORRECT_REWARD_COINS: z.coerce.number().int().min(0).max(1_000_000).default(0),
     LOG_LEVEL: z
         .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
         .default('info'),

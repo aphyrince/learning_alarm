@@ -6,6 +6,7 @@ import type { CreateAttemptInput } from './schemas.js';
 export function createQuestionService(
     repository: QuestionRepository,
     now: () => Date = () => new Date(),
+    rewardCoins = 0,
 ) {
     return {
         list(userId: string, limit: number, skip: number) {
@@ -41,6 +42,7 @@ export function createQuestionService(
                 solvedAt: now(),
                 idempotencyKey,
                 requestHash,
+                rewardCoins,
             });
 
             if (result.status === 'question_not_found') {

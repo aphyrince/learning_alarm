@@ -16,6 +16,8 @@ test('App API config provides safe development defaults', () => {
             DATABASE_MAX_CONNECTIONS: 1,
             DATABASE_IDLE_TIMEOUT_MS: 10000,
             DATABASE_CONNECT_TIMEOUT_MS: 10000,
+            ALARM_PENALTY_COINS: 100,
+            QUESTION_CORRECT_REWARD_COINS: 0,
             LOG_LEVEL: 'info',
         },
     );
@@ -41,5 +43,16 @@ test('App API config rejects non-PostgreSQL connection URLs', () => {
     assert.throws(
         () => loadConfig({ DATABASE_URL: 'https://example.invalid/database' }),
         /DATABASE_URL/,
+    );
+});
+
+test('App API config rejects invalid coin reward policy values', () => {
+    assert.throws(
+        () =>
+            loadConfig({
+                DATABASE_URL: 'postgresql://test:test@localhost:5432/test',
+                QUESTION_CORRECT_REWARD_COINS: '-1',
+            }),
+        /QUESTION_CORRECT_REWARD_COINS/,
     );
 });

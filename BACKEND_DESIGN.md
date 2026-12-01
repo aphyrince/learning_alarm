@@ -1,6 +1,6 @@
 # 공부 알람 백엔드 기술 설계
 
-> 상태: 설계 기준 문서. Phase 1(독립 Fastify 기반), Phase 2(Drizzle 스키마·Neon 연결 설정), Phase 3(사용자·인증 API), Phase 4(알람 CRUD API), Phase 5(문제 조회·풀이 API)가 구현되었다. 실제 Neon 연결 및 마이그레이션 적용은 수행하지 않았다. 이후 단계와 제품 승인 항목은 아래 계획을 따른다.
+> 상태: 설계 기준 문서. Phase 1(독립 Fastify 기반), Phase 2(Drizzle 스키마·Neon 연결 설정), Phase 3(사용자·인증 API), Phase 4(알람 CRUD API), Phase 5(문제 조회·풀이 API), Phase 6(코인 원장·거래 처리)가 구현되었다. 실제 Neon 연결 및 마이그레이션 적용은 수행하지 않았다. 이후 단계와 제품 승인 항목은 아래 계획을 따른다.
 
 ## 1. 요약 및 설계 결정
 
@@ -137,12 +137,14 @@ FK는 사용자 삭제 방식에 맞춰 정의한다. 계정 삭제는 사용자
 | `POST /v1/questions/generation-jobs` | Bearer | `{requestId,alarmId?,studyPrompt,difficulty}`. 알람 세션 API와 같은 작업 모델 사용. |
 | `GET /v1/questions/generation-jobs/{id}` | Bearer | 소유한 작업만 `queued/running/succeeded/failed` 상태 조회. 완료 결과에는 공개 Question만 포함. |
 | `GET /v1/questions`, `GET /v1/questions/{id}` | Bearer | 기존 topic/prompt/question/selections/difficulty/createdAt shape. **answer/explanation 미포함.** |
-| `POST /v1/question-attempts` | Bearer | 일반 문제 풀이 `{requestId?,questionId,submittedAnswer,solveTime}`. 서버 채점 결과와 correctAnswer/explanation을 제출 후 반환. 이전 클라이언트 입력 호환을 위해 `userId`/`solvedAt`을 선택적으로 허용하되 사용자 ID는 토큰에서 결정하고 기록 시각은 서버가 정한다. 요청 ID가 없으면 결정적 payload hash로 중복 요청을 제한한다. 정답 보상은 Phase 6에서 `question_reward_claims` 최초 청구만 기록하도록 연결한다. |
+| `POST /v1/question-attempts` | Bearer | 일반 문제 풀이 `{requestId?,questionId,submittedAnswer,solveTime}`. 서버 채점 결과와 correctAnswer/explanation을 제출 후 반환. 이전 클라이언트 입력 호환을 위해 `userId`/`solvedAt`을 선택적으로 허용하되 사용자 ID는 토큰에서 결정하고 기록 시각은 서버가 정한다. 요청 ID가 없으면 결정적 payload hash로 중복 요청을 제한한다. 정답 보상은 `QUESTION_CORRECT_REWARD_COINS`가 0보다 클 때에만 최초 청구에 원자적으로 지급한다. |
 | `GET /v1/question-attempts` | Bearer | 본인 기록 페이지. `userId`는 토큰에서 결정. 구형 쿼리는 불일치 시 거부. 정답/해설은 본인이 이미 제출한 문제에 한해 포함한다. |
 | `GET /v1/alarm-history` | Bearer | 본인 알람 기록 페이지. |
 | `GET /v1/coin-account` | Bearer | 토큰 사용자 잔액. |
 | `GET /v1/coin-transactions`, `GET /v1/payments` | Bearer | 본인 거래·결제 기록 페이지. |
 | `GET /v1/coin-products` | Bearer | 서버 설정된 상품 목록. |
+| `POST /v1/coin-transactions` | Bearer | 기존 앱의 알람 문제 오답/포기 차감 요청. 서버 고정 금액(`ALARM_PENALTY_COINS`)과 사유 allowlist를 검증하고 잔액·원장을 원자 변경한다. 동일 requestId 재요청은 원장 행을 재사용한다. |
+| `POST /v1/payments` | Bearer | 실제 결제 provider가 구성될 때까지 `503 PAYMENT_PROVIDER_UNAVAILABLE`; 테스트 충전은 제공하지 않는다. |
 | `POST /v1/alarms/{id}/dismissals` | Bearer | 명시적 코인 사용 알람 해제. `{requestId}`; 차감과 기록을 원자 처리. 기존 임의 설명형 `POST /coin-transactions`는 호환 기간에만 허용하거나 종료. |
 | `GET /v1/notices`, `GET /v1/notices/{id}` | Bearer | 공지 조회. 관리자 쓰기 API는 별도 관리자 인증. |
 | `GET /health`, `GET /ready` | 내부/모니터링 | 프로세스 liveness 및 DB/의존성 readiness를 분리. 민감한 구성 정보는 반환하지 않음. |

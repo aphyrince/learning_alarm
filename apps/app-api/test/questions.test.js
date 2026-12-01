@@ -40,6 +40,8 @@ function createMemoryQuestionRepository() {
         },
     ];
     const attempts = new Map();
+    const rewardClaims = new Set();
+    const rewardTransactions = [];
     const publicQuestion = (question) => ({
         id: question.id,
         topic: question.topic,
@@ -55,6 +57,8 @@ function createMemoryQuestionRepository() {
         otherUserId,
         publicQuestionId,
         privateQuestionId,
+        rewardClaims,
+        rewardTransactions,
         async list(userId, limit, skip) {
             return questionData
                 .filter(
@@ -112,6 +116,13 @@ function createMemoryQuestionRepository() {
                 requestHash: input.requestHash,
             };
             attempts.set(key, attempt);
+            if (attempt.isCorrect && input.rewardCoins > 0) {
+                const claimKey = `${userId}:${question.id}`;
+                if (!rewardClaims.has(claimKey)) {
+                    rewardClaims.add(claimKey);
+                    rewardTransactions.push({ attemptId: attempt.id, amount: input.rewardCoins });
+                }
+            }
             return { status: 'created', attempt };
         },
     };
@@ -119,7 +130,11 @@ function createMemoryQuestionRepository() {
 
 test('question endpoints hide answers, enforce ownership, and deduplicate attempts', async (t) => {
     const repository = createMemoryQuestionRepository();
-    const service = createQuestionService(repository, () => new Date('2026-02-03T04:05:06.000Z'));
+    const service = createQuestionService(
+        repository,
+        () => new Date('2026-02-03T04:05:06.000Z'),
+        25,
+    );
     const app = buildApp({
         logger: false,
         authService: {
@@ -255,4 +270,6 @@ test('question endpoints hide answers, enforce ownership, and deduplicate attemp
     assert.equal(attempts.json().length, 3);
     assert.ok(attempts.json().every((attempt) => attempt.correctAnswer === 'short'));
     assert.ok(attempts.json().every((attempt) => attempt.explanation.length > 0));
+    assert.equal(repository.rewardTransactions.length, 1);
+    assert.equal(repository.rewardTransactions[0].amount, 25);
 });

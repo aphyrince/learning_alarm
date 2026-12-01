@@ -10,6 +10,8 @@ import { alarmRoutes } from './modules/alarms/routes.js';
 import type { AlarmService } from './modules/alarms/service.js';
 import { questionRoutes } from './modules/questions/routes.js';
 import type { QuestionService } from './modules/questions/service.js';
+import { coinRoutes } from './modules/coins/routes.js';
+import type { CoinService } from './modules/coins/service.js';
 
 interface BuildAppOptions {
     logger?: FastifyServerOptions['logger'];
@@ -19,6 +21,7 @@ interface BuildAppOptions {
     userService?: UserService;
     alarmService?: AlarmService;
     questionService?: QuestionService;
+    coinService?: CoinService;
 }
 
 const redactedLogger = {
@@ -137,6 +140,7 @@ export function buildApp(options: BuildAppOptions = {}) {
         const userService = options.userService;
         const alarmService = options.alarmService;
         const questionService = options.questionService;
+        const coinService = options.coinService;
         app.register(async (protectedApp) => {
             protectedApp.decorateRequest('userId', null);
             protectedApp.decorateRequest('userRole', null);
@@ -150,6 +154,10 @@ export function buildApp(options: BuildAppOptions = {}) {
             if (questionService) {
                 protectedApp.register(questionRoutes, { prefix: '/v1', service: questionService });
                 protectedApp.register(questionRoutes, { service: questionService });
+            }
+            if (coinService) {
+                protectedApp.register(coinRoutes, { prefix: '/v1', service: coinService });
+                protectedApp.register(coinRoutes, { service: coinService });
             }
         });
     }

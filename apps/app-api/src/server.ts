@@ -9,6 +9,8 @@ import { createAlarmRepository } from './modules/alarms/repository.js';
 import { createAlarmService } from './modules/alarms/service.js';
 import { createQuestionRepository } from './modules/questions/repository.js';
 import { createQuestionService } from './modules/questions/service.js';
+import { createCoinRepository } from './modules/coins/repository.js';
+import { createCoinService } from './modules/coins/service.js';
 
 async function start() {
     const config = loadConfig();
@@ -17,13 +19,19 @@ async function start() {
     const userRepository = createUserRepository(database.db);
     const alarmRepository = createAlarmRepository(database.db);
     const questionRepository = createQuestionRepository(database.db);
+    const coinRepository = createCoinRepository(database.db);
     const app = buildApp({
         logLevel: config.LOG_LEVEL,
         databaseCheck: database.checkConnection,
         authService: createAuthService(authRepository),
         userService: createUserService(userRepository),
         alarmService: createAlarmService(alarmRepository),
-        questionService: createQuestionService(questionRepository),
+        questionService: createQuestionService(
+            questionRepository,
+            undefined,
+            config.QUESTION_CORRECT_REWARD_COINS,
+        ),
+        coinService: createCoinService(coinRepository, config.ALARM_PENALTY_COINS),
     });
     app.addHook('onClose', async () => {
         await database.pool.end();

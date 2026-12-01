@@ -1,6 +1,12 @@
 import { and, desc, eq, isNull, or } from 'drizzle-orm';
 import type { AppDatabase } from '../../db/client.js';
-import { questionAttempts, questions } from '../../db/schema/questions.js';
+import {
+    coinAccounts,
+    coinTransactions,
+    questionAttemptRewards,
+} from '../../db/schema/coins.js';
+import { questionAttempts, questionRewardClaims, questions } from '../../db/schema/questions.js';
+import { HttpError } from '../../lib/http-error.js';
 import type { AttemptResponse, QuestionResponse } from './schemas.js';
 
 interface NewAttempt {
@@ -10,6 +16,7 @@ interface NewAttempt {
     solvedAt: Date;
     idempotencyKey: string;
     requestHash: string;
+    rewardCoins: number;
 }
 
 type AttemptResult =
@@ -195,6 +202,68 @@ export function createQuestionRepository(db: AppDatabase) {
                         solveTimeSeconds: questionAttempts.solveTimeSeconds,
                     });
                 if (created) {
+                    if (input.submittedAnswer === question.answer) {
+                        const [claim] = await tx
+                            .insert(questionRewardClaims)
+                            .values({
+                                userId,
+                                questionId: input.questionId,
+                                questionAttemptId: created.id,
+                            })
+                            .onConflictDoNothing({
+                                target: [questionRewardClaims.userId, questionRewardClaims.questionId],
+                            })
+                            .returning({ questionAttemptId: questionRewardClaims.questionAttemptId });
+
+                        if (claim && input.rewardCoins > 0) {
+                            const [account] = await tx
+                                .select({ balance: coinAccounts.balance })
+                                .from(coinAccounts)
+                                .where(eq(coinAccounts.userId, userId))
+                                .limit(1)
+                                .for('update');
+                            if (!account) {
+                                throw new HttpError(
+                                    404,
+                                    'COIN_ACCOUNT_NOT_FOUND',
+                                    'Coin account not found.',
+                                );
+                            }
+                            const balanceAfter = account.balance + input.rewardCoins;
+                            if (balanceAfter > 1_000_000_000) {
+                                throw new HttpError(
+                                    409,
+                                    'COIN_BALANCE_LIMIT',
+                                    'Coin balance limit reached.',
+                                );
+                            }
+
+                            await tx
+                                .update(coinAccounts)
+                                .set({ balance: balanceAfter, updatedAt: input.solvedAt })
+                                .where(eq(coinAccounts.userId, userId));
+                            const [transaction] = await tx
+                                .insert(coinTransactions)
+                                .values({
+                                    userId,
+                                    amount: input.rewardCoins,
+                                    type: 'reward',
+                                    description: '문제 정답 보상',
+                                    idempotencyKey: `question-reward:${created.id}`,
+                                    sourceType: 'question_attempt_reward',
+                                    sourceId: created.id,
+                                    balanceAfter,
+                                })
+                                .returning({ id: coinTransactions.id });
+                            if (!transaction) {
+                                throw new Error('Question reward transaction insert returned no row.');
+                            }
+                            await tx.insert(questionAttemptRewards).values({
+                                questionAttemptId: created.id,
+                                coinTransactionId: transaction.id,
+                            });
+                        }
+                    }
                     return {
                         status: 'created',
                         attempt: toAttempt({
