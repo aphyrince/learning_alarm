@@ -1,0 +1,99 @@
+import { z } from 'zod';
+import {
+    generateQuestionRequestSchema,
+    generatedQuestionSchema,
+} from './modules/generation/schemas.js';
+import { questionReviewSchema } from './modules/generation/validation.js';
+
+const schema = (value: z.ZodType) =>
+    z.toJSONSchema(value, { target: 'openapi-3.0' });
+
+export const openApiDocument = {
+    openapi: '3.0.3',
+    info: {
+        title: 'Learning Alarm AI Question API',
+        version: '1.0.0',
+        description:
+            'Private server-to-server API. Generation output is structured and passes three independent provider reviews before it is returned.',
+    },
+    servers: [{ url: '/' }],
+    components: {
+        securitySchemes: {
+            serviceToken: { type: 'apiKey', in: 'header', name: 'x-service-token' },
+        },
+        schemas: {
+            GenerateQuestionRequest: schema(generateQuestionRequestSchema),
+            GeneratedQuestion: schema(generatedQuestionSchema),
+            QuestionReview: schema(questionReviewSchema),
+            GenerationResponse: {
+                type: 'object',
+                required: ['jobId', 'question', 'generationAttempts', 'providerUsage'],
+                properties: {
+                    jobId: { type: 'string', format: 'uuid' },
+                    question: { $ref: '#/components/schemas/GeneratedQuestion' },
+                    generationAttempts: { type: 'integer', minimum: 1, maximum: 2 },
+                    providerUsage: {
+                        type: 'array',
+                        items: {
+                            type: 'object',
+                            required: ['provider', 'role', 'inputTokens', 'outputTokens'],
+                            properties: {
+                                provider: {
+                                    type: 'string',
+                                    enum: ['openai', 'anthropic', 'gemini', 'mock'],
+                                },
+                                role: { type: 'string', enum: ['generator', 'validator'] },
+                                inputTokens: { type: 'integer', minimum: 0 },
+                                outputTokens: { type: 'integer', minimum: 0 },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    },
+    paths: {
+        '/health': {
+            get: {
+                summary: 'Check process liveness',
+                responses: { '200': { description: 'Process is alive.' } },
+            },
+        },
+        '/ready': {
+            get: {
+                summary: 'Check process readiness',
+                responses: { '200': { description: 'Process is ready.' } },
+            },
+        },
+        '/internal/v1/questions/generate': {
+            post: {
+                summary: 'Generate and independently validate one study question',
+                security: [{ serviceToken: [] }],
+                requestBody: {
+                    required: true,
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/GenerateQuestionRequest' },
+                        },
+                    },
+                },
+                responses: {
+                    '200': {
+                        description: 'Structured question passed all three validator reviews.',
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/GenerationResponse' },
+                            },
+                        },
+                    },
+                    '400': { description: 'Invalid generation request.' },
+                    '401': { description: 'Missing or invalid service token.' },
+                    '422': { description: 'Question failed independent validation.' },
+                    '502': { description: 'Provider or validation response was invalid.' },
+                    '503': { description: 'Provider unavailable or service authentication is not configured.' },
+                    '504': { description: 'Generation deadline exceeded.' },
+                },
+            },
+        },
+    },
+};

@@ -18,7 +18,7 @@ const configSchema = z
         AI_PROVIDER_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(128).max(8192).default(2000),
         AI_MAX_JOB_TOKENS: z.coerce.number().int().min(1000).max(100000).default(40000),
         AI_MAX_CONCURRENT_PROVIDER_CALLS: z.coerce.number().int().min(1).max(20).default(6),
-        AI_JOB_TIMEOUT_MS: z.coerce.number().int().min(5000).max(240000).default(100000),
+        AI_JOB_TIMEOUT_MS: z.coerce.number().int().min(5000).max(150000).default(100000),
         LOG_LEVEL: z
             .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
             .default('info'),

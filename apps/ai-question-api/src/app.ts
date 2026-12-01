@@ -3,6 +3,7 @@ import { ZodError } from 'zod';
 import { HttpError } from './lib/http-error.js';
 import { generationRoutes } from './modules/generation/routes.js';
 import { createUnavailableGenerationService, type GenerationService } from './modules/generation/service.js';
+import { openApiDocument } from './openapi.js';
 
 interface BuildAppOptions {
     logger?: FastifyServerOptions['logger'];
@@ -101,6 +102,9 @@ export function buildApp(options: BuildAppOptions = {}) {
 
     app.get('/health', async () => ({ status: 'ok' }));
     app.get('/ready', async () => ({ status: 'ok' }));
+    app.get('/openapi.json', async (_request, reply) =>
+        reply.header('cache-control', 'public, max-age=300').send(openApiDocument),
+    );
     app.register(generationRoutes, {
         ...(options.serviceToken === undefined ? {} : { serviceToken: options.serviceToken }),
         service: options.generationService ?? createUnavailableGenerationService(),

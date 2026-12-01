@@ -37,6 +37,7 @@ npm test
 
 Default local address: `http://127.0.0.1:3002`.
 For local inter-server requests, set the same `AI_SERVICE_TOKEN` in both `.env` files.
+The App API also uses a separate `CRON_SECRET` for scheduled worker requests.
 
 Both servers provide `/health` and `/ready`. App API `/ready` checks PostgreSQL;
 AI Question API readiness checks process availability and does not make billable
@@ -58,8 +59,9 @@ requires keys for all three model providers.
 | `ALARM_PENALTY_COINS` | App API: No | `100` | Fixed allowed alarm-problem penalty, integer 1–1,000,000. |
 | `QUESTION_CORRECT_REWARD_COINS` | App API: No | `0` | Correct-answer reward, integer 0–1,000,000. Zero disables coin credits pending policy approval. |
 | `AI_SERVICE_TOKEN` | Both APIs: Production | None | Shared server-to-server bearer secret, at least 32 characters. Set the same value in both deployments; never expose to Expo. |
+| `CRON_SECRET` | App API: Production | None | Separate Vercel Cron bearer secret, at least 32 characters. Vercel sends it as `Authorization: Bearer ...`. |
 | `AI_QUESTION_API_URL` | App API: No | `http://127.0.0.1:3002` | AI Question API base URL used by the App API worker. |
-| `AI_QUESTION_API_TIMEOUT_MS` | App API: No | `120000` | App-to-AI request deadline in milliseconds, integer 1000–240000. |
+| `AI_QUESTION_API_TIMEOUT_MS` | App API: No | `120000` | App-to-AI request deadline in milliseconds, integer 1000–160000. |
 | `QUESTION_GENERATION_JOB_TTL_HOURS` | App API: No | `24` | Lifetime for queued generation jobs, integer 1–168. Expired and stale jobs fail instead of retrying to avoid duplicate provider charges. |
 | `AI_PROVIDER_MODE` | AI API: No | `mock` | `mock` or `live`; production must use `live`. |
 | `QUESTION_GENERATOR_PROVIDER` | AI API: No | `openai` | Writer model in live mode: `openai`, `anthropic`, or `gemini`. All three providers independently review each candidate. |
@@ -73,12 +75,48 @@ requires keys for all three model providers.
 | `AI_PROVIDER_MAX_OUTPUT_TOKENS` | AI API: No | `2000` | Provider response cap, integer 128–8192. |
 | `AI_MAX_JOB_TOKENS` | AI API: No | `40000` | Per-generation aggregate reported token cap, integer 1000–100000. Requests fail closed when exceeded. |
 | `AI_MAX_CONCURRENT_PROVIDER_CALLS` | AI API: No | `6` | Per-process provider-call concurrency, integer 1–20; this is not a global Vercel quota. |
-| `AI_JOB_TIMEOUT_MS` | AI API: No | `100000` | Overall generation deadline, integer 5000–240000; set below the deployed function's maximum duration. |
+| `AI_JOB_TIMEOUT_MS` | AI API: No | `100000` | Overall generation deadline, integer 5000–150000; set below the deployed function's maximum duration. |
 
 Unknown variables are ignored by current configuration. Never put secrets in Expo
 `EXPO_PUBLIC_*` variables or commit a local `.env` file.
 
-## Phase 1–11 scope
+## Vercel deployment
+
+Create two Vercel projects from the repository and set their Root Directory to
+`apps/app-api` and `apps/ai-question-api` respectively. Vercel detects each Fastify
+application from `src/server.ts`; each `vercel.json` sets a 180-second function maximum.
+Each API also serves its OpenAPI 3.0 document at `/openapi.json`, which can be imported
+into Swagger UI or other OpenAPI tooling.
+The App API configuration runs the authenticated worker GET route every minute in
+production. It claims and processes at most one database job per invocation; the
+PostgreSQL job row remains the durable queue if an invocation fails.
+
+Configure App API environment variables per environment:
+
+- `DATABASE_URL`: Neon pooled PostgreSQL URL (`sslmode=require`).
+- Apply checked-in Drizzle migrations against the target database before directing
+  traffic; migrations are not run from serverless function startup.
+- `AI_QUESTION_API_URL`: deployed AI Question API origin.
+- `AI_SERVICE_TOKEN`: the same random secret configured on the AI Question API.
+- `CRON_SECRET`: a different random secret; Vercel sends it as a Bearer token.
+- `NODE_ENV=production`.
+
+Configure AI Question API environment variables per environment:
+
+- `AI_SERVICE_TOKEN`: same secret as App API.
+- `AI_PROVIDER_MODE=live`.
+- `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and `GOOGLE_AI_API_KEY`.
+- `NODE_ENV=production`.
+
+Keep the AI job deadline (`AI_JOB_TIMEOUT_MS`, default 100 seconds) and App-to-AI
+deadline (`AI_QUESTION_API_TIMEOUT_MS`, default 120 seconds) below the configured
+function maximum, and confirm the Vercel plan supports 180-second functions. Cron jobs
+run only on production deployments. Preview deployments should use separate Neon
+branches and provider credentials. For higher throughput than one job per minute,
+replace the scheduled trigger with a managed queue while retaining the PostgreSQL
+claim/lease flow. No Vercel project has been linked or deployed from this workspace.
+
+## Phase 1–12 scope
 
 Both applications have independent Fastify foundations. App API now has a Neon
 serverless PostgreSQL pool, Drizzle schema, generated migrations, and a database-aware
@@ -116,10 +154,10 @@ status polling. A database-backed worker claims queued jobs with `FOR UPDATE SKI
 calls the AI API with the shared server token, validates the response again, and stores
 the question and job success atomically. The internal worker endpoint is
 `POST /internal/v1/question-generation-jobs/process`; it processes one job per call and
-requires the same `x-service-token`. No queue/Cron trigger is configured yet, so local
-development can invoke this endpoint manually; Phase 12 will configure the deployment
-trigger. Uncertain AI failures become terminal instead of retrying the same job, to
-avoid duplicate billable generations.
+requires the same `x-service-token`. The Vercel Cron GET route is protected by the
+separate `CRON_SECRET` and configured for production once per minute. Local development
+can invoke the worker endpoint manually. Uncertain AI failures become terminal instead
+of retrying the same job, to avoid duplicate billable generations.
 
 The cross-server integration test uses both Fastify apps in-process and the mock
 provider; it exercises authentication, queued-job processing, response validation,
@@ -133,6 +171,5 @@ node --test apps/integration-tests/*.test.js
 
 Migrations can be generated without Neon credentials. Applying migrations, starting App
 API, and a live database readiness check require a valid `DATABASE_URL`. No live Neon
-connection, migration application, or live model-provider call has been performed.
-Payment charging is disabled until a real provider is configured; Vercel worker
-trigger/handlers remain for Phase 12.
+connection, migration application, live model-provider call, or Vercel deployment has
+been performed. Payment charging is disabled until a real provider is configured.

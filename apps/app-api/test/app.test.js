@@ -18,6 +18,20 @@ test('health and readiness endpoints report a healthy app', async () => {
     }
 });
 
+test('App API exposes an OpenAPI document with versioned protected endpoints', async () => {
+    const response = await app.inject({ method: 'GET', url: '/openapi.json' });
+    const document = response.json();
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(document.openapi, '3.0.3');
+    assert.ok(document.paths['/v1/question-generation-jobs']);
+    assert.ok(document.paths['/v1/question-attempts'].post.security);
+    assert.equal(
+        document.components.schemas.CreateAlarmRequest.properties.studyPrompt.maxLength,
+        50,
+    );
+});
+
 test('readiness fails closed if the database check is not configured or fails', async () => {
     const noDatabaseApp = buildApp({ logger: false });
     const noCheck = await noDatabaseApp.inject({ method: 'GET', url: '/ready' });

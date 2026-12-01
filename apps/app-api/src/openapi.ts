@@ -1,0 +1,368 @@
+import { z } from 'zod';
+import { createAttemptBodySchema } from './modules/questions/schemas.js';
+import {
+    createAlarmBodySchema,
+    updateAlarmBodySchema,
+} from './modules/alarms/schemas.js';
+import { loginBodySchema, signupBodySchema } from './modules/auth/schemas.js';
+import {
+    createPaymentBodySchema,
+    spendCoinsBodySchema,
+} from './modules/coins/schemas.js';
+import { createGenerationJobBodySchema } from './modules/generation-jobs/schemas.js';
+
+const schema = (value: z.ZodType) =>
+    z.toJSONSchema(value, { target: 'openapi-3.0' });
+const reference = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+const requestBody = (name: string) => ({
+    required: true,
+    content: { 'application/json': { schema: reference(name) } },
+});
+const jsonResponse = (description: string, value: unknown = { type: 'object' }) => ({
+    description,
+    content: { 'application/json': { schema: value } },
+});
+const bearer = [{ bearerAuth: [] }];
+const idParameter = {
+    name: 'id',
+    in: 'path',
+    required: true,
+    schema: { type: 'string', format: 'uuid' },
+};
+const pageParameters = [
+    { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100 } },
+    { name: 'skip', in: 'query', schema: { type: 'integer', minimum: 0 } },
+];
+const errorSchema = {
+    type: 'object',
+    required: ['error'],
+    properties: {
+        error: {
+            type: 'object',
+            required: ['code', 'message', 'requestId'],
+            properties: {
+                code: { type: 'string' },
+                message: { type: 'string' },
+                requestId: { type: 'string' },
+            },
+        },
+    },
+};
+const errorResponse = jsonResponse('Common error response.', errorSchema);
+const emptyResponse = { description: 'No response body.' };
+const questionSchema = {
+    type: 'object',
+    required: ['id', 'topic', 'prompt', 'question', 'selections', 'difficulty', 'createdAt'],
+    properties: {
+        id: { type: 'string', format: 'uuid' },
+        topic: { type: 'string' },
+        prompt: { type: 'string' },
+        question: { type: 'string' },
+        selections: { type: 'array', items: { type: 'string' } },
+        difficulty: { type: 'string', enum: ['쉬움', '보통', '어려움'] },
+        createdAt: { type: 'string', format: 'date-time' },
+    },
+};
+const generationJobSchema = {
+    type: 'object',
+    required: ['jobId', 'status', 'createdAt', 'updatedAt', 'expiresAt'],
+    properties: {
+        jobId: { type: 'string', format: 'uuid' },
+        status: { type: 'string', enum: ['queued', 'running', 'succeeded', 'failed', 'cancelled'] },
+        createdAt: { type: 'string', format: 'date-time' },
+        updatedAt: { type: 'string', format: 'date-time' },
+        expiresAt: { type: 'string', format: 'date-time' },
+        failureCode: { type: 'string' },
+        generationAttempts: { type: 'integer', minimum: 1, maximum: 2 },
+        question: questionSchema,
+    },
+};
+
+export const openApiDocument = {
+    openapi: '3.0.3',
+    info: {
+        title: 'Learning Alarm App API',
+        version: '1.0.0',
+        description:
+            'App API for accounts, alarms, questions, coins, and asynchronous question generation. Answers are omitted from public question responses.',
+    },
+    servers: [{ url: '/' }],
+    tags: [
+        { name: 'Authentication' },
+        { name: 'Users' },
+        { name: 'Alarms' },
+        { name: 'Questions' },
+        { name: 'Coins' },
+        { name: 'Generation jobs' },
+        { name: 'Operations' },
+    ],
+    components: {
+        securitySchemes: {
+            bearerAuth: { type: 'http', scheme: 'bearer' },
+            serviceToken: { type: 'apiKey', in: 'header', name: 'x-service-token' },
+            cronBearer: { type: 'http', scheme: 'bearer' },
+        },
+        schemas: {
+            SignupRequest: schema(signupBodySchema),
+            LoginRequest: schema(loginBodySchema),
+            CreateAlarmRequest: schema(createAlarmBodySchema),
+            UpdateAlarmRequest: schema(updateAlarmBodySchema),
+            CreateQuestionAttemptRequest: schema(createAttemptBodySchema),
+            SpendCoinsRequest: schema(spendCoinsBodySchema),
+            CreatePaymentRequest: schema(createPaymentBodySchema),
+            CreateGenerationJobRequest: schema(createGenerationJobBodySchema),
+            Question: questionSchema,
+            GenerationJob: generationJobSchema,
+            Error: errorSchema,
+        },
+    },
+    paths: {
+        '/health': {
+            get: {
+                tags: ['Operations'],
+                summary: 'Check process liveness',
+                responses: { '200': jsonResponse('Process is alive.', { type: 'object' }) },
+            },
+        },
+        '/ready': {
+            get: {
+                tags: ['Operations'],
+                summary: 'Check database readiness',
+                responses: {
+                    '200': jsonResponse('Database is ready.', { type: 'object' }),
+                    '503': jsonResponse('Database is not ready.', {
+                        type: 'object',
+                        properties: { status: { type: 'string', enum: ['not_ready'] } },
+                    }),
+                },
+            },
+        },
+        '/v1/auth/signup': {
+            post: {
+                tags: ['Authentication'],
+                summary: 'Create an account',
+                requestBody: requestBody('SignupRequest'),
+                responses: {
+                    '201': jsonResponse('Account created.'),
+                    '400': errorResponse,
+                    '409': errorResponse,
+                },
+            },
+        },
+        '/v1/auth/login': {
+            post: {
+                tags: ['Authentication'],
+                summary: 'Create a bearer session',
+                requestBody: requestBody('LoginRequest'),
+                responses: { '200': jsonResponse('Session created.'), '401': errorResponse },
+            },
+        },
+        '/v1/auth/logout': {
+            post: {
+                tags: ['Authentication'],
+                summary: 'Revoke the current session',
+                security: bearer,
+                responses: { '204': emptyResponse, '401': errorResponse },
+            },
+        },
+        '/v1/users/me': {
+            get: {
+                tags: ['Users'],
+                summary: 'Get the authenticated profile',
+                security: bearer,
+                responses: { '200': jsonResponse('Public profile.'), '401': errorResponse },
+            },
+            delete: {
+                tags: ['Users'],
+                summary: 'Delete the authenticated account',
+                security: bearer,
+                responses: { '204': emptyResponse, '401': errorResponse },
+            },
+        },
+        '/v1/alarms': {
+            get: {
+                tags: ['Alarms'],
+                summary: 'List owned alarms',
+                security: bearer,
+                parameters: pageParameters,
+                responses: { '200': jsonResponse('Alarm list.'), '401': errorResponse },
+            },
+            post: {
+                tags: ['Alarms'],
+                summary: 'Create an alarm',
+                security: bearer,
+                requestBody: requestBody('CreateAlarmRequest'),
+                responses: { '201': jsonResponse('Alarm created.'), '400': errorResponse },
+            },
+        },
+        '/v1/alarms/{id}': {
+            get: {
+                tags: ['Alarms'],
+                summary: 'Get an owned alarm',
+                security: bearer,
+                parameters: [idParameter],
+                responses: { '200': jsonResponse('Alarm.'), '404': errorResponse },
+            },
+            patch: {
+                tags: ['Alarms'],
+                summary: 'Update an owned alarm',
+                security: bearer,
+                parameters: [idParameter],
+                requestBody: requestBody('UpdateAlarmRequest'),
+                responses: { '200': jsonResponse('Alarm updated.'), '404': errorResponse, '409': errorResponse },
+            },
+            delete: {
+                tags: ['Alarms'],
+                summary: 'Soft-delete an owned alarm',
+                security: bearer,
+                parameters: [idParameter],
+                responses: { '204': emptyResponse, '404': errorResponse },
+            },
+        },
+        '/v1/questions': {
+            get: {
+                tags: ['Questions'],
+                summary: 'List accessible questions without answers',
+                security: bearer,
+                parameters: pageParameters,
+                responses: {
+                    '200': jsonResponse('Public questions.', {
+                        type: 'array',
+                        items: reference('Question'),
+                    }),
+                    '401': errorResponse,
+                },
+            },
+        },
+        '/v1/questions/{id}': {
+            get: {
+                tags: ['Questions'],
+                summary: 'Get an accessible question without its answer',
+                security: bearer,
+                parameters: [idParameter],
+                responses: { '200': jsonResponse('Public question.', reference('Question')), '404': errorResponse },
+            },
+        },
+        '/v1/question-attempts': {
+            get: {
+                tags: ['Questions'],
+                summary: 'List the authenticated user’s attempts',
+                security: bearer,
+                parameters: pageParameters,
+                responses: { '200': jsonResponse('Attempt history.'), '401': errorResponse },
+            },
+            post: {
+                tags: ['Questions'],
+                summary: 'Submit an answer and receive the scored result',
+                security: bearer,
+                requestBody: requestBody('CreateQuestionAttemptRequest'),
+                responses: {
+                    '201': jsonResponse('Attempt created; answer and explanation may now be returned.'),
+                    '200': jsonResponse('Idempotent replay.'),
+                    '400': errorResponse,
+                    '409': errorResponse,
+                },
+            },
+        },
+        '/v1/coin-products': {
+            get: {
+                tags: ['Coins'],
+                summary: 'List available coin products',
+                security: bearer,
+                responses: { '200': jsonResponse('Coin products.') },
+            },
+        },
+        '/v1/coin-account': {
+            get: {
+                tags: ['Coins'],
+                summary: 'Get the authenticated user’s coin balance',
+                security: bearer,
+                responses: { '200': jsonResponse('Coin account.'), '404': errorResponse },
+            },
+        },
+        '/v1/coin-transactions': {
+            get: {
+                tags: ['Coins'],
+                summary: 'List the authenticated user’s transactions',
+                security: bearer,
+                parameters: pageParameters,
+                responses: { '200': jsonResponse('Transaction history.') },
+            },
+            post: {
+                tags: ['Coins'],
+                summary: 'Spend coins under the server policy',
+                security: bearer,
+                requestBody: requestBody('SpendCoinsRequest'),
+                responses: {
+                    '201': jsonResponse('Coins spent.'),
+                    '400': errorResponse,
+                    '409': errorResponse,
+                },
+            },
+        },
+        '/v1/payments': {
+            get: {
+                tags: ['Coins'],
+                summary: 'List payment history',
+                security: bearer,
+                responses: { '200': jsonResponse('Payment history.') },
+            },
+            post: {
+                tags: ['Coins'],
+                summary: 'Create a payment (unavailable until a provider is configured)',
+                security: bearer,
+                requestBody: requestBody('CreatePaymentRequest'),
+                responses: { '503': errorResponse },
+            },
+        },
+        '/v1/question-generation-jobs': {
+            post: {
+                tags: ['Generation jobs'],
+                summary: 'Queue an idempotent question-generation job',
+                security: bearer,
+                requestBody: requestBody('CreateGenerationJobRequest'),
+                responses: {
+                    '202': jsonResponse('Job accepted for asynchronous processing.', {
+                        type: 'object',
+                        properties: { job: reference('GenerationJob') },
+                    }),
+                    '409': errorResponse,
+                },
+            },
+        },
+        '/v1/question-generation-jobs/{id}': {
+            get: {
+                tags: ['Generation jobs'],
+                summary: 'Poll an owned generation job',
+                security: bearer,
+                parameters: [idParameter],
+                responses: {
+                    '200': jsonResponse('Job status and, when ready, a public question.', reference('GenerationJob')),
+                    '404': errorResponse,
+                },
+            },
+        },
+        '/internal/v1/question-generation-jobs/process': {
+            get: {
+                tags: ['Generation jobs'],
+                summary: 'Process the next queued job (Vercel Cron)',
+                security: [{ cronBearer: [] }],
+                responses: {
+                    '200': jsonResponse('Job processed.'),
+                    '204': emptyResponse,
+                    '401': errorResponse,
+                },
+            },
+            post: {
+                tags: ['Generation jobs'],
+                summary: 'Process the next queued job (service caller)',
+                security: [{ serviceToken: [] }],
+                responses: {
+                    '200': jsonResponse('Job processed.'),
+                    '204': emptyResponse,
+                    '401': errorResponse,
+                },
+            },
+        },
+    },
+};

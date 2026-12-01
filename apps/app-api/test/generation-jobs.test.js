@@ -7,6 +7,7 @@ import { createAiQuestionClient } from '../dist/modules/generation-jobs/ai-clien
 import { createGenerationJobService } from '../dist/modules/generation-jobs/service.js';
 
 const serviceToken = 's'.repeat(48);
+const cronSecret = 'c'.repeat(48);
 const ownerId = randomUUID();
 const otherUserId = randomUUID();
 const alarmId = randomUUID();
@@ -154,6 +155,7 @@ test('generation jobs are authenticated, idempotent, owner-scoped, and completed
     const app = buildApp({
         logger: false,
         serviceToken,
+        cronSecret,
         generationJobService: service,
         ...createAuthOptions(),
     });
@@ -234,6 +236,19 @@ test('generation jobs are authenticated, idempotent, owner-scoped, and completed
         headers: { 'x-service-token': serviceToken },
     });
     assert.equal(emptyWorker.statusCode, 204);
+
+    const invalidCron = await app.inject({
+        method: 'GET',
+        url: '/internal/v1/question-generation-jobs/process',
+        headers: { authorization: 'Bearer invalid' },
+    });
+    assert.equal(invalidCron.statusCode, 401);
+    const cronInvocation = await app.inject({
+        method: 'GET',
+        url: '/internal/v1/question-generation-jobs/process',
+        headers: { authorization: `Bearer ${cronSecret}` },
+    });
+    assert.equal(cronInvocation.statusCode, 204);
 });
 
 test('worker records safe failures and rejects a provider result that changes the alarm snapshot', async () => {

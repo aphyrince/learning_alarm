@@ -50,6 +50,7 @@ async function start() {
         ...(config.AI_SERVICE_TOKEN === undefined
             ? {}
             : { serviceToken: config.AI_SERVICE_TOKEN }),
+        ...(config.CRON_SECRET === undefined ? {} : { cronSecret: config.CRON_SECRET }),
     });
     app.addHook('onClose', async () => {
         await database.pool.end();

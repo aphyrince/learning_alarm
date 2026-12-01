@@ -15,6 +15,7 @@ import type { CoinService } from './modules/coins/service.js';
 import { generationJobRoutes } from './modules/generation-jobs/routes.js';
 import { generationWorkerRoutes } from './modules/generation-jobs/worker-routes.js';
 import type { GenerationJobService } from './modules/generation-jobs/service.js';
+import { openApiDocument } from './openapi.js';
 
 interface BuildAppOptions {
     logger?: FastifyServerOptions['logger'];
@@ -27,6 +28,7 @@ interface BuildAppOptions {
     coinService?: CoinService;
     generationJobService?: GenerationJobService;
     serviceToken?: string;
+    cronSecret?: string;
 }
 
 const redactedLogger = {
@@ -117,6 +119,9 @@ export function buildApp(options: BuildAppOptions = {}) {
         }),
     );
 
+    app.get('/openapi.json', async (_request, reply) =>
+        reply.header('cache-control', 'public, max-age=300').send(openApiDocument),
+    );
     app.get('/health', async () => ({ status: 'ok' }));
     app.get('/ready', async (request, reply) => {
         if (!options.databaseCheck) {
@@ -178,6 +183,7 @@ export function buildApp(options: BuildAppOptions = {}) {
         app.register(generationWorkerRoutes, {
             service: options.generationJobService,
             ...(options.serviceToken === undefined ? {} : { serviceToken: options.serviceToken }),
+            ...(options.cronSecret === undefined ? {} : { cronSecret: options.cronSecret }),
         });
     }
 

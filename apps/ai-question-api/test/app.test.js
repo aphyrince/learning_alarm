@@ -18,6 +18,19 @@ test('health and readiness endpoints report a healthy AI API', async () => {
     }
 });
 
+test('AI Question API exposes an OpenAPI document for its internal generation contract', async () => {
+    const response = await app.inject({ method: 'GET', url: '/openapi.json' });
+    const document = response.json();
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(document.openapi, '3.0.3');
+    assert.ok(document.paths['/internal/v1/questions/generate'].post.security);
+    assert.equal(
+        document.components.schemas.GenerateQuestionRequest.properties.studyPrompt.maxLength,
+        50,
+    );
+});
+
 test('unknown routes use the common error response without leaking details', async () => {
     const response = await app.inject({ method: 'GET', url: '/does-not-exist' });
     const body = response.json();

@@ -1,6 +1,6 @@
 # 공부 알람 백엔드 기술 설계
 
-> 상태: 설계 기준 문서. Phase 1(독립 Fastify 기반), Phase 2(Drizzle 스키마·Neon 연결 설정), Phase 3(사용자·인증 API), Phase 4(알람 CRUD API), Phase 5(문제 조회·풀이 API), Phase 6(코인 원장·거래 처리), Phase 7(AI 서버 기본 구조·서버 간 인증), Phase 8(GPT·Claude·Gemini 및 Mock provider 어댑터), Phase 9(구조화 문제 생성·교차 검증 파이프라인), Phase 10(App API 작업 저장·AI 서버 연동), Phase 11(교차 서버 통합·예외 처리 테스트)이 구현되었다. 실제 Neon 연결, 마이그레이션 적용, 외부 provider 호출은 수행하지 않았다. 이후 단계와 제품 승인 항목은 아래 계획을 따른다.
+> 상태: 설계 기준 문서. Phase 1(독립 Fastify 기반), Phase 2(Drizzle 스키마·Neon 연결 설정), Phase 3(사용자·인증 API), Phase 4(알람 CRUD API), Phase 5(문제 조회·풀이 API), Phase 6(코인 원장·거래 처리), Phase 7(AI 서버 기본 구조·서버 간 인증), Phase 8(GPT·Claude·Gemini 및 Mock provider 어댑터), Phase 9(구조화 문제 생성·교차 검증 파이프라인), Phase 10(App API 작업 저장·AI 서버 연동), Phase 11(교차 서버 통합·예외 처리 테스트), Phase 12(Vercel 설정 및 운영 문서)가 구현되었다. 실제 Neon 연결, 마이그레이션 적용, 외부 provider 호출, Vercel 배포는 수행하지 않았다.
 
 ## 1. 요약 및 설계 결정
 
@@ -136,8 +136,10 @@ FK는 사용자 삭제 방식에 맞춰 정의한다. 계정 삭제는 사용자
 | `POST /v1/alarms/{id}/sessions` | Bearer | `{requestId}`로 풀이/생성 작업 시작. 즉시 준비되지 않으면 202 `{jobId,status}`. |
 | `GET /v1/alarm-sessions/{id}` | Bearer | 소유한 알람 세션의 생성 상태 및 완료된 공개 문제 조회. |
 | `POST /v1/alarm-sessions/{id}/answer` | Bearer | `{requestId,submittedAnswer}`. 세션에 귀속된 시도·정오 판정·알람 기록·필요한 원장 변경을 단일 트랜잭션으로 처리. |
-| `POST /v1/questions/generation-jobs` | Bearer | `{requestId,alarmId?,studyPrompt,difficulty}`. 알람 세션 API와 같은 작업 모델 사용. |
-| `GET /v1/questions/generation-jobs/{id}` | Bearer | 소유한 작업만 `queued/running/succeeded/failed` 상태 조회. 완료 결과에는 공개 Question만 포함. |
+| `POST /v1/question-generation-jobs` | Bearer | `{requestId,alarmId}`. 서버가 소유·활성 알람에서 prompt/difficulty를 스냅샷하고 멱등성 처리 후 202를 반환한다. 클라이언트가 임의 프롬프트를 지정하지 않는다. |
+| `GET /v1/question-generation-jobs/{id}` | Bearer | 소유한 작업만 `queued/running/succeeded/failed` 상태 조회. 완료 결과에는 공개 Question만 포함한다. |
+| `GET /internal/v1/question-generation-jobs/process` | `CRON_SECRET` | Vercel Cron이 다음 queued job 하나를 처리한다. |
+| `POST /internal/v1/question-generation-jobs/process` | `AI_SERVICE_TOKEN` | 신뢰된 서비스가 다음 queued job 하나를 처리한다. |
 | `GET /v1/questions`, `GET /v1/questions/{id}` | Bearer | 기존 topic/prompt/question/selections/difficulty/createdAt shape. **answer/explanation 미포함.** |
 | `POST /v1/question-attempts` | Bearer | 일반 문제 풀이 `{requestId?,questionId,submittedAnswer,solveTime}`. 서버 채점 결과와 correctAnswer/explanation을 제출 후 반환. 이전 클라이언트 입력 호환을 위해 `userId`/`solvedAt`을 선택적으로 허용하되 사용자 ID는 토큰에서 결정하고 기록 시각은 서버가 정한다. 요청 ID가 없으면 결정적 payload hash로 중복 요청을 제한한다. 정답 보상은 `QUESTION_CORRECT_REWARD_COINS`가 0보다 클 때에만 최초 청구에 원자적으로 지급한다. |
 | `GET /v1/question-attempts` | Bearer | 본인 기록 페이지. `userId`는 토큰에서 결정. 구형 쿼리는 불일치 시 거부. 정답/해설은 본인이 이미 제출한 문제에 한해 포함한다. |
@@ -161,7 +163,7 @@ FK는 사용자 삭제 방식에 맞춰 정의한다. 계정 삭제는 사용자
 
 잘못된 JSON/입력 400, 미인증 401, 권한 없음 403, 미존재 404, 멱등성 payload 충돌·잔액 부족 409, 비동기 작업 생성 202, rate limit 429, 서버/외부 의존성 장애 5xx를 사용한다. 오류 응답에는 stack, SQL, provider 응답, 토큰·프롬프트 원문을 포함하지 않는다. Fastify request ID를 로그·오류 응답에 공통 사용한다.
 
-OpenAPI는 Zod 스키마를 단일 계약 출처로 삼고 `@fastify/swagger` 및 Swagger UI를 `/docs`에 제공한다. 문서는 CI에서 빌드하고 계약 테스트로 대표 요청·응답을 검증한다.
+각 서버는 `/openapi.json`에서 OpenAPI 3.0 문서를 제공한다. 요청 DTO JSON Schema는 Zod 스키마에서 생성하고, 보안 scheme·응답 및 경로 metadata를 문서화한다. Swagger UI나 다른 OpenAPI 클라이언트에서 이 주소를 가져올 수 있으며, 계약 테스트가 주요 스키마와 경로를 확인한다.
 
 ## 6. AI 문제 생성 및 검증
 
@@ -191,14 +193,16 @@ OpenAPI는 Zod 스키마를 단일 계약 출처로 삼고 `@fastify/swagger` �
 ```text
 apps/
   app-api/
-    api/index.ts                 # Vercel Node 진입점, Fastify instance 재사용
+    src/server.ts                # Vercel Fastify 진입점, warm instance 재사용
+    vercel.json                  # 180초 함수와 generation worker Cron
     src/{app,config,plugins}/
     src/modules/{auth,users,settings,alarms,questions,coins,notices}/
       routes.ts schemas.ts service.ts repository.ts
     src/db/{client,schema,migrations}/
     src/lib/{errors,logger,auth}/
   ai-question-api/
-    api/index.ts
+    src/server.ts                # 독립 Vercel Fastify 진입점
+    vercel.json
     src/{app,config,plugins}/
     src/modules/{jobs,generation,validation,providers}/
     src/lib/{schemas,prompts,errors,logger}/
@@ -210,13 +214,13 @@ packages/
 
 ## 8. Vercel·Neon 운영 설계
 
-- 각 프로젝트의 Vercel function은 모듈 범위에 Fastify app Promise를 두고 최초 요청에 한 번만 만들며, 후속 warm 요청에서 재사용한다. 요청별로 DB pool이나 Fastify 앱을 새로 만들지 않는다. 배포 어댑터는 Fastify를 Node request/response에 연결하고 `app.ready()`를 완료한 뒤 라우팅한다.
+- 각 Vercel 프로젝트의 Root Directory는 `apps/app-api` 또는 `apps/ai-question-api`다. Vercel Fastify 지원이 `src/server.ts`를 자동 감지하므로 별도 Node 어댑터는 두지 않는다. `vercel.json`은 각 함수 max duration을 180초로 설정하며, 동일 모듈의 warm 인스턴스를 재사용한다.
 - Neon pooled connection string을 사용한다. PostgreSQL 드라이버와 Drizzle client는 모듈 단위 singleton, 낮은 pool size/짧은 connect timeout으로 두고 함수 concurrency 전체가 DB connection budget을 넘지 않도록 모니터링한다. 트랜잭션은 같은 connection에서 수행한다. Vercel 요청 종료 때 공유 pool을 매 요청마다 닫지 않는다.
 - 서버리스 인스턴스별 메모리 rate limit만으로는 전역 한도가 보장되지 않는다. 공유 저장소/관리형 rate-limit backend 또는 gateway 한도를 사용하고, 계정별 AI 비용 quota는 App DB에서 원자적으로 집계한다.
-- AI 작업은 HTTP 호출 대기 중 모델을 모두 완료하는 방식으로 운영하지 않는다. App API는 DB job 생성 후 안정적인 queue(QStash 등 관리형 durable queue)에 enqueue한다. Queue는 AI API를 호출하고, 결과 callback은 App API에서 상태/서명을 검증해 저장한다. `202` 작업 조회가 클라이언트 계약이다.
-- Queue enqueue와 DB commit 사이 유실을 막기 위해 `outbox` 테이블을 트랜잭션에 기록하고 relay/스케줄러가 발행하는 방식을 권장한다. 최소 구현도 재처리 가능한 상태와 만료 복구 절차를 둔다.
-- 타임아웃은 함수 최대 실행시간보다 짧게 명시하고, App API HTTP 응답/DB/queue/모델 provider 각각 별도 deadline을 둔다. provider 호출은 취소 신호를 전달하고 비용 상한에 도달하면 중단한다.
-- 환경별로 `DATABASE_URL`, `AI_SERVICE_AUTH_SECRET`, provider API keys, `QUEUE_*`, `APP_API_CALLBACK_URL`, 공유 rate-limit 저장소 및 비용 설정을 분리한다. 로그인 세션은 충분한 엔트로피의 난수 opaque token을 생성하고 해시만 저장한다. Expo에 노출 가능한 `EXPO_PUBLIC_*`에는 API base URL 외 비밀을 넣지 않는다.
+- AI 작업은 일반 사용자 HTTP 응답에서 모델 검증이 끝날 때까지 대기하지 않는다. App API는 `question_generation_jobs` 행을 영속 queue로 사용하고 202를 반환한다. Vercel Cron은 매분 내부 worker GET route를 호출하고, `FOR UPDATE SKIP LOCKED`로 최대 한 건을 claim해 AI API에 요청한다. 운영 처리량이 늘면 managed queue/outbox로 교체하되 job state machine과 claim 보호는 유지한다.
+- 현재 worker는 provider 결과가 불확실할 때 같은 job을 자동 재실행하지 않고 terminal failure로 바꿔 중복 비용을 방지한다. queued 만료와 stale running job도 실패 처리한다. 이를 재시도하도록 바꿀 때는 AI service의 durable idempotency ledger 또는 callback/outbox를 먼저 설계해야 한다.
+- 타임아웃은 함수 최대 실행시간보다 짧게 명시한다. 기본 `AI_JOB_TIMEOUT_MS=100000`, App-to-AI `AI_QUESTION_API_TIMEOUT_MS=120000`, Vercel function 최대값은 180초이며 설정값 상한도 이 제한 아래로 둔다. provider 호출은 취소 신호를 전달하고 비용 상한에 도달하면 중단한다.
+- 환경별로 `DATABASE_URL`, 양쪽에서 일치하는 `AI_SERVICE_TOKEN`, App API의 별도 `CRON_SECRET`, `AI_QUESTION_API_URL`, provider API keys 및 비용 설정을 분리한다. 로그인 세션은 충분한 엔트로피의 난수 opaque token을 생성하고 해시만 저장한다. Expo에 노출 가능한 `EXPO_PUBLIC_*`에는 API base URL 외 비밀을 넣지 않는다.
 - Vercel에서 readiness, structured redacted logs, request/job correlation ID, 오류율·p95 latency·DB 연결·queue 지연·provider별 비용/실패율을 모니터링한다.
 
 ## 9. 마이그레이션 및 단계별 구현 계획

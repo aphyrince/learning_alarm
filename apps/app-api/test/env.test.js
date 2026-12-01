@@ -60,17 +60,38 @@ test('App API config rejects invalid coin reward policy values', () => {
     );
 });
 
+test('App API keeps the AI timeout below the deployed worker function maximum', () => {
+    assert.throws(
+        () =>
+            loadConfig({
+                DATABASE_URL: 'postgresql://test:test@localhost:5432/test',
+                AI_QUESTION_API_TIMEOUT_MS: '160001',
+            }),
+        /AI_QUESTION_API_TIMEOUT_MS/,
+    );
+});
+
 test('App API requires the shared AI service token in production', () => {
     const databaseUrl = 'postgresql://test:test@localhost:5432/test';
     assert.throws(
         () => loadConfig({ NODE_ENV: 'production', DATABASE_URL: databaseUrl }),
-        /AI_SERVICE_TOKEN/,
+        /AI_SERVICE_TOKEN|CRON_SECRET/,
     );
     assert.doesNotThrow(() =>
         loadConfig({
             NODE_ENV: 'production',
             DATABASE_URL: databaseUrl,
             AI_SERVICE_TOKEN: 's'.repeat(48),
+            CRON_SECRET: 'c'.repeat(48),
         }),
+    );
+    assert.throws(
+        () =>
+            loadConfig({
+                NODE_ENV: 'production',
+                DATABASE_URL: databaseUrl,
+                AI_SERVICE_TOKEN: 's'.repeat(48),
+            }),
+        /CRON_SECRET/,
     );
 });

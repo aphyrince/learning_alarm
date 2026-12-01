@@ -32,6 +32,10 @@ test('AI Question API config rejects invalid values without echoing them', () =>
     );
 });
 
+test('AI Question API generation deadline cannot exceed its Vercel function maximum', () => {
+    assert.throws(() => loadConfig({ AI_JOB_TIMEOUT_MS: '150001' }), /AI_JOB_TIMEOUT_MS/);
+});
+
 test('AI Question API requires a server-to-server token in production', () => {
     assert.throws(
         () => loadConfig({ NODE_ENV: 'production' }),
