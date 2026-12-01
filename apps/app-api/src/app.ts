@@ -6,6 +6,8 @@ import { createAuthenticateHook } from './modules/auth/authenticate.js';
 import type { AuthService } from './modules/auth/service.js';
 import { userRoutes } from './modules/users/routes.js';
 import type { UserService } from './modules/users/service.js';
+import { alarmRoutes } from './modules/alarms/routes.js';
+import type { AlarmService } from './modules/alarms/service.js';
 
 interface BuildAppOptions {
     logger?: FastifyServerOptions['logger'];
@@ -13,6 +15,7 @@ interface BuildAppOptions {
     databaseCheck?: () => Promise<void>;
     authService?: AuthService;
     userService?: UserService;
+    alarmService?: AlarmService;
 }
 
 const redactedLogger = {
@@ -129,12 +132,17 @@ export function buildApp(options: BuildAppOptions = {}) {
     if (options.authService && options.userService) {
         const authService = options.authService;
         const userService = options.userService;
+        const alarmService = options.alarmService;
         app.register(async (protectedApp) => {
             protectedApp.decorateRequest('userId', null);
             protectedApp.decorateRequest('userRole', null);
             protectedApp.addHook('onRequest', createAuthenticateHook(authService));
             protectedApp.register(userRoutes, { prefix: '/v1', service: userService });
             protectedApp.register(userRoutes, { service: userService });
+            if (alarmService) {
+                protectedApp.register(alarmRoutes, { prefix: '/v1', service: alarmService });
+                protectedApp.register(alarmRoutes, { service: alarmService });
+            }
         });
     }
 

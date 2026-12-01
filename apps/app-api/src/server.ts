@@ -5,17 +5,21 @@ import { createAuthRepository } from './modules/auth/repository.js';
 import { createAuthService } from './modules/auth/service.js';
 import { createUserRepository } from './modules/users/repository.js';
 import { createUserService } from './modules/users/service.js';
+import { createAlarmRepository } from './modules/alarms/repository.js';
+import { createAlarmService } from './modules/alarms/service.js';
 
 async function start() {
     const config = loadConfig();
     const database = createDatabase(config);
     const authRepository = createAuthRepository(database.db);
     const userRepository = createUserRepository(database.db);
+    const alarmRepository = createAlarmRepository(database.db);
     const app = buildApp({
         logLevel: config.LOG_LEVEL,
         databaseCheck: database.checkConnection,
         authService: createAuthService(authRepository),
         userService: createUserService(userRepository),
+        alarmService: createAlarmService(alarmRepository),
     });
     app.addHook('onClose', async () => {
         await database.pool.end();
