@@ -3,7 +3,7 @@ import { after, test } from 'node:test';
 import { z } from 'zod';
 import { buildApp } from '../dist/app.js';
 
-const app = buildApp({ logger: false });
+const app = buildApp({ logger: false, databaseCheck: async () => {} });
 app.get('/invalid-test', async () => z.string().parse(42));
 
 after(async () => {
@@ -16,6 +16,25 @@ test('health and readiness endpoints report a healthy app', async () => {
         assert.equal(response.statusCode, 200);
         assert.deepEqual(response.json(), { status: 'ok' });
     }
+});
+
+test('readiness fails closed if the database check is not configured or fails', async () => {
+    const noDatabaseApp = buildApp({ logger: false });
+    const noCheck = await noDatabaseApp.inject({ method: 'GET', url: '/ready' });
+    assert.equal(noCheck.statusCode, 503);
+    assert.deepEqual(noCheck.json(), { status: 'not_ready' });
+    await noDatabaseApp.close();
+
+    const failingDatabaseApp = buildApp({
+        logger: false,
+        databaseCheck: async () => {
+            throw new Error('connection string must not be returned');
+        },
+    });
+    const failed = await failingDatabaseApp.inject({ method: 'GET', url: '/ready' });
+    assert.equal(failed.statusCode, 503);
+    assert.deepEqual(failed.json(), { status: 'not_ready' });
+    await failingDatabaseApp.close();
 });
 
 test('unknown routes use the common error response without leaking details', async () => {

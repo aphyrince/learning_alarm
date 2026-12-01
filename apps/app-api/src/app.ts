@@ -4,6 +4,7 @@ import { ZodError } from 'zod';
 interface BuildAppOptions {
     logger?: FastifyServerOptions['logger'];
     logLevel?: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
+    databaseCheck?: () => Promise<void>;
 }
 
 const redactedLogger = {
@@ -85,7 +86,22 @@ export function buildApp(options: BuildAppOptions = {}) {
     );
 
     app.get('/health', async () => ({ status: 'ok' }));
-    app.get('/ready', async () => ({ status: 'ok' }));
+    app.get('/ready', async (request, reply) => {
+        if (!options.databaseCheck) {
+            return reply.code(503).send({ status: 'not_ready' });
+        }
+
+        try {
+            await options.databaseCheck();
+            return { status: 'ok' };
+        } catch (error) {
+            request.log.warn(
+                { errorType: error instanceof Error ? error.name : 'UnknownError' },
+                'Database readiness check failed',
+            );
+            return reply.code(503).send({ status: 'not_ready' });
+        }
+    });
 
     return app;
 }

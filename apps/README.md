@@ -14,11 +14,16 @@ built, tested, and run from its own directory; neither imports the legacy MongoD
 cd apps/app-api
 npm install
 Copy-Item .env.example .env
+# Replace the example DATABASE_URL in .env with your Neon pooled URL before migrate/dev.
+npm run db:generate
+npm run db:migrate
 npm run dev
 npm test
 ```
 
 Default local address: `http://127.0.0.1:3001`.
+Set `DATABASE_URL` in `.env` to a real Neon pooled connection string before running
+the server or migrations. `db:generate` and tests do not connect to a database.
 
 ## AI Question API
 
@@ -32,9 +37,9 @@ npm test
 
 Default local address: `http://127.0.0.1:3002`.
 
-Both servers currently provide `/health` and `/ready`. `/ready` will include
-dependency checks when database/queue integrations are added in later phases.
-No database, AI provider, or secret is required in Phase 1.
+Both servers provide `/health` and `/ready`. App API `/ready` checks PostgreSQL;
+AI Question API readiness currently checks only its process and will include queue
+dependencies in a later phase. AI provider credentials are not required yet.
 
 ## Environment variables
 
@@ -44,14 +49,24 @@ No database, AI provider, or secret is required in Phase 1.
 | `HOST` | No | `127.0.0.1` | Local bind interface. Change for the hosting runtime as appropriate. |
 | `PORT` | No | App API `3001`; AI API `3002` | Listening port; integer from 1 to 65535. |
 | `LOG_LEVEL` | No | `info` | Pino level: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, or `silent`. |
+| `DATABASE_URL` | App API: Yes | None | PostgreSQL connection URL. Use Neon pooled endpoint and `sslmode=require` in deployed environments. |
+| `DATABASE_MAX_CONNECTIONS` | App API: No | `1` | Per-instance Neon pool size, integer 1–5. Keep low for serverless deployments. |
+| `DATABASE_IDLE_TIMEOUT_MS` | App API: No | `10000` | Close idle pool connections after this many milliseconds, integer 1000–60000. |
+| `DATABASE_CONNECT_TIMEOUT_MS` | App API: No | `10000` | Connection timeout in milliseconds, integer 500–30000. |
 
-Unknown variables are ignored by Phase 1 configuration. Later phases will add and
-document validated database, queue, and AI-provider variables. Never put secrets in
-Expo `EXPO_PUBLIC_*` variables or commit a local `.env` file.
+Unknown variables are ignored by current configuration. Later phases will add and
+document validated queue and AI-provider variables. Never put secrets in Expo
+`EXPO_PUBLIC_*` variables or commit a local `.env` file.
 
-## Phase 1 scope
+## Phase 1–2 scope
 
-This is only the Fastify/configuration foundation. The existing `fastify/` directory
-remains the legacy MongoDB development server and is not imported or modified by these
-applications. App routes, PostgreSQL, authentication, AI providers, and Vercel handlers
-are intentionally deferred to their planned phases.
+Both applications have independent Fastify foundations. App API now has a Neon
+serverless PostgreSQL pool, Drizzle schema, generated migration, and a database-aware
+`/ready` endpoint. The AI API intentionally has no database dependency. The existing
+`fastify/` directory remains the legacy MongoDB development server and is not imported
+or modified.
+
+The initial migration can be generated without Neon credentials. Applying migrations,
+starting App API, and a live database readiness check require a valid `DATABASE_URL`.
+No live Neon connection or migration application was performed during this phase.
+Authentication, feature routes, AI providers, and Vercel handlers remain for later phases.
