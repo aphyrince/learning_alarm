@@ -340,4 +340,33 @@ test('AI client authenticates server-to-server and validates the response envelo
         noTokenClient.generate(input),
         (error) => error instanceof HttpError && error.code === 'AI_SERVICE_AUTH_UNAVAILABLE',
     );
+
+    const timeoutClient = createAiQuestionClient({
+        baseUrl: 'https://ai.example.invalid',
+        serviceToken,
+        timeoutMs: 10,
+        fetchImpl: async (_url, init) =>
+            new Promise((_resolve, reject) => {
+                init.signal.addEventListener('abort', () => reject(init.signal.reason), {
+                    once: true,
+                });
+            }),
+    });
+    await assert.rejects(
+        timeoutClient.generate(input),
+        (error) => error instanceof HttpError && error.statusCode === 504,
+    );
+
+    const rejectedClient = createAiQuestionClient({
+        baseUrl: 'https://ai.example.invalid',
+        serviceToken,
+        timeoutMs: 1000,
+        fetchImpl: async () => new Response(JSON.stringify({
+            error: { code: 'QUESTION_VALIDATION_FAILED' },
+        }), { status: 422 }),
+    });
+    await assert.rejects(
+        rejectedClient.generate(input),
+        (error) => error instanceof HttpError && error.code === 'QUESTION_VALIDATION_FAILED',
+    );
 });

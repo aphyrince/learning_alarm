@@ -36,6 +36,7 @@ npm test
 ```
 
 Default local address: `http://127.0.0.1:3002`.
+For local inter-server requests, set the same `AI_SERVICE_TOKEN` in both `.env` files.
 
 Both servers provide `/health` and `/ready`. App API `/ready` checks PostgreSQL;
 AI Question API readiness checks process availability and does not make billable
@@ -77,7 +78,7 @@ requires keys for all three model providers.
 Unknown variables are ignored by current configuration. Never put secrets in Expo
 `EXPO_PUBLIC_*` variables or commit a local `.env` file.
 
-## Phase 1–10 scope
+## Phase 1–11 scope
 
 Both applications have independent Fastify foundations. App API now has a Neon
 serverless PostgreSQL pool, Drizzle schema, generated migrations, and a database-aware
@@ -120,8 +121,18 @@ development can invoke this endpoint manually; Phase 12 will configure the deplo
 trigger. Uncertain AI failures become terminal instead of retrying the same job, to
 avoid duplicate billable generations.
 
+The cross-server integration test uses both Fastify apps in-process and the mock
+provider; it exercises authentication, queued-job processing, response validation,
+polling, idempotent replay, and upstream validation failure without Neon or paid API
+credentials. Run package tests first so both `dist/` folders exist, then from the
+repository root run:
+
+```sh
+node --test apps/integration-tests/*.test.js
+```
+
 Migrations can be generated without Neon credentials. Applying migrations, starting App
 API, and a live database readiness check require a valid `DATABASE_URL`. No live Neon
 connection, migration application, or live model-provider call has been performed.
-Payment charging is disabled until a real provider is configured; end-to-end hardening
-and Vercel handlers remain for later phases.
+Payment charging is disabled until a real provider is configured; Vercel worker
+trigger/handlers remain for Phase 12.

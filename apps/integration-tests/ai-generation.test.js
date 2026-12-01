@@ -1,0 +1,256 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { buildApp as buildAiApp } from '../ai-question-api/dist/app.js';
+import { loadConfig } from '../ai-question-api/dist/config/env.js';
+import { createQuestionGenerationService } from '../ai-question-api/dist/modules/generation/create-service.js';
+import { HttpError as AiHttpError } from '../ai-question-api/dist/lib/http-error.js';
+import { buildApp as buildAppApi } from '../app-api/dist/app.js';
+import { createAiQuestionClient } from '../app-api/dist/modules/generation-jobs/ai-client.js';
+import { createGenerationJobService } from '../app-api/dist/modules/generation-jobs/service.js';
+import { HttpError } from '../app-api/dist/lib/http-error.js';
+
+const serviceToken = 'integration-secret-token-'.padEnd(48, 'x');
+const userId = randomUUID();
+const alarmId = randomUUID();
+const requestId = randomUUID();
+const studyPrompt = 'English vocabulary';
+const difficulty = '보통';
+
+function createMemoryJobRepository() {
+    const jobs = new Map();
+    return {
+        async createForAlarm(ownerId, input) {
+            const existing = [...jobs.values()].find(
+                (job) => job.userId === ownerId && job.idempotencyKey === input.idempotencyKey,
+            );
+            if (existing) {
+                return existing.requestHash === input.requestHash
+                    ? { status: 'replayed', job: existing }
+                    : { status: 'idempotency_conflict' };
+            }
+            if (ownerId !== userId || input.alarmId !== alarmId) {
+                return { status: 'alarm_not_found' };
+            }
+            const job = {
+                id: randomUUID(),
+                userId: ownerId,
+                idempotencyKey: input.idempotencyKey,
+                requestHash: input.requestHash,
+                status: 'queued',
+                failureCode: null,
+                generationAttempts: undefined,
+                question: undefined,
+                studyPrompt,
+                difficulty,
+                createdAt: input.now,
+                updatedAt: input.now,
+                expiresAt: input.expiresAt,
+            };
+            jobs.set(job.id, job);
+            return { status: 'created', job };
+        },
+        async findForUser(ownerId, jobId) {
+            const job = jobs.get(jobId);
+            return job?.userId === ownerId ? job : null;
+        },
+        async claimNext() {
+            const job = [...jobs.values()].find((candidate) => candidate.status === 'queued');
+            if (!job) return null;
+            job.status = 'running';
+            return {
+                id: job.id,
+                userId: job.userId,
+                requestId: job.idempotencyKey,
+                studyPrompt: job.studyPrompt,
+                difficulty: job.difficulty,
+            };
+        },
+        async complete(jobId, result, completedAt) {
+            const job = jobs.get(jobId);
+            job.status = 'succeeded';
+            job.generationAttempts = result.generationAttempts;
+            job.question = {
+                id: randomUUID(),
+                topic: result.question.topic,
+                prompt: result.question.prompt,
+                question: result.question.question,
+                selections: result.question.selections,
+                difficulty: result.question.difficulty,
+                createdAt: completedAt,
+            };
+        },
+        async fail(jobId, failureCode) {
+            const job = jobs.get(jobId);
+            job.status = 'failed';
+            job.failureCode = failureCode;
+        },
+    };
+}
+
+function createUserServices() {
+    return {
+        authService: {
+            async authenticate(token) {
+                if (token === 'integration-user-token') return { userId, role: 'user' };
+                throw new HttpError(401, 'INVALID_SESSION', 'Invalid or expired session.');
+            },
+        },
+        userService: {
+            async getById() {
+                throw new HttpError(404, 'USER_NOT_FOUND', 'User not found.');
+            },
+            async deleteAccount() {},
+        },
+    };
+}
+
+function createInternalFetch(aiApp) {
+    return async (url, init) => {
+        const headers = Object.fromEntries(new Headers(init.headers).entries());
+        const injected = await aiApp.inject({
+            method: 'POST',
+            url: new URL(url).pathname,
+            headers,
+            payload: init.body,
+        });
+        return new Response(injected.payload, {
+            status: injected.statusCode,
+            headers: { 'content-type': 'application/json' },
+        });
+    };
+}
+
+test('App API stores, dispatches, validates, and returns an AI-generated question end-to-end', async (t) => {
+    const aiApp = buildAiApp({
+        logger: false,
+        serviceToken,
+        generationService: createQuestionGenerationService(
+            loadConfig({ AI_PROVIDER_MODE: 'mock' }),
+        ),
+    });
+    const jobService = createGenerationJobService({
+        repository: createMemoryJobRepository(),
+        aiClient: createAiQuestionClient({
+            baseUrl: 'http://ai-question-api.test',
+            serviceToken,
+            timeoutMs: 1000,
+            fetchImpl: createInternalFetch(aiApp),
+        }),
+        jobTtlHours: 24,
+    });
+    const app = buildAppApi({
+        logger: false,
+        serviceToken,
+        generationJobService: jobService,
+        ...createUserServices(),
+    });
+    t.after(async () => {
+        await app.close();
+        await aiApp.close();
+    });
+
+    const headers = { authorization: 'Bearer integration-user-token' };
+    const accepted = await app.inject({
+        method: 'POST',
+        url: '/v1/question-generation-jobs',
+        headers,
+        payload: { alarmId, requestId },
+    });
+    assert.equal(accepted.statusCode, 202);
+    const jobId = accepted.json().job.jobId;
+
+    const worked = await app.inject({
+        method: 'POST',
+        url: '/internal/v1/question-generation-jobs/process',
+        headers: { 'x-service-token': serviceToken },
+    });
+    assert.equal(worked.statusCode, 200);
+    assert.deepEqual(worked.json(), { jobId, status: 'succeeded' });
+
+    const status = await app.inject({
+        method: 'GET',
+        url: `/v1/question-generation-jobs/${jobId}`,
+        headers,
+    });
+    assert.equal(status.statusCode, 200);
+    assert.equal(status.json().status, 'succeeded');
+    assert.equal(status.json().question.prompt, studyPrompt);
+    assert.equal(status.json().question.difficulty, difficulty);
+    assert.equal('answer' in status.json().question, false);
+
+    const replay = await app.inject({
+        method: 'POST',
+        url: '/v1/question-generation-jobs',
+        headers,
+        payload: { alarmId, requestId },
+    });
+    assert.equal(replay.statusCode, 200);
+    assert.equal(replay.json().job.jobId, jobId);
+});
+
+test('upstream validation failure becomes a terminal safe job status', async (t) => {
+    const aiApp = buildAiApp({
+        logger: false,
+        serviceToken,
+        generationService: {
+            async generate() {
+                throw new AiHttpError(
+                    422,
+                    'QUESTION_VALIDATION_FAILED',
+                    'Do not expose provider details.',
+                );
+            },
+        },
+    });
+    const jobService = createGenerationJobService({
+        repository: createMemoryJobRepository(),
+        aiClient: createAiQuestionClient({
+            baseUrl: 'http://ai-question-api.test',
+            serviceToken,
+            timeoutMs: 1000,
+            fetchImpl: createInternalFetch(aiApp),
+        }),
+        jobTtlHours: 24,
+    });
+    const app = buildAppApi({
+        logger: false,
+        serviceToken,
+        generationJobService: jobService,
+        ...createUserServices(),
+    });
+    t.after(async () => {
+        await app.close();
+        await aiApp.close();
+    });
+
+    const headers = { authorization: 'Bearer integration-user-token' };
+    const accepted = await app.inject({
+        method: 'POST',
+        url: '/v1/question-generation-jobs',
+        headers,
+        payload: { alarmId, requestId: randomUUID() },
+    });
+    const jobId = accepted.json().job.jobId;
+    const processed = await app.inject({
+        method: 'POST',
+        url: '/internal/v1/question-generation-jobs/process',
+        headers: { 'x-service-token': serviceToken },
+    });
+    assert.equal(processed.statusCode, 200);
+    assert.deepEqual(processed.json(), {
+        jobId,
+        status: 'failed',
+        failureCode: 'QUESTION_VALIDATION_FAILED',
+    });
+
+    const status = await app.inject({
+        method: 'GET',
+        url: `/v1/question-generation-jobs/${jobId}`,
+        headers,
+    });
+    assert.equal(status.statusCode, 200);
+    assert.equal(status.json().failureCode, 'QUESTION_VALIDATION_FAILED');
+    assert.equal(status.json().status, 'failed');
+});
+
