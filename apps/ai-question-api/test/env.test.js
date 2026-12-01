@@ -21,3 +21,17 @@ test('AI Question API config rejects invalid values without echoing them', () =>
         },
     );
 });
+
+test('AI Question API requires a server-to-server token in production', () => {
+    assert.throws(
+        () => loadConfig({ NODE_ENV: 'production' }),
+        /AI_SERVICE_TOKEN/,
+    );
+    assert.throws(
+        () => loadConfig({ AI_SERVICE_TOKEN: 'short' }),
+        /AI_SERVICE_TOKEN/,
+    );
+    assert.doesNotThrow(() =>
+        loadConfig({ NODE_ENV: 'production', AI_SERVICE_TOKEN: 's'.repeat(48) }),
+    );
+});

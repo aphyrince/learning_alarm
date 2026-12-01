@@ -3,7 +3,12 @@ import { loadConfig } from './config/env.js';
 
 async function start() {
     const config = loadConfig();
-    const app = buildApp({ logLevel: config.LOG_LEVEL });
+    const app = buildApp({
+        logLevel: config.LOG_LEVEL,
+        ...(config.AI_SERVICE_TOKEN === undefined
+            ? {}
+            : { serviceToken: config.AI_SERVICE_TOKEN }),
+    });
 
     try {
         await app.listen({ host: config.HOST, port: config.PORT });

@@ -55,12 +55,13 @@ dependencies in a later phase. AI provider credentials are not required yet.
 | `DATABASE_CONNECT_TIMEOUT_MS` | App API: No | `10000` | Connection timeout in milliseconds, integer 500–30000. |
 | `ALARM_PENALTY_COINS` | App API: No | `100` | Fixed allowed alarm-problem penalty, integer 1–1,000,000. |
 | `QUESTION_CORRECT_REWARD_COINS` | App API: No | `0` | Correct-answer reward, integer 0–1,000,000. Zero disables coin credits pending policy approval. |
+| `AI_SERVICE_TOKEN` | AI API: Production | None | Shared server-to-server bearer secret, at least 32 characters. Required in production; never expose to Expo. |
 
 Unknown variables are ignored by current configuration. Later phases will add and
 document validated queue and AI-provider variables. Never put secrets in Expo
 `EXPO_PUBLIC_*` variables or commit a local `.env` file.
 
-## Phase 1–6 scope
+## Phase 1–7 scope
 
 Both applications have independent Fastify foundations. App API now has a Neon
 serverless PostgreSQL pool, Drizzle schema, generated migrations, and a database-aware
@@ -81,11 +82,13 @@ attempts per IP/account per 10 minutes. These counters are stored in PostgreSQL.
 Account deletion anonymizes the user record, revokes its sessions, and removes user
 settings. Coin history and other records are retained pending a product/legal retention
 decision; this behavior should be confirmed before production launch. The AI API
-intentionally has no database dependency. The existing `fastify/` directory remains the
-legacy MongoDB development server and is not imported or modified.
+intentionally has no database dependency. Its internal generation endpoint requires
+`x-service-token` and validates structured question output, but generation remains
+unavailable until provider orchestration is implemented. The existing `fastify/`
+directory remains the legacy MongoDB development server and is not imported or modified.
 
 Migrations can be generated without Neon credentials. Applying migrations, starting App
 API, and a live database readiness check require a valid `DATABASE_URL`. No live Neon
 connection or migration application has been performed. Payment charging is disabled
-until a real provider is configured; AI provider and Vercel features remain for later
-phases.
+until a real provider is configured; AI providers, validation pipeline, inter-server
+integration, and Vercel handlers remain for later phases.

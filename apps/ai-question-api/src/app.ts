@@ -1,9 +1,14 @@
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { ZodError } from 'zod';
+import { HttpError } from './lib/http-error.js';
+import { generationRoutes } from './modules/generation/routes.js';
+import { createUnavailableGenerationService, type GenerationService } from './modules/generation/service.js';
 
 interface BuildAppOptions {
     logger?: FastifyServerOptions['logger'];
     logLevel?: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
+    serviceToken?: string;
+    generationService?: GenerationService;
 }
 
 const redactedLogger = {
@@ -41,6 +46,16 @@ export function buildApp(options: BuildAppOptions = {}) {
                         path: issue.path.map(String),
                         code: issue.code,
                     })),
+                },
+            });
+        }
+
+        if (error instanceof HttpError) {
+            return reply.code(error.statusCode).send({
+                error: {
+                    code: error.code,
+                    message: error.message,
+                    requestId: request.id,
                 },
             });
         }
@@ -86,6 +101,10 @@ export function buildApp(options: BuildAppOptions = {}) {
 
     app.get('/health', async () => ({ status: 'ok' }));
     app.get('/ready', async () => ({ status: 'ok' }));
+    app.register(generationRoutes, {
+        ...(options.serviceToken === undefined ? {} : { serviceToken: options.serviceToken }),
+        service: options.generationService ?? createUnavailableGenerationService(),
+    });
 
     return app;
 }
