@@ -6,6 +6,15 @@ const configSchema = z
         HOST: z.string().trim().min(1).default('127.0.0.1'),
         PORT: z.coerce.number().int().min(1).max(65535).default(3002),
         AI_SERVICE_TOKEN: z.string().trim().min(32).optional(),
+        AI_PROVIDER_MODE: z.enum(['mock', 'live']).default('mock'),
+        OPENAI_API_KEY: z.string().trim().min(1).optional(),
+        ANTHROPIC_API_KEY: z.string().trim().min(1).optional(),
+        GOOGLE_AI_API_KEY: z.string().trim().min(1).optional(),
+        OPENAI_MODEL: z.string().trim().min(1).default('gpt-4o-mini'),
+        ANTHROPIC_MODEL: z.string().trim().min(1).default('claude-3-5-haiku-latest'),
+        GEMINI_MODEL: z.string().trim().min(1).default('gemini-2.0-flash'),
+        AI_PROVIDER_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(20000),
+        AI_PROVIDER_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(128).max(8192).default(2000),
         LOG_LEVEL: z
             .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
             .default('info'),
@@ -16,6 +25,25 @@ const configSchema = z
                 code: 'custom',
                 path: ['AI_SERVICE_TOKEN'],
                 message: 'AI_SERVICE_TOKEN is required in production.',
+            });
+        }
+        if (config.NODE_ENV === 'production' && config.AI_PROVIDER_MODE !== 'live') {
+            context.addIssue({
+                code: 'custom',
+                path: ['AI_PROVIDER_MODE'],
+                message: 'AI_PROVIDER_MODE must be live in production.',
+            });
+        }
+        if (
+            config.AI_PROVIDER_MODE === 'live' &&
+            !config.OPENAI_API_KEY &&
+            !config.ANTHROPIC_API_KEY &&
+            !config.GOOGLE_AI_API_KEY
+        ) {
+            context.addIssue({
+                code: 'custom',
+                path: ['OPENAI_API_KEY'],
+                message: 'At least one provider API key is required in live mode.',
             });
         }
     });

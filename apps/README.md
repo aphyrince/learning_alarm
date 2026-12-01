@@ -56,12 +56,21 @@ dependencies in a later phase. AI provider credentials are not required yet.
 | `ALARM_PENALTY_COINS` | App API: No | `100` | Fixed allowed alarm-problem penalty, integer 1–1,000,000. |
 | `QUESTION_CORRECT_REWARD_COINS` | App API: No | `0` | Correct-answer reward, integer 0–1,000,000. Zero disables coin credits pending policy approval. |
 | `AI_SERVICE_TOKEN` | AI API: Production | None | Shared server-to-server bearer secret, at least 32 characters. Required in production; never expose to Expo. |
+| `AI_PROVIDER_MODE` | AI API: No | `mock` | `mock` or `live`; production must use `live`. |
+| `OPENAI_API_KEY` | AI API: Live mode | None | OpenAI provider key; server-side only. |
+| `ANTHROPIC_API_KEY` | AI API: Live mode | None | Anthropic provider key; server-side only. |
+| `GOOGLE_AI_API_KEY` | AI API: Live mode | None | Google Gemini provider key; server-side only. |
+| `OPENAI_MODEL` | AI API: No | `gpt-4o-mini` | Configurable OpenAI model ID. |
+| `ANTHROPIC_MODEL` | AI API: No | `claude-3-5-haiku-latest` | Configurable Anthropic model ID. |
+| `GEMINI_MODEL` | AI API: No | `gemini-2.0-flash` | Configurable Gemini model ID. |
+| `AI_PROVIDER_TIMEOUT_MS` | AI API: No | `20000` | Per-provider timeout, integer 1000–60000. |
+| `AI_PROVIDER_MAX_OUTPUT_TOKENS` | AI API: No | `2000` | Provider response cap, integer 128–8192. |
 
 Unknown variables are ignored by current configuration. Later phases will add and
-document validated queue and AI-provider variables. Never put secrets in Expo
+document validated queue variables. Never put secrets in Expo
 `EXPO_PUBLIC_*` variables or commit a local `.env` file.
 
-## Phase 1–7 scope
+## Phase 1–8 scope
 
 Both applications have independent Fastify foundations. App API now has a Neon
 serverless PostgreSQL pool, Drizzle schema, generated migrations, and a database-aware
@@ -84,11 +93,13 @@ settings. Coin history and other records are retained pending a product/legal re
 decision; this behavior should be confirmed before production launch. The AI API
 intentionally has no database dependency. Its internal generation endpoint requires
 `x-service-token` and validates structured question output, but generation remains
-unavailable until provider orchestration is implemented. The existing `fastify/`
-directory remains the legacy MongoDB development server and is not imported or modified.
+unavailable until provider orchestration is implemented. OpenAI, Anthropic, Gemini, and
+mock provider adapters are available without adding provider SDK dependencies; tests
+stub HTTP responses and do not call paid APIs. The existing `fastify/` directory remains
+the legacy MongoDB development server and is not imported or modified.
 
 Migrations can be generated without Neon credentials. Applying migrations, starting App
 API, and a live database readiness check require a valid `DATABASE_URL`. No live Neon
 connection or migration application has been performed. Payment charging is disabled
-until a real provider is configured; AI providers, validation pipeline, inter-server
-integration, and Vercel handlers remain for later phases.
+until a real provider is configured; model validation pipeline, provider orchestration,
+inter-server integration, and Vercel handlers remain for later phases.

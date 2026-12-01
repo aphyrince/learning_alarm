@@ -1,6 +1,6 @@
 # 공부 알람 백엔드 기술 설계
 
-> 상태: 설계 기준 문서. Phase 1(독립 Fastify 기반), Phase 2(Drizzle 스키마·Neon 연결 설정), Phase 3(사용자·인증 API), Phase 4(알람 CRUD API), Phase 5(문제 조회·풀이 API), Phase 6(코인 원장·거래 처리), Phase 7(AI 서버 기본 구조·서버 간 인증)이 구현되었다. 실제 Neon 연결 및 마이그레이션 적용은 수행하지 않았다. 이후 단계와 제품 승인 항목은 아래 계획을 따른다.
+> 상태: 설계 기준 문서. Phase 1(독립 Fastify 기반), Phase 2(Drizzle 스키마·Neon 연결 설정), Phase 3(사용자·인증 API), Phase 4(알람 CRUD API), Phase 5(문제 조회·풀이 API), Phase 6(코인 원장·거래 처리), Phase 7(AI 서버 기본 구조·서버 간 인증), Phase 8(GPT·Claude·Gemini 및 Mock provider 어댑터)이 구현되었다. 실제 Neon 연결, 마이그레이션 적용, 외부 provider 호출은 수행하지 않았다. 이후 단계와 제품 승인 항목은 아래 계획을 따른다.
 
 ## 1. 요약 및 설계 결정
 
