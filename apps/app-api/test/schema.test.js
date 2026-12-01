@@ -6,6 +6,7 @@ import * as schema from '../dist/db/schema/index.js';
 
 const tables = [
     schema.users,
+    schema.authRateLimits,
     schema.userSettings,
     schema.sessions,
     schema.alarms,
@@ -32,6 +33,7 @@ test('Drizzle schema defines all planned PostgreSQL domain tables', () => {
             'alarm_repeat_days',
             'alarm_sessions',
             'alarms',
+            'auth_rate_limits',
             'coin_accounts',
             'coin_transactions',
             'notices',

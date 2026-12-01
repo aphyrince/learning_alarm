@@ -8,6 +8,13 @@
       "when": 1796117688319,
       "tag": "0000_faithful_blizzard",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796118396893,
+      "tag": "0001_great_proudstar",
+      "breakpoints": true
     }
   ]
 }

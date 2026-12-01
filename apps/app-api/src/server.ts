@@ -1,13 +1,21 @@
 import { buildApp } from './app.js';
 import { loadConfig } from './config/env.js';
 import { createDatabase } from './db/client.js';
+import { createAuthRepository } from './modules/auth/repository.js';
+import { createAuthService } from './modules/auth/service.js';
+import { createUserRepository } from './modules/users/repository.js';
+import { createUserService } from './modules/users/service.js';
 
 async function start() {
     const config = loadConfig();
     const database = createDatabase(config);
+    const authRepository = createAuthRepository(database.db);
+    const userRepository = createUserRepository(database.db);
     const app = buildApp({
         logLevel: config.LOG_LEVEL,
         databaseCheck: database.checkConnection,
+        authService: createAuthService(authRepository),
+        userService: createUserService(userRepository),
     });
     app.addHook('onClose', async () => {
         await database.pool.end();

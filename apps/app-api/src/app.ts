@@ -1,10 +1,18 @@
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { ZodError } from 'zod';
+import { HttpError } from './lib/http-error.js';
+import { authRoutes } from './modules/auth/routes.js';
+import { createAuthenticateHook } from './modules/auth/authenticate.js';
+import type { AuthService } from './modules/auth/service.js';
+import { userRoutes } from './modules/users/routes.js';
+import type { UserService } from './modules/users/service.js';
 
 interface BuildAppOptions {
     logger?: FastifyServerOptions['logger'];
     logLevel?: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
     databaseCheck?: () => Promise<void>;
+    authService?: AuthService;
+    userService?: UserService;
 }
 
 const redactedLogger = {
@@ -42,6 +50,16 @@ export function buildApp(options: BuildAppOptions = {}) {
                         path: issue.path.map(String),
                         code: issue.code,
                     })),
+                },
+            });
+        }
+
+        if (error instanceof HttpError) {
+            return reply.code(error.statusCode).send({
+                error: {
+                    code: error.code,
+                    message: error.message,
+                    requestId: request.id,
                 },
             });
         }
@@ -102,6 +120,23 @@ export function buildApp(options: BuildAppOptions = {}) {
             return reply.code(503).send({ status: 'not_ready' });
         }
     });
+
+    if (options.authService) {
+        app.register(authRoutes, { prefix: '/v1', service: options.authService });
+        app.register(authRoutes, { service: options.authService });
+    }
+
+    if (options.authService && options.userService) {
+        const authService = options.authService;
+        const userService = options.userService;
+        app.register(async (protectedApp) => {
+            protectedApp.decorateRequest('userId', null);
+            protectedApp.decorateRequest('userRole', null);
+            protectedApp.addHook('onRequest', createAuthenticateHook(authService));
+            protectedApp.register(userRoutes, { prefix: '/v1', service: userService });
+            protectedApp.register(userRoutes, { service: userService });
+        });
+    }
 
     return app;
 }
