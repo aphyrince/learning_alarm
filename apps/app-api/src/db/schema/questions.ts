@@ -157,6 +157,7 @@ export const questionAttempts = pgTable(
         solvedAt: timestamp('solved_at', { withTimezone: true }).notNull().defaultNow(),
         solveTimeSeconds: integer('solve_time_seconds').notNull(),
         idempotencyKey: varchar('idempotency_key', { length: 128 }).notNull(),
+        requestHash: varchar('request_hash', { length: 64 }),
         createdAt: createdAt(),
     },
     (table) => [

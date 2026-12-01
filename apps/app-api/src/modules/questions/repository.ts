@@ -1,0 +1,219 @@
+import { and, desc, eq, isNull, or } from 'drizzle-orm';
+import type { AppDatabase } from '../../db/client.js';
+import { questionAttempts, questions } from '../../db/schema/questions.js';
+import type { AttemptResponse, QuestionResponse } from './schemas.js';
+
+interface NewAttempt {
+    questionId: string;
+    submittedAnswer: string;
+    solveTime: number;
+    solvedAt: Date;
+    idempotencyKey: string;
+    requestHash: string;
+}
+
+type AttemptResult =
+    | { status: 'created'; attempt: AttemptResponse }
+    | { status: 'replayed'; attempt: AttemptResponse }
+    | { status: 'question_not_found' }
+    | { status: 'invalid_answer' }
+    | { status: 'idempotency_conflict' };
+
+function toAttempt(row: {
+    id: string;
+    userId: string;
+    questionId: string;
+    submittedAnswer: string;
+    isCorrect: boolean;
+    solvedAt: Date;
+    solveTimeSeconds: number;
+    correctAnswer: string;
+    explanation: string;
+}): AttemptResponse {
+    return {
+        id: row.id,
+        userId: row.userId,
+        questionId: row.questionId,
+        submittedAnswer: row.submittedAnswer,
+        isCorrect: row.isCorrect,
+        solvedAt: row.solvedAt,
+        solveTime: row.solveTimeSeconds,
+        correctAnswer: row.correctAnswer,
+        explanation: row.explanation,
+    };
+}
+
+export function createQuestionRepository(db: AppDatabase) {
+    return {
+        async list(userId: string, limit: number, skip: number): Promise<QuestionResponse[]> {
+            const rows = await db
+                .select({
+                    id: questions.id,
+                    topic: questions.topic,
+                    prompt: questions.prompt,
+                    question: questions.question,
+                    selections: questions.selections,
+                    difficulty: questions.difficulty,
+                    createdAt: questions.createdAt,
+                })
+                .from(questions)
+                .where(
+                    and(
+                        isNull(questions.deletedAt),
+                        or(isNull(questions.ownerUserId), eq(questions.ownerUserId, userId)),
+                    ),
+                )
+                .orderBy(desc(questions.createdAt), desc(questions.id))
+                .limit(limit)
+                .offset(skip);
+            return rows;
+        },
+
+        async getById(userId: string, questionId: string): Promise<QuestionResponse | null> {
+            const [question] = await db
+                .select({
+                    id: questions.id,
+                    topic: questions.topic,
+                    prompt: questions.prompt,
+                    question: questions.question,
+                    selections: questions.selections,
+                    difficulty: questions.difficulty,
+                    createdAt: questions.createdAt,
+                })
+                .from(questions)
+                .where(
+                    and(
+                        eq(questions.id, questionId),
+                        isNull(questions.deletedAt),
+                        or(isNull(questions.ownerUserId), eq(questions.ownerUserId, userId)),
+                    ),
+                )
+                .limit(1);
+            return question ?? null;
+        },
+
+        async listAttempts(userId: string, limit: number, skip: number): Promise<AttemptResponse[]> {
+            const rows = await db
+                .select({
+                    id: questionAttempts.id,
+                    userId: questionAttempts.userId,
+                    questionId: questionAttempts.questionId,
+                    submittedAnswer: questionAttempts.submittedAnswer,
+                    isCorrect: questionAttempts.isCorrect,
+                    solvedAt: questionAttempts.solvedAt,
+                    solveTimeSeconds: questionAttempts.solveTimeSeconds,
+                    correctAnswer: questions.answer,
+                    explanation: questions.explanation,
+                })
+                .from(questionAttempts)
+                .innerJoin(questions, eq(questionAttempts.questionId, questions.id))
+                .where(eq(questionAttempts.userId, userId))
+                .orderBy(desc(questionAttempts.solvedAt), desc(questionAttempts.id))
+                .limit(limit)
+                .offset(skip);
+            return rows.map(toAttempt);
+        },
+
+        async createAttempt(userId: string, input: NewAttempt): Promise<AttemptResult> {
+            return db.transaction(async (tx) => {
+                const findExisting = async () => {
+                    const [existing] = await tx
+                        .select({
+                            id: questionAttempts.id,
+                            userId: questionAttempts.userId,
+                            questionId: questionAttempts.questionId,
+                            submittedAnswer: questionAttempts.submittedAnswer,
+                            isCorrect: questionAttempts.isCorrect,
+                            solvedAt: questionAttempts.solvedAt,
+                            solveTimeSeconds: questionAttempts.solveTimeSeconds,
+                            requestHash: questionAttempts.requestHash,
+                            correctAnswer: questions.answer,
+                            explanation: questions.explanation,
+                        })
+                        .from(questionAttempts)
+                        .innerJoin(questions, eq(questionAttempts.questionId, questions.id))
+                        .where(
+                            and(
+                                eq(questionAttempts.userId, userId),
+                                eq(questionAttempts.idempotencyKey, input.idempotencyKey),
+                            ),
+                        )
+                        .limit(1);
+                    return existing;
+                };
+
+                const existing = await findExisting();
+                if (existing) {
+                    if (existing.requestHash !== input.requestHash) {
+                        return { status: 'idempotency_conflict' };
+                    }
+                    return { status: 'replayed', attempt: toAttempt(existing) };
+                }
+
+                const [question] = await tx
+                    .select({
+                        answer: questions.answer,
+                        explanation: questions.explanation,
+                        selections: questions.selections,
+                    })
+                    .from(questions)
+                    .where(
+                        and(
+                            eq(questions.id, input.questionId),
+                            isNull(questions.deletedAt),
+                            or(isNull(questions.ownerUserId), eq(questions.ownerUserId, userId)),
+                        ),
+                    )
+                    .limit(1);
+                if (!question) return { status: 'question_not_found' };
+                if (!question.selections.includes(input.submittedAnswer)) {
+                    return { status: 'invalid_answer' };
+                }
+
+                const [created] = await tx
+                    .insert(questionAttempts)
+                    .values({
+                        userId,
+                        questionId: input.questionId,
+                        submittedAnswer: input.submittedAnswer,
+                        isCorrect: input.submittedAnswer === question.answer,
+                        solvedAt: input.solvedAt,
+                        solveTimeSeconds: input.solveTime,
+                        idempotencyKey: input.idempotencyKey,
+                        requestHash: input.requestHash,
+                    })
+                    .onConflictDoNothing({
+                        target: [questionAttempts.userId, questionAttempts.idempotencyKey],
+                    })
+                    .returning({
+                        id: questionAttempts.id,
+                        userId: questionAttempts.userId,
+                        questionId: questionAttempts.questionId,
+                        submittedAnswer: questionAttempts.submittedAnswer,
+                        isCorrect: questionAttempts.isCorrect,
+                        solvedAt: questionAttempts.solvedAt,
+                        solveTimeSeconds: questionAttempts.solveTimeSeconds,
+                    });
+                if (created) {
+                    return {
+                        status: 'created',
+                        attempt: toAttempt({
+                            ...created,
+                            correctAnswer: question.answer,
+                            explanation: question.explanation,
+                        }),
+                    };
+                }
+
+                const concurrentExisting = await findExisting();
+                if (!concurrentExisting) throw new Error('Idempotent attempt conflict was not found.');
+                if (concurrentExisting.requestHash !== input.requestHash) {
+                    return { status: 'idempotency_conflict' };
+                }
+                return { status: 'replayed', attempt: toAttempt(concurrentExisting) };
+            });
+        },
+    };
+}
+
+export type QuestionRepository = ReturnType<typeof createQuestionRepository>;

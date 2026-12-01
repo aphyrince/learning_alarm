@@ -8,6 +8,8 @@ import { userRoutes } from './modules/users/routes.js';
 import type { UserService } from './modules/users/service.js';
 import { alarmRoutes } from './modules/alarms/routes.js';
 import type { AlarmService } from './modules/alarms/service.js';
+import { questionRoutes } from './modules/questions/routes.js';
+import type { QuestionService } from './modules/questions/service.js';
 
 interface BuildAppOptions {
     logger?: FastifyServerOptions['logger'];
@@ -16,6 +18,7 @@ interface BuildAppOptions {
     authService?: AuthService;
     userService?: UserService;
     alarmService?: AlarmService;
+    questionService?: QuestionService;
 }
 
 const redactedLogger = {
@@ -133,6 +136,7 @@ export function buildApp(options: BuildAppOptions = {}) {
         const authService = options.authService;
         const userService = options.userService;
         const alarmService = options.alarmService;
+        const questionService = options.questionService;
         app.register(async (protectedApp) => {
             protectedApp.decorateRequest('userId', null);
             protectedApp.decorateRequest('userRole', null);
@@ -142,6 +146,10 @@ export function buildApp(options: BuildAppOptions = {}) {
             if (alarmService) {
                 protectedApp.register(alarmRoutes, { prefix: '/v1', service: alarmService });
                 protectedApp.register(alarmRoutes, { service: alarmService });
+            }
+            if (questionService) {
+                protectedApp.register(questionRoutes, { prefix: '/v1', service: questionService });
+                protectedApp.register(questionRoutes, { service: questionService });
             }
         });
     }

@@ -7,6 +7,8 @@ import { createUserRepository } from './modules/users/repository.js';
 import { createUserService } from './modules/users/service.js';
 import { createAlarmRepository } from './modules/alarms/repository.js';
 import { createAlarmService } from './modules/alarms/service.js';
+import { createQuestionRepository } from './modules/questions/repository.js';
+import { createQuestionService } from './modules/questions/service.js';
 
 async function start() {
     const config = loadConfig();
@@ -14,12 +16,14 @@ async function start() {
     const authRepository = createAuthRepository(database.db);
     const userRepository = createUserRepository(database.db);
     const alarmRepository = createAlarmRepository(database.db);
+    const questionRepository = createQuestionRepository(database.db);
     const app = buildApp({
         logLevel: config.LOG_LEVEL,
         databaseCheck: database.checkConnection,
         authService: createAuthService(authRepository),
         userService: createUserService(userRepository),
         alarmService: createAlarmService(alarmRepository),
+        questionService: createQuestionService(questionRepository),
     });
     app.addHook('onClose', async () => {
         await database.pool.end();

@@ -9,8 +9,8 @@ const questionSchema = z.object({
     prompt: z.string(),
     question: z.string(),
     selections: z.array(z.string()),
-    answer: z.string(),
-    explanation: z.string(),
+    answer: z.string().optional(),
+    explanation: z.string().optional(),
     difficulty: z.string(),
     createdAt: dateSchema,
 });
@@ -23,6 +23,8 @@ const attemptSchema = z.object({
     isCorrect: z.boolean(),
     solvedAt: dateSchema,
     solveTime: z.number(),
+    correctAnswer: z.string().optional(),
+    explanation: z.string().optional(),
 });
 
 export const parseQuestion = parseWith<Question>(

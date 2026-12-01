@@ -63,12 +63,16 @@ document validated queue and AI-provider variables. Never put secrets in Expo
 Both applications have independent Fastify foundations. App API now has a Neon
 serverless PostgreSQL pool, Drizzle schema, generated migrations, and a database-aware
 `/ready` endpoint. The App API also provides signup, login, logout, authenticated user
-profile, account deletion, and alarm CRUD routes at both the legacy paths and `/v1`
-paths. Alarm records are scoped to the authenticated user, soft-deleted, paginated with
-`limit`/`skip`, and support optional optimistic revision checks. Passwords are stored as
-salted scrypt hashes; opaque bearer tokens are stored as SHA-256 hashes. Signup is
-limited to 10 attempts per IP per hour, and login to 5 attempts per IP/account per 10
-minutes. These counters are stored in PostgreSQL.
+profile, account deletion, alarm CRUD, question retrieval, and question-attempt routes at
+both the legacy paths and `/v1` paths. Alarm records are scoped to the authenticated
+user, soft-deleted, paginated with `limit`/`skip`, and support optional optimistic
+revision checks. Question responses never expose the answer before an attempt; the
+authenticated attempt result/history reveals the correct answer and explanation only
+after that user has submitted an answer. Attempt submissions are idempotent and scored
+against the stored answer. Passwords are stored as salted scrypt hashes; opaque bearer
+tokens are stored as SHA-256 hashes. Signup is limited to 10 attempts per IP per hour,
+and login to 5 attempts per IP/account per 10 minutes. These counters are stored in
+PostgreSQL.
 
 Account deletion anonymizes the user record, revokes its sessions, and removes user
 settings. Coin history and other records are retained pending a product/legal retention
@@ -78,5 +82,4 @@ legacy MongoDB development server and is not imported or modified.
 
 Migrations can be generated without Neon credentials. Applying migrations, starting App
 API, and a live database readiness check require a valid `DATABASE_URL`. No live Neon
-connection or migration application has been performed. Question, coin, AI provider,
-and Vercel features remain for later phases.
+connection or migration application has been performed. Coin, AI provider, and Vercel features remain for later phases.

@@ -28,6 +28,8 @@ export default function QuizScreen() {
     const justSubmitted = submit.data?.questionId === id ? submit.data : undefined;
     const attempt = justSubmitted ?? latest;
     const solving = !attempt || retrying;
+    const correctAnswer = attempt?.correctAnswer ?? question?.answer;
+    const explanation = attempt?.explanation ?? question?.explanation;
 
     const handleSubmit = async () => {
         if (!question || !selected) return;
@@ -79,7 +81,7 @@ export default function QuizScreen() {
                         // 풀이 후에는 정답과 내가 고른 오답을 표시한다.
                         const state = solving
                             ? undefined
-                            : selection === question.answer
+                            : selection === correctAnswer
                               ? 'correct'
                               : selection === attempt?.submittedAnswer
                                 ? 'wrong'
@@ -121,13 +123,15 @@ export default function QuizScreen() {
                             >
                                 {attempt.isCorrect ? '정답입니다!' : '오답입니다.'}
                             </Text>
-                            <View className='bg-surface p-4 rounded-2xl gap-2'>
-                                <Text className='text-foreground-secondary'>해설</Text>
-                                <Text className='text-foreground'>{question.explanation}</Text>
-                            </View>
+                            {explanation ? (
+                                <View className='bg-surface p-4 rounded-2xl gap-2'>
+                                    <Text className='text-foreground-secondary'>해설</Text>
+                                    <Text className='text-foreground'>{explanation}</Text>
+                                </View>
+                            ) : null}
                             <View>
                                 <HorizonLine />
-                                <InfoRow label='정답' value={question.answer} />
+                                <InfoRow label='정답' value={correctAnswer ?? '—'} />
                                 <InfoRow label='내가 고른 답' value={attempt.submittedAnswer} />
                                 <InfoRow label='풀이 일시' value={formatDateTime(attempt.solvedAt)} />
                                 <InfoRow label='풀이 시간' value={formatSolveTime(attempt.solveTime)} />

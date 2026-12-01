@@ -1,0 +1,60 @@
+import { createHash } from 'node:crypto';
+import { HttpError } from '../../lib/http-error.js';
+import type { QuestionRepository } from './repository.js';
+import type { CreateAttemptInput } from './schemas.js';
+
+export function createQuestionService(
+    repository: QuestionRepository,
+    now: () => Date = () => new Date(),
+) {
+    return {
+        list(userId: string, limit: number, skip: number) {
+            return repository.list(userId, limit, skip);
+        },
+
+        async getById(userId: string, questionId: string) {
+            const question = await repository.getById(userId, questionId);
+            if (!question) throw new HttpError(404, 'QUESTION_NOT_FOUND', 'Question not found.');
+            return question;
+        },
+
+        listAttempts(userId: string, limit: number, skip: number) {
+            return repository.listAttempts(userId, limit, skip);
+        },
+
+        async createAttempt(userId: string, input: CreateAttemptInput) {
+            const requestHash = createHash('sha256')
+                .update(
+                    JSON.stringify({
+                        questionId: input.questionId,
+                        submittedAnswer: input.submittedAnswer,
+                        solvedAt: input.solvedAt ?? null,
+                        solveTime: input.solveTime,
+                    }),
+                )
+                .digest('hex');
+            const idempotencyKey = input.requestId ?? `legacy-${requestHash}`;
+            const result = await repository.createAttempt(userId, {
+                questionId: input.questionId,
+                submittedAnswer: input.submittedAnswer,
+                solveTime: input.solveTime,
+                solvedAt: now(),
+                idempotencyKey,
+                requestHash,
+            });
+
+            if (result.status === 'question_not_found') {
+                throw new HttpError(404, 'QUESTION_NOT_FOUND', 'Question not found.');
+            }
+            if (result.status === 'invalid_answer') {
+                throw new HttpError(400, 'INVALID_ANSWER', 'Submitted answer is not a valid selection.');
+            }
+            if (result.status === 'idempotency_conflict') {
+                throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Request ID was already used with different data.');
+            }
+            return result;
+        },
+    };
+}
+
+export type QuestionService = ReturnType<typeof createQuestionService>;

@@ -1,6 +1,6 @@
 # 공부 알람 백엔드 기술 설계
 
-> 상태: 설계 기준 문서. Phase 1(독립 Fastify 기반), Phase 2(Drizzle 스키마·Neon 연결 설정), Phase 3(사용자·인증 API), Phase 4(알람 CRUD API)가 구현되었다. 실제 Neon 연결 및 마이그레이션 적용은 수행하지 않았다. 이후 단계와 제품 승인 항목은 아래 계획을 따른다.
+> 상태: 설계 기준 문서. Phase 1(독립 Fastify 기반), Phase 2(Drizzle 스키마·Neon 연결 설정), Phase 3(사용자·인증 API), Phase 4(알람 CRUD API), Phase 5(문제 조회·풀이 API)가 구현되었다. 실제 Neon 연결 및 마이그레이션 적용은 수행하지 않았다. 이후 단계와 제품 승인 항목은 아래 계획을 따른다.
 
 ## 1. 요약 및 설계 결정
 
@@ -136,9 +136,9 @@ FK는 사용자 삭제 방식에 맞춰 정의한다. 계정 삭제는 사용자
 | `POST /v1/alarm-sessions/{id}/answer` | Bearer | `{requestId,submittedAnswer}`. 세션에 귀속된 시도·정오 판정·알람 기록·필요한 원장 변경을 단일 트랜잭션으로 처리. |
 | `POST /v1/questions/generation-jobs` | Bearer | `{requestId,alarmId?,studyPrompt,difficulty}`. 알람 세션 API와 같은 작업 모델 사용. |
 | `GET /v1/questions/generation-jobs/{id}` | Bearer | 소유한 작업만 `queued/running/succeeded/failed` 상태 조회. 완료 결과에는 공개 Question만 포함. |
-| `GET /v1/questions`, `GET /v1/questions/{id}` | Bearer | 기존 topic/prompt/question/selections/difficulty/createdAt shape. **answer 미포함.** |
-| `POST /v1/question-attempts` | Bearer | 일반 문제 풀이 `{requestId,questionId,submittedAnswer}`. 서버 채점 결과 `isCorrect` 반환. 정답 보상은 `question_reward_claims`에 최초 청구만 기록하며 같은 사용자/문제에 중복 지급하지 않는다. |
-| `GET /v1/question-attempts` | Bearer | 본인 기록 페이지. `userId`는 토큰에서 결정. 구형 쿼리는 불일치 시 거부. |
+| `GET /v1/questions`, `GET /v1/questions/{id}` | Bearer | 기존 topic/prompt/question/selections/difficulty/createdAt shape. **answer/explanation 미포함.** |
+| `POST /v1/question-attempts` | Bearer | 일반 문제 풀이 `{requestId?,questionId,submittedAnswer,solveTime}`. 서버 채점 결과와 correctAnswer/explanation을 제출 후 반환. 이전 클라이언트 입력 호환을 위해 `userId`/`solvedAt`을 선택적으로 허용하되 사용자 ID는 토큰에서 결정하고 기록 시각은 서버가 정한다. 요청 ID가 없으면 결정적 payload hash로 중복 요청을 제한한다. 정답 보상은 Phase 6에서 `question_reward_claims` 최초 청구만 기록하도록 연결한다. |
+| `GET /v1/question-attempts` | Bearer | 본인 기록 페이지. `userId`는 토큰에서 결정. 구형 쿼리는 불일치 시 거부. 정답/해설은 본인이 이미 제출한 문제에 한해 포함한다. |
 | `GET /v1/alarm-history` | Bearer | 본인 알람 기록 페이지. |
 | `GET /v1/coin-account` | Bearer | 토큰 사용자 잔액. |
 | `GET /v1/coin-transactions`, `GET /v1/payments` | Bearer | 본인 거래·결제 기록 페이지. |

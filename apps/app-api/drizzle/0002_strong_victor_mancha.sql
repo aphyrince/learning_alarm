@@ -1,0 +1,1 @@
+ALTER TABLE "question_attempts" ADD COLUMN "request_hash" varchar(64);
