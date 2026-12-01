@@ -1,0 +1,23 @@
+import { z } from 'zod';
+
+export const generatedQuestionSchema = z
+    .object({
+        topic: z.string().trim().min(1).max(100),
+        prompt: z.string().trim().min(1).max(50),
+        question: z.string().trim().min(1).max(8_000),
+        selections: z
+            .array(z.string().trim().min(1).max(1_000))
+            .min(2)
+            .max(8)
+            .refine((selections) => new Set(selections).size === selections.length),
+        answer: z.string().trim().min(1).max(1_000),
+        explanation: z.string().trim().min(1).max(8_000),
+        difficulty: z.enum(['쉬움', '보통', '어려움']),
+    })
+    .strict()
+    .refine((question) => question.selections.includes(question.answer), {
+        message: 'Answer must match a selection.',
+        path: ['answer'],
+    });
+
+export type GeneratedQuestion = z.infer<typeof generatedQuestionSchema>;

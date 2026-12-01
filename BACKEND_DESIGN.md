@@ -1,6 +1,6 @@
 # 공부 알람 백엔드 기술 설계
 
-> 상태: 설계 기준 문서. Phase 1(독립 Fastify 기반), Phase 2(Drizzle 스키마·Neon 연결 설정), Phase 3(사용자·인증 API), Phase 4(알람 CRUD API), Phase 5(문제 조회·풀이 API), Phase 6(코인 원장·거래 처리), Phase 7(AI 서버 기본 구조·서버 간 인증), Phase 8(GPT·Claude·Gemini 및 Mock provider 어댑터), Phase 9(구조화 문제 생성·교차 검증 파이프라인)이 구현되었다. 실제 Neon 연결, 마이그레이션 적용, 외부 provider 호출은 수행하지 않았다. 이후 단계와 제품 승인 항목은 아래 계획을 따른다.
+> 상태: 설계 기준 문서. Phase 1(독립 Fastify 기반), Phase 2(Drizzle 스키마·Neon 연결 설정), Phase 3(사용자·인증 API), Phase 4(알람 CRUD API), Phase 5(문제 조회·풀이 API), Phase 6(코인 원장·거래 처리), Phase 7(AI 서버 기본 구조·서버 간 인증), Phase 8(GPT·Claude·Gemini 및 Mock provider 어댑터), Phase 9(구조화 문제 생성·교차 검증 파이프라인), Phase 10(App API 작업 저장·AI 서버 연동)이 구현되었다. 실제 Neon 연결, 마이그레이션 적용, 외부 provider 호출은 수행하지 않았다. 이후 단계와 제품 승인 항목은 아래 계획을 따른다.
 
 ## 1. 요약 및 설계 결정
 
@@ -65,7 +65,9 @@ Expo 앱 --Bearer--> App API (Fastify, Vercel) --Drizzle--> Neon PostgreSQL
 
 ### AI Question API
 
-작업 ID, 알람에서 스냅샷한 프롬프트/난이도, 요청 제한 정보만 입력으로 받는다. 사용자 ID는 불투명한 참조 값으로 취급하고 DB를 조회하지 않는다. 생성 결과는 App API의 인증된 callback으로 반환한다. 사용자 인증, 코인, 장기 저장, 직접 SQL 접근은 하지 않는다.
+작업 ID, 알람에서 스냅샷한 프롬프트/난이도, 요청 제한 정보만 입력으로 받는다. 사용자 ID는 불투명한 참조 값으로 취급하고 DB를 조회하지 않는다. 생성 결과는 호출한 App API worker에 응답한다. 사용자 인증, 코인, 장기 저장, 직접 SQL 접근은 하지 않는다.
+
+App API는 PostgreSQL에 멱등성 키가 있는 generation job을 저장하고 `202 Accepted`를 반환한다. 별도 worker trigger가 queued job을 원자적으로 claim한 뒤 AI Question API의 서버 간 인증 endpoint를 호출한다. App API는 응답을 재검증하고 Question과 job 성공 상태를 한 트랜잭션으로 저장하며, 클라이언트는 소유권이 확인된 상태 endpoint를 polling한다. worker 재처리는 provider 호출 결과가 불확실할 때 중복 비용을 피하기 위해 기본적으로 동일 job을 재실행하지 않는다.
 
 ### 알람 풀이 시퀀스
 

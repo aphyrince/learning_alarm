@@ -12,6 +12,9 @@ import { questionRoutes } from './modules/questions/routes.js';
 import type { QuestionService } from './modules/questions/service.js';
 import { coinRoutes } from './modules/coins/routes.js';
 import type { CoinService } from './modules/coins/service.js';
+import { generationJobRoutes } from './modules/generation-jobs/routes.js';
+import { generationWorkerRoutes } from './modules/generation-jobs/worker-routes.js';
+import type { GenerationJobService } from './modules/generation-jobs/service.js';
 
 interface BuildAppOptions {
     logger?: FastifyServerOptions['logger'];
@@ -22,6 +25,8 @@ interface BuildAppOptions {
     alarmService?: AlarmService;
     questionService?: QuestionService;
     coinService?: CoinService;
+    generationJobService?: GenerationJobService;
+    serviceToken?: string;
 }
 
 const redactedLogger = {
@@ -141,6 +146,7 @@ export function buildApp(options: BuildAppOptions = {}) {
         const alarmService = options.alarmService;
         const questionService = options.questionService;
         const coinService = options.coinService;
+        const generationJobService = options.generationJobService;
         app.register(async (protectedApp) => {
             protectedApp.decorateRequest('userId', null);
             protectedApp.decorateRequest('userRole', null);
@@ -159,6 +165,19 @@ export function buildApp(options: BuildAppOptions = {}) {
                 protectedApp.register(coinRoutes, { prefix: '/v1', service: coinService });
                 protectedApp.register(coinRoutes, { service: coinService });
             }
+            if (generationJobService) {
+                protectedApp.register(generationJobRoutes, {
+                    prefix: '/v1',
+                    service: generationJobService,
+                });
+            }
+        });
+    }
+
+    if (options.generationJobService) {
+        app.register(generationWorkerRoutes, {
+            service: options.generationJobService,
+            ...(options.serviceToken === undefined ? {} : { serviceToken: options.serviceToken }),
         });
     }
 

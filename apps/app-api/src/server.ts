@@ -11,6 +11,9 @@ import { createQuestionRepository } from './modules/questions/repository.js';
 import { createQuestionService } from './modules/questions/service.js';
 import { createCoinRepository } from './modules/coins/repository.js';
 import { createCoinService } from './modules/coins/service.js';
+import { createAiQuestionClient } from './modules/generation-jobs/ai-client.js';
+import { createGenerationJobRepository } from './modules/generation-jobs/repository.js';
+import { createGenerationJobService } from './modules/generation-jobs/service.js';
 
 async function start() {
     const config = loadConfig();
@@ -20,6 +23,7 @@ async function start() {
     const alarmRepository = createAlarmRepository(database.db);
     const questionRepository = createQuestionRepository(database.db);
     const coinRepository = createCoinRepository(database.db);
+    const generationJobRepository = createGenerationJobRepository(database.db);
     const app = buildApp({
         logLevel: config.LOG_LEVEL,
         databaseCheck: database.checkConnection,
@@ -32,6 +36,20 @@ async function start() {
             config.QUESTION_CORRECT_REWARD_COINS,
         ),
         coinService: createCoinService(coinRepository, config.ALARM_PENALTY_COINS),
+        generationJobService: createGenerationJobService({
+            repository: generationJobRepository,
+            aiClient: createAiQuestionClient({
+                baseUrl: config.AI_QUESTION_API_URL,
+                ...(config.AI_SERVICE_TOKEN === undefined
+                    ? {}
+                    : { serviceToken: config.AI_SERVICE_TOKEN }),
+                timeoutMs: config.AI_QUESTION_API_TIMEOUT_MS,
+            }),
+            jobTtlHours: config.QUESTION_GENERATION_JOB_TTL_HOURS,
+        }),
+        ...(config.AI_SERVICE_TOKEN === undefined
+            ? {}
+            : { serviceToken: config.AI_SERVICE_TOKEN }),
     });
     app.addHook('onClose', async () => {
         await database.pool.end();

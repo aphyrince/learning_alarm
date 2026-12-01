@@ -56,7 +56,10 @@ requires keys for all three model providers.
 | `DATABASE_CONNECT_TIMEOUT_MS` | App API: No | `10000` | Connection timeout in milliseconds, integer 500–30000. |
 | `ALARM_PENALTY_COINS` | App API: No | `100` | Fixed allowed alarm-problem penalty, integer 1–1,000,000. |
 | `QUESTION_CORRECT_REWARD_COINS` | App API: No | `0` | Correct-answer reward, integer 0–1,000,000. Zero disables coin credits pending policy approval. |
-| `AI_SERVICE_TOKEN` | AI API: Production | None | Shared server-to-server bearer secret, at least 32 characters. Required in production; never expose to Expo. |
+| `AI_SERVICE_TOKEN` | Both APIs: Production | None | Shared server-to-server bearer secret, at least 32 characters. Set the same value in both deployments; never expose to Expo. |
+| `AI_QUESTION_API_URL` | App API: No | `http://127.0.0.1:3002` | AI Question API base URL used by the App API worker. |
+| `AI_QUESTION_API_TIMEOUT_MS` | App API: No | `120000` | App-to-AI request deadline in milliseconds, integer 1000–240000. |
+| `QUESTION_GENERATION_JOB_TTL_HOURS` | App API: No | `24` | Lifetime for queued generation jobs, integer 1–168. Expired and stale jobs fail instead of retrying to avoid duplicate provider charges. |
 | `AI_PROVIDER_MODE` | AI API: No | `mock` | `mock` or `live`; production must use `live`. |
 | `QUESTION_GENERATOR_PROVIDER` | AI API: No | `openai` | Writer model in live mode: `openai`, `anthropic`, or `gemini`. All three providers independently review each candidate. |
 | `OPENAI_API_KEY` | AI API: Live mode | None | OpenAI provider key; required with the other two keys in live mode; server-side only. |
@@ -74,7 +77,7 @@ requires keys for all three model providers.
 Unknown variables are ignored by current configuration. Never put secrets in Expo
 `EXPO_PUBLIC_*` variables or commit a local `.env` file.
 
-## Phase 1–9 scope
+## Phase 1–10 scope
 
 Both applications have independent Fastify foundations. App API now has a Neon
 serverless PostgreSQL pool, Drizzle schema, generated migrations, and a database-aware
@@ -106,9 +109,19 @@ model validation. Provider tests stub HTTP and do not call paid APIs. The existi
 `fastify/` directory remains the legacy MongoDB development server and is not imported
 or modified.
 
+The App API accepts authenticated, idempotent `POST /v1/question-generation-jobs`
+requests referencing an enabled, owned alarm, returns `202`, and provides owner-scoped
+status polling. A database-backed worker claims queued jobs with `FOR UPDATE SKIP LOCKED`,
+calls the AI API with the shared server token, validates the response again, and stores
+the question and job success atomically. The internal worker endpoint is
+`POST /internal/v1/question-generation-jobs/process`; it processes one job per call and
+requires the same `x-service-token`. No queue/Cron trigger is configured yet, so local
+development can invoke this endpoint manually; Phase 12 will configure the deployment
+trigger. Uncertain AI failures become terminal instead of retrying the same job, to
+avoid duplicate billable generations.
+
 Migrations can be generated without Neon credentials. Applying migrations, starting App
 API, and a live database readiness check require a valid `DATABASE_URL`. No live Neon
 connection, migration application, or live model-provider call has been performed.
-Payment charging is disabled until a real provider is configured; asynchronous job
-coordination, App API ↔ AI API integration, end-to-end hardening, and Vercel handlers
-remain for later phases.
+Payment charging is disabled until a real provider is configured; end-to-end hardening
+and Vercel handlers remain for later phases.

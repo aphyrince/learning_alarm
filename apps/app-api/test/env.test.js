@@ -18,6 +18,9 @@ test('App API config provides safe development defaults', () => {
             DATABASE_CONNECT_TIMEOUT_MS: 10000,
             ALARM_PENALTY_COINS: 100,
             QUESTION_CORRECT_REWARD_COINS: 0,
+            AI_QUESTION_API_URL: 'http://127.0.0.1:3002',
+            AI_QUESTION_API_TIMEOUT_MS: 120000,
+            QUESTION_GENERATION_JOB_TTL_HOURS: 24,
             LOG_LEVEL: 'info',
         },
     );
@@ -54,5 +57,20 @@ test('App API config rejects invalid coin reward policy values', () => {
                 QUESTION_CORRECT_REWARD_COINS: '-1',
             }),
         /QUESTION_CORRECT_REWARD_COINS/,
+    );
+});
+
+test('App API requires the shared AI service token in production', () => {
+    const databaseUrl = 'postgresql://test:test@localhost:5432/test';
+    assert.throws(
+        () => loadConfig({ NODE_ENV: 'production', DATABASE_URL: databaseUrl }),
+        /AI_SERVICE_TOKEN/,
+    );
+    assert.doesNotThrow(() =>
+        loadConfig({
+            NODE_ENV: 'production',
+            DATABASE_URL: databaseUrl,
+            AI_SERVICE_TOKEN: 's'.repeat(48),
+        }),
     );
 });
