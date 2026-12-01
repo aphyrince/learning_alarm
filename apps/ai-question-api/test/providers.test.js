@@ -93,6 +93,23 @@ test('provider failures are classified without exposing provider response bodies
     );
 });
 
+test('provider failures preserve bounded Retry-After metadata', async () => {
+    const provider = createOpenAIProvider(
+        options(async () => new Response('unavailable', {
+            status: 429,
+            headers: { 'retry-after': '2' },
+        })),
+    );
+    await assert.rejects(
+        provider.generate(request),
+        (error) => {
+            assert.ok(error instanceof ProviderError);
+            assert.equal(error.retryAfterMs, 2000);
+            return true;
+        },
+    );
+});
+
 test('provider adapters reject malformed responses and mock mode needs no API keys', async () => {
     const malformed = createAnthropicProvider(options(async () =>
         new Response(JSON.stringify({ content: [] }), { status: 200 }),
@@ -100,6 +117,15 @@ test('provider adapters reject malformed responses and mock mode needs no API ke
     await assert.rejects(
         malformed.generate(request),
         (error) => error instanceof ProviderError && error.code === 'empty_response',
+    );
+    const missingUsage = createOpenAIProvider(options(async () =>
+        new Response(JSON.stringify({
+            choices: [{ message: { content: '{}' } }],
+        }), { status: 200 }),
+    ));
+    await assert.rejects(
+        missingUsage.generate(request),
+        (error) => error instanceof ProviderError && error.code === 'usage_unavailable',
     );
 
     const mock = createMockProvider();

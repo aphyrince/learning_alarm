@@ -20,46 +20,56 @@ const responseSchema = z.object({
 
 export function createOpenAIProvider(options: ProviderOptions): QuestionProvider {
     const fetchImpl = options.fetchImpl ?? fetch;
+    const complete: QuestionProvider['complete'] = async (
+        prompt,
+        userContent,
+        signal,
+    ) => {
+        const response = await requestProviderJson(
+            'openai',
+            'https://api.openai.com/v1/chat/completions',
+            {
+                method: 'POST',
+                headers: {
+                    authorization: `Bearer ${options.apiKey}`,
+                    'content-type': 'application/json',
+                },
+                body: JSON.stringify({
+                    model: options.model,
+                    temperature: 0.3,
+                    max_tokens: options.maxOutputTokens,
+                    response_format: { type: 'json_object' },
+                    messages: [
+                        { role: 'system', content: prompt },
+                        { role: 'user', content: userContent },
+                    ],
+                }),
+                signal,
+            },
+            options.timeoutMs,
+            fetchImpl,
+        );
+        const parsed = responseSchema.safeParse(response);
+        if (!parsed.success) {
+            throw new ProviderError('openai', 'invalid_response_shape', false);
+        }
+        const content = parsed.data.choices[0]?.message.content;
+        if (!content) throw new ProviderError('openai', 'empty_response', false);
+        const inputTokens = parsed.data.usage?.prompt_tokens;
+        const outputTokens = parsed.data.usage?.completion_tokens;
+        if (inputTokens === undefined || outputTokens === undefined) {
+            throw new ProviderError('openai', 'usage_unavailable', false);
+        }
+        return {
+            content,
+            usage: { inputTokens, outputTokens },
+        };
+    };
     return {
         name: 'openai',
-        async generate(input: GenerateQuestionRequest, signal?: AbortSignal) {
-            const response = await requestProviderJson(
-                'openai',
-                'https://api.openai.com/v1/chat/completions',
-                {
-                    method: 'POST',
-                    headers: {
-                        authorization: `Bearer ${options.apiKey}`,
-                        'content-type': 'application/json',
-                    },
-                    body: JSON.stringify({
-                        model: options.model,
-                        temperature: 0.3,
-                        max_tokens: options.maxOutputTokens,
-                        response_format: { type: 'json_object' },
-                        messages: [
-                            { role: 'system', content: systemPrompt },
-                            { role: 'user', content: userPrompt(input) },
-                        ],
-                    }),
-                    signal,
-                },
-                options.timeoutMs,
-                fetchImpl,
-            );
-            const parsed = responseSchema.safeParse(response);
-            if (!parsed.success) {
-                throw new ProviderError('openai', 'invalid_response_shape', false);
-            }
-            const content = parsed.data.choices[0]?.message.content;
-            if (!content) throw new ProviderError('openai', 'empty_response', false);
-            return {
-                content,
-                usage: {
-                    inputTokens: parsed.data.usage?.prompt_tokens ?? 0,
-                    outputTokens: parsed.data.usage?.completion_tokens ?? 0,
-                },
-            };
+        complete,
+        generate(input, signal, feedback) {
+            return complete(systemPrompt, userPrompt(input, feedback), signal);
         },
     };
 }

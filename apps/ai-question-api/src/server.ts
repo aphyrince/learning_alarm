@@ -1,5 +1,6 @@
 import { buildApp } from './app.js';
 import { loadConfig } from './config/env.js';
+import { createQuestionGenerationService } from './modules/generation/create-service.js';
 
 async function start() {
     const config = loadConfig();
@@ -8,6 +9,7 @@ async function start() {
         ...(config.AI_SERVICE_TOKEN === undefined
             ? {}
             : { serviceToken: config.AI_SERVICE_TOKEN }),
+        generationService: createQuestionGenerationService(config),
     });
 
     try {

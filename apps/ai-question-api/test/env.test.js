@@ -8,11 +8,15 @@ test('AI Question API config provides safe development defaults', () => {
         HOST: '127.0.0.1',
         PORT: 3002,
         AI_PROVIDER_MODE: 'mock',
+        QUESTION_GENERATOR_PROVIDER: 'openai',
         OPENAI_MODEL: 'gpt-4o-mini',
         ANTHROPIC_MODEL: 'claude-3-5-haiku-latest',
         GEMINI_MODEL: 'gemini-2.0-flash',
         AI_PROVIDER_TIMEOUT_MS: 20000,
         AI_PROVIDER_MAX_OUTPUT_TOKENS: 2000,
+        AI_MAX_JOB_TOKENS: 40000,
+        AI_MAX_CONCURRENT_PROVIDER_CALLS: 6,
+        AI_JOB_TIMEOUT_MS: 100000,
         LOG_LEVEL: 'info',
     });
 });
@@ -43,7 +47,19 @@ test('AI Question API requires a server-to-server token in production', () => {
             AI_SERVICE_TOKEN: 's'.repeat(48),
             AI_PROVIDER_MODE: 'live',
             OPENAI_API_KEY: 'test-key',
+            ANTHROPIC_API_KEY: 'test-key',
+            GOOGLE_AI_API_KEY: 'test-key',
         }),
+    );
+    assert.throws(
+        () =>
+            loadConfig({
+                NODE_ENV: 'production',
+                AI_SERVICE_TOKEN: 's'.repeat(48),
+                AI_PROVIDER_MODE: 'live',
+                OPENAI_API_KEY: 'test-key',
+            }),
+        /OPENAI_API_KEY/,
     );
     assert.throws(
         () =>

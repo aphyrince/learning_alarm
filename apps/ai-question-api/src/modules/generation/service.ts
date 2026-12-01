@@ -1,8 +1,9 @@
 import { HttpError } from '../../lib/http-error.js';
-import type { GenerateQuestionRequest, GeneratedQuestion } from './schemas.js';
+import type { GenerateQuestionRequest } from './schemas.js';
+import type { GenerationResult } from './pipeline.js';
 
 export interface GenerationService {
-    generate(input: GenerateQuestionRequest): Promise<GeneratedQuestion>;
+    generate(input: GenerateQuestionRequest): Promise<GenerationResult>;
 }
 
 export function createUnavailableGenerationService(): GenerationService {

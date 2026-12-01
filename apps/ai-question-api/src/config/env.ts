@@ -7,6 +7,7 @@ const configSchema = z
         PORT: z.coerce.number().int().min(1).max(65535).default(3002),
         AI_SERVICE_TOKEN: z.string().trim().min(32).optional(),
         AI_PROVIDER_MODE: z.enum(['mock', 'live']).default('mock'),
+        QUESTION_GENERATOR_PROVIDER: z.enum(['openai', 'anthropic', 'gemini']).default('openai'),
         OPENAI_API_KEY: z.string().trim().min(1).optional(),
         ANTHROPIC_API_KEY: z.string().trim().min(1).optional(),
         GOOGLE_AI_API_KEY: z.string().trim().min(1).optional(),
@@ -15,6 +16,9 @@ const configSchema = z
         GEMINI_MODEL: z.string().trim().min(1).default('gemini-2.0-flash'),
         AI_PROVIDER_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(20000),
         AI_PROVIDER_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(128).max(8192).default(2000),
+        AI_MAX_JOB_TOKENS: z.coerce.number().int().min(1000).max(100000).default(40000),
+        AI_MAX_CONCURRENT_PROVIDER_CALLS: z.coerce.number().int().min(1).max(20).default(6),
+        AI_JOB_TIMEOUT_MS: z.coerce.number().int().min(5000).max(240000).default(100000),
         LOG_LEVEL: z
             .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
             .default('info'),
@@ -36,14 +40,14 @@ const configSchema = z
         }
         if (
             config.AI_PROVIDER_MODE === 'live' &&
-            !config.OPENAI_API_KEY &&
-            !config.ANTHROPIC_API_KEY &&
-            !config.GOOGLE_AI_API_KEY
+            (!config.OPENAI_API_KEY ||
+                !config.ANTHROPIC_API_KEY ||
+                !config.GOOGLE_AI_API_KEY)
         ) {
             context.addIssue({
                 code: 'custom',
                 path: ['OPENAI_API_KEY'],
-                message: 'At least one provider API key is required in live mode.',
+                message: 'All three provider API keys are required in live mode.',
             });
         }
     });

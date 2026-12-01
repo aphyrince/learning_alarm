@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { buildApp } from '../dist/app.js';
+import { loadConfig } from '../dist/config/env.js';
+import { createQuestionGenerationService } from '../dist/modules/generation/create-service.js';
 
 const serviceToken = 'a'.repeat(48);
 const request = {
@@ -26,7 +28,11 @@ test('generation endpoint authenticates the App API and validates provider outpu
         serviceToken,
         generationService: {
             async generate() {
-                return generatedQuestion;
+                return {
+                    question: generatedQuestion,
+                    generationAttempts: 1,
+                    providerUsage: [],
+                };
             },
         },
     });
@@ -64,6 +70,7 @@ test('generation endpoint authenticates the App API and validates provider outpu
     assert.equal(generated.statusCode, 200);
     assert.equal(generated.json().jobId, request.jobId);
     assert.equal(generated.json().question.answer, 'short');
+    assert.equal(generated.json().generationAttempts, 1);
 });
 
 test('generation endpoint fails closed when credentials or a valid provider result are missing', async (t) => {
@@ -71,7 +78,11 @@ test('generation endpoint fails closed when credentials or a valid provider resu
         logger: false,
         generationService: {
             async generate() {
-                return { ...generatedQuestion, answer: 'not-an-option' };
+                return {
+                    question: { ...generatedQuestion, answer: 'not-an-option' },
+                    generationAttempts: 1,
+                    providerUsage: [],
+                };
             },
         },
     });
@@ -90,7 +101,11 @@ test('generation endpoint fails closed when credentials or a valid provider resu
         serviceToken,
         generationService: {
             async generate() {
-                return { ...generatedQuestion, answer: 'not-an-option' };
+                return {
+                    question: { ...generatedQuestion, answer: 'not-an-option' },
+                    generationAttempts: 1,
+                    providerUsage: [],
+                };
             },
         },
     });
@@ -103,4 +118,24 @@ test('generation endpoint fails closed when credentials or a valid provider resu
     });
     assert.equal(invalidOutput.statusCode, 502);
     assert.equal(invalidOutput.json().error.code, 'INVALID_GENERATED_QUESTION');
+});
+
+test('generation endpoint returns mock pipeline usage metadata without external API keys', async (t) => {
+    const app = buildApp({
+        logger: false,
+        serviceToken,
+        generationService: createQuestionGenerationService(loadConfig({ AI_PROVIDER_MODE: 'mock' })),
+    });
+    t.after(() => app.close());
+
+    const response = await app.inject({
+        method: 'POST',
+        url: '/internal/v1/questions/generate',
+        headers: { 'x-service-token': serviceToken },
+        payload: request,
+    });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().generationAttempts, 1);
+    assert.equal(response.json().providerUsage.length, 4);
+    assert.equal(response.json().question.prompt, request.studyPrompt);
 });

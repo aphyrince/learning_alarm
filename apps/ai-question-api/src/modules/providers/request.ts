@@ -26,11 +26,21 @@ export async function requestProviderJson(
     }
 
     if (!response.ok) {
+        const retryAfter = response.headers.get('retry-after');
+        const retryAfterSeconds = retryAfter === null ? Number.NaN : Number(retryAfter);
+        const retryAfterDate =
+            retryAfter === null ? Number.NaN : Date.parse(retryAfter) - Date.now();
+        const retryAfterMs = Number.isFinite(retryAfterSeconds)
+            ? Math.max(0, retryAfterSeconds * 1000)
+            : Number.isFinite(retryAfterDate)
+              ? Math.max(0, retryAfterDate)
+              : undefined;
         throw new ProviderError(
             provider,
             'upstream_http_error',
             response.status === 408 || response.status === 429 || response.status >= 500,
             response.status,
+            retryAfterMs,
         );
     }
 

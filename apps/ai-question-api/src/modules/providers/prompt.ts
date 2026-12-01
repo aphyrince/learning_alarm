@@ -9,9 +9,10 @@ export const systemPrompt = [
     'Do not include Markdown or extra fields.',
 ].join(' ');
 
-export function userPrompt(input: GenerateQuestionRequest): string {
+export function userPrompt(input: GenerateQuestionRequest, feedback: string[] = []): string {
     return JSON.stringify({
         studyPrompt: input.studyPrompt,
         difficulty: input.difficulty,
+        ...(feedback.length === 0 ? {} : { validationFeedback: feedback }),
     });
 }

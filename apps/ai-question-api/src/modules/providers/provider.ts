@@ -14,7 +14,16 @@ export interface ProviderResult {
 
 export interface QuestionProvider {
     name: ProviderName;
-    generate(input: GenerateQuestionRequest, signal?: AbortSignal): Promise<ProviderResult>;
+    complete(
+        systemPrompt: string,
+        userPrompt: string,
+        signal?: AbortSignal,
+    ): Promise<ProviderResult>;
+    generate(
+        input: GenerateQuestionRequest,
+        signal?: AbortSignal,
+        feedback?: string[],
+    ): Promise<ProviderResult>;
 }
 
 export class ProviderError extends Error {
@@ -23,6 +32,7 @@ export class ProviderError extends Error {
         readonly code: string,
         readonly retryable: boolean,
         readonly statusCode?: number,
+        readonly retryAfterMs?: number,
     ) {
         super(`Provider ${provider} request failed.`);
         this.name = 'ProviderError';
@@ -39,9 +49,10 @@ export interface ProviderOptions {
 
 export interface ProviderConfig {
     AI_PROVIDER_MODE: 'mock' | 'live';
-    OPENAI_API_KEY?: string;
-    ANTHROPIC_API_KEY?: string;
-    GOOGLE_AI_API_KEY?: string;
+    QUESTION_GENERATOR_PROVIDER?: 'openai' | 'anthropic' | 'gemini';
+    OPENAI_API_KEY?: string | undefined;
+    ANTHROPIC_API_KEY?: string | undefined;
+    GOOGLE_AI_API_KEY?: string | undefined;
     OPENAI_MODEL: string;
     ANTHROPIC_MODEL: string;
     GEMINI_MODEL: string;

@@ -5,7 +5,25 @@ import {
     generateQuestionRequestSchema,
     generatedQuestionSchema,
 } from './schemas.js';
+import { z } from 'zod';
 import type { GenerationService } from './service.js';
+
+const generationResponseSchema = z
+    .object({
+        question: generatedQuestionSchema,
+        generationAttempts: z.number().int().min(1).max(2),
+        providerUsage: z.array(
+            z
+                .object({
+                    provider: z.enum(['openai', 'anthropic', 'gemini', 'mock']),
+                    role: z.enum(['generator', 'validator']),
+                    inputTokens: z.number().int().nonnegative(),
+                    outputTokens: z.number().int().nonnegative(),
+                })
+                .strict(),
+        ),
+    })
+    .strict();
 
 interface GenerationRouteOptions {
     serviceToken?: string;
@@ -40,10 +58,10 @@ export const generationRoutes: FastifyPluginAsync<GenerationRouteOptions> = asyn
 
         const input = generateQuestionRequestSchema.parse(request.body);
         const generated = await service.generate(input);
-        const result = generatedQuestionSchema.safeParse(generated);
+        const result = generationResponseSchema.safeParse(generated);
         if (!result.success) {
-            throw new HttpError(502, 'INVALID_GENERATED_QUESTION', 'Question provider returned an invalid result.');
+            throw new HttpError(502, 'INVALID_GENERATED_QUESTION', 'Question pipeline returned an invalid result.');
         }
-        return reply.code(200).send({ jobId: input.jobId, question: result.data });
+        return reply.code(200).send({ jobId: input.jobId, ...result.data });
     });
 };
