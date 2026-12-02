@@ -4,6 +4,20 @@ import { test } from 'node:test';
 import { buildApp } from '../dist/app.js';
 import { HttpError } from '../dist/lib/http-error.js';
 import { createCoinService } from '../dist/modules/coins/service.js';
+import { paymentResponseSchema } from '../dist/modules/coins/schemas.js';
+
+test('payment history represents an unavailable store price as null', () => {
+    const payment = paymentResponseSchema.parse({
+        id: randomUUID(),
+        userId: randomUUID(),
+        productId: 'coin_100',
+        amount: null,
+        status: 'succeeded',
+        transactionId: 'store-transaction',
+        createdAt: new Date(),
+    });
+    assert.equal(payment.amount, null);
+});
 
 function createMemoryCoinRepository(userId, openingBalance) {
     let balance = openingBalance;

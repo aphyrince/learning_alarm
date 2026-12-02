@@ -58,7 +58,7 @@ export const paymentResponseSchema = z.object({
     id: z.uuid(),
     userId: z.uuid(),
     productId: z.string(),
-    amount: z.number().int().nonnegative(),
+    amount: z.number().int().nonnegative().nullable(),
     status: z.enum(['pending', 'succeeded', 'failed', 'refunded']),
     transactionId: z.string(),
     createdAt: z.date(),

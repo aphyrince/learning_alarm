@@ -21,6 +21,11 @@ const tables = [
     schema.alarmSessions,
     schema.coinAccounts,
     schema.coinTransactions,
+    schema.coinProducts,
+    schema.coinProductVersions,
+    schema.revenueCatEvents,
+    schema.refundReviews,
+    schema.adminAuditLogs,
     schema.questionAttemptRewards,
     schema.payments,
     schema.alarmHistories,
@@ -32,6 +37,7 @@ test('Drizzle schema defines all planned PostgreSQL domain tables', () => {
     assert.deepEqual(
         tables.map(getTableName).sort(),
         [
+            'admin_audit_logs',
             'alarm_histories',
             'alarm_repeat_days',
             'alarm_sessions',
@@ -40,6 +46,8 @@ test('Drizzle schema defines all planned PostgreSQL domain tables', () => {
             'auth_challenges',
             'auth_rate_limits',
             'coin_accounts',
+            'coin_product_versions',
+            'coin_products',
             'coin_transactions',
             'email_tokens',
             'notices',
@@ -50,11 +58,21 @@ test('Drizzle schema defines all planned PostgreSQL domain tables', () => {
             'question_generation_jobs',
             'question_reward_claims',
             'questions',
+            'refund_reviews',
+            'revenuecat_events',
             'sessions',
             'user_settings',
             'users',
         ],
     );
+});
+
+test('payment schema constrains current product versions and refund recovery', () => {
+    const versions = getTableConfig(schema.coinProductVersions);
+    const refunds = getTableConfig(schema.refundReviews);
+    assert.ok(versions.indexes.some((entry) => entry.config.name === 'coin_product_versions_current_uq' && entry.config.unique));
+    assert.ok(refunds.checks.some((entry) => entry.name === 'refund_reviews_recovered_valid'));
+    assert.equal(schema.payments.priceMinor.notNull, false);
 });
 
 test('coin ledger schema has idempotency, source uniqueness, and balance constraints', () => {

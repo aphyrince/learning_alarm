@@ -28,7 +28,7 @@ const paymentSchema = z.object({
     id: z.string(),
     userId: z.string(),
     productId: z.string(),
-    amount: z.number().int(),
+    amount: z.number().int().nullable(),
     status: z.string(),
     transactionId: z.string(),
     createdAt: dateSchema,

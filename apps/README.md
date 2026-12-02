@@ -13,9 +13,13 @@ built, tested, and run from its own directory; neither imports the legacy MongoD
 The social-auth schema migration `0003_sad_fat_cobra.sql` adds authentication
 account, challenge, and email-token storage and backfills password-based login
 methods without deleting users. Apply migrations before deploying the corresponding
-App API code. This is only the schema foundation: social login, email verification,
-account linking, and RevenueCat are not yet implemented. The migration has not been
-applied to a real PostgreSQL database in this workspace.
+App API code. Migration `0004_nosy_titania.sql` adds the product, event, refund-review,
+and administrator audit schema and permits a payment price to be unknown (`null`).
+Existing payment responses retain their previous shape when a price is known; older
+clients need updating before receiving an unknown price. These are schema foundations
+only: social login, email verification, account linking, and RevenueCat are not yet
+implemented. Neither migration has been applied to a real PostgreSQL database in this
+workspace.
 
 ```sh
 cd apps/app-api
