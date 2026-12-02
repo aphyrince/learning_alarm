@@ -141,6 +141,60 @@ event records and do not enable even sandbox processing without an operational
 reconciliation procedure. Real store events and production processing remain unverified
 and production sales must not be enabled.
 
+### Expo integration guide (not connected to the UI yet)
+
+The app uses Expo SDK 58 and React Native 0.88. The installed native packages are
+`expo-apple-authentication` ~58.0.3, `expo-auth-session` ~58.0.20 and
+`react-native-purchases` 11.x. RevenueCat's Expo guide recommends SDK 11 when using
+CocoaPods; SDK 12 uses Expo's experimental Swift Package Manager support. Apple
+Sign In capability and its config plugin are enabled. The existing EAS
+`development` profile uses a development client; rebuild it after native changes.
+Expo Go and a successful config parse do not validate native purchase flows.
+
+1. Configure Apple Sign In for the iOS bundle ID, Google OAuth clients and permitted
+   redirects for each platform, and Naver Login callback URLs. Set the corresponding
+   App API settings from the environment table. Never place Naver's client secret in
+   the app. Before choosing a Google SDK or OAuth flow, verify it can supply the
+   server-issued nonce and return an ID token with an accepted audience; this has not
+   been validated on either mobile platform.
+2. Obtain a fresh server challenge immediately before each social sign-in. Keep its
+   `proof` private; pass `challenge` as Apple/Google nonce or Naver state. For Naver,
+   verify the returned state locally and send the authorization code to the server;
+   the server exchanges it with the secret. Pass Apple's first-login name when
+   available. Cancellation must not create a session.
+3. Parse a successful social login using the existing login response schema and reuse
+   `withSessionLock` and `saveSession` as the password login does. Native sessions are
+   already stored in SecureStore; the web session intentionally lives only in memory.
+   Never use a provider token as the App API bearer token. For account linking use the
+   authenticated link challenge and endpoint rather than matching email addresses.
+4. Configure separate RevenueCat projects, store products and app keys for sandbox
+   and production. Put only platform-specific **public SDK keys** in
+   `EXPO_PUBLIC_*`; the webhook authorization and all provider secrets stay on the
+   server. Set restore behavior to **Keep with original App User ID**.
+5. After App API login, initialize/synchronize RevenueCat with the authenticated
+   user's UUID before allowing purchase. Disable purchases while logging out or
+   switching accounts and verify the SDK identity after each change. Match
+   `/v1/store-coin-products` store IDs to RevenueCat offerings and display the
+   store-provided localized price, not the legacy fixed-price endpoint.
+6. A purchase callback is not proof of a coin credit. Show a pending state and
+   refresh the authenticated coin balance/payment history until the webhook has
+   processed or an error is surfaced. Handle user cancellation separately. Trigger
+   `restorePurchases` only from a user action; restore must not create a new credit.
+   Transfers, anonymous IDs and unsupported stores require manual review.
+
+The current login and charge screens do not yet implement these steps. The existing
+charge screen uses legacy placeholder prices and its payment request remains
+disabled; it must not be used for real purchases. No Apple, Google, Naver, RevenueCat,
+App Store or Play sandbox credentials were configured or tested here. RevenueCat
+Test Store events are currently held for review rather than credited.
+
+References: [Expo Apple authentication](https://docs.expo.dev/versions/latest/sdk/apple-authentication/),
+[Expo OAuth](https://docs.expo.dev/guides/authentication/),
+[Expo Google authentication](https://docs.expo.dev/guides/google-authentication/),
+[RevenueCat Expo](https://www.revenuecat.com/docs/getting-started/installation/expo),
+[RevenueCat customer IDs](https://www.revenuecat.com/docs/customers/identifying-customers),
+and [purchase restoration](https://www.revenuecat.com/docs/getting-started/restoring-purchases).
+
 ### Social authentication
 
 For isolated local development only, `SOCIAL_AUTH_MODE=mock` enables fixed test
