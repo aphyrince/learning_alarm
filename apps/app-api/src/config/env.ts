@@ -25,6 +25,11 @@ const configSchema = z
         LOG_LEVEL: z
             .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
             .default('info'),
+        SOCIAL_AUTH_MODE: z.enum(['disabled', 'mock', 'live']).default('disabled'),
+        APPLE_CLIENT_IDS: z.string().trim().min(1).optional(),
+        GOOGLE_CLIENT_IDS: z.string().trim().min(1).optional(),
+        NAVER_CLIENT_ID: z.string().trim().min(1).optional(),
+        NAVER_CLIENT_SECRET: z.string().trim().min(1).optional(),
     })
     .superRefine((config, context) => {
         if (config.NODE_ENV === 'production' && !config.AI_SERVICE_TOKEN) {
@@ -40,6 +45,20 @@ const configSchema = z
                 path: ['CRON_SECRET'],
                 message: 'CRON_SECRET is required in production.',
             });
+        }
+        if (config.NODE_ENV === 'production' && config.SOCIAL_AUTH_MODE === 'mock') {
+            context.addIssue({ code: 'custom', path: ['SOCIAL_AUTH_MODE'], message: 'Mock social authentication is forbidden in production.' });
+        }
+        if (config.SOCIAL_AUTH_MODE === 'live') {
+            for (const key of ['APPLE_CLIENT_IDS', 'GOOGLE_CLIENT_IDS', 'NAVER_CLIENT_ID', 'NAVER_CLIENT_SECRET'] as const) {
+                if (!config[key]) context.addIssue({ code: 'custom', path: [key], message: 'Required for live social authentication.' });
+            }
+            for (const key of ['APPLE_CLIENT_IDS', 'GOOGLE_CLIENT_IDS'] as const) {
+                const ids = config[key];
+                if (ids && ids.split(',').some((id) => !id.trim())) {
+                    context.addIssue({ code: 'custom', path: [key], message: 'Client ID list contains an empty entry.' });
+                }
+            }
         }
     });
 

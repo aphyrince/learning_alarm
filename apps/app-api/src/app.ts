@@ -2,6 +2,8 @@ import Fastify, { type FastifyServerOptions } from 'fastify';
 import { ZodError } from 'zod';
 import { HttpError } from './lib/http-error.js';
 import { authRoutes } from './modules/auth/routes.js';
+import { socialAccountRoutes, socialPublicRoutes } from './modules/auth/social-routes.js';
+import type { SocialService } from './modules/auth/social-service.js';
 import { createAuthenticateHook } from './modules/auth/authenticate.js';
 import type { AuthService } from './modules/auth/service.js';
 import { userRoutes } from './modules/users/routes.js';
@@ -22,6 +24,7 @@ interface BuildAppOptions {
     logLevel?: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
     databaseCheck?: () => Promise<void>;
     authService?: AuthService;
+    socialService?: SocialService;
     userService?: UserService;
     alarmService?: AlarmService;
     questionService?: QuestionService;
@@ -144,10 +147,14 @@ export function buildApp(options: BuildAppOptions = {}) {
         app.register(authRoutes, { prefix: '/v1', service: options.authService });
         app.register(authRoutes, { service: options.authService });
     }
+    if (options.socialService) {
+        app.register(socialPublicRoutes, { prefix: '/v1', service: options.socialService });
+    }
 
     if (options.authService && options.userService) {
         const authService = options.authService;
         const userService = options.userService;
+        const socialService = options.socialService;
         const alarmService = options.alarmService;
         const questionService = options.questionService;
         const coinService = options.coinService;
@@ -158,6 +165,9 @@ export function buildApp(options: BuildAppOptions = {}) {
             protectedApp.addHook('onRequest', createAuthenticateHook(authService));
             protectedApp.register(userRoutes, { prefix: '/v1', service: userService });
             protectedApp.register(userRoutes, { service: userService });
+            if (socialService) {
+                protectedApp.register(socialAccountRoutes, { prefix: '/v1', service: socialService });
+            }
             if (alarmService) {
                 protectedApp.register(alarmRoutes, { prefix: '/v1', service: alarmService });
                 protectedApp.register(alarmRoutes, { service: alarmService });

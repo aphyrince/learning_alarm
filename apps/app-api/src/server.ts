@@ -3,6 +3,12 @@ import { loadConfig } from './config/env.js';
 import { createDatabase } from './db/client.js';
 import { createAuthRepository } from './modules/auth/repository.js';
 import { createAuthService } from './modules/auth/service.js';
+import { createSocialRepository } from './modules/auth/social-repository.js';
+import { createSocialService } from './modules/auth/social-service.js';
+import { createMockSocialProvider, type SocialIdentity } from './modules/auth/social-provider.js';
+import { createAppleProvider } from './modules/auth/apple-provider.js';
+import { createGoogleProvider } from './modules/auth/google-provider.js';
+import { createNaverProvider } from './modules/auth/naver-provider.js';
 import { createUserRepository } from './modules/users/repository.js';
 import { createUserService } from './modules/users/service.js';
 import { createAlarmRepository } from './modules/alarms/repository.js';
@@ -19,6 +25,34 @@ async function start() {
     const config = loadConfig();
     const database = createDatabase(config);
     const authRepository = createAuthRepository(database.db);
+    const authService = createAuthService(authRepository);
+    const socialRepository = createSocialRepository(database.db);
+    const mockIdentities = new Map<string, SocialIdentity>([
+        ['development-apple', { provider: 'apple', providerAccountId: 'development-apple', emailVerified: false }],
+        ['development-google', { provider: 'google', providerAccountId: 'development-google', emailVerified: false }],
+        ['development-naver', { provider: 'naver', providerAccountId: 'development-naver', emailVerified: false }],
+    ]);
+    let socialService: ReturnType<typeof createSocialService> | undefined;
+    if (config.SOCIAL_AUTH_MODE === 'mock') {
+        const mock = createMockSocialProvider(config.NODE_ENV, mockIdentities);
+        socialService = createSocialService({
+            repository: socialRepository, authRepository, authService,
+            providers: { apple: mock, google: mock, naver: mock },
+        });
+    } else if (config.SOCIAL_AUTH_MODE === 'live') {
+        const { APPLE_CLIENT_IDS, GOOGLE_CLIENT_IDS, NAVER_CLIENT_ID, NAVER_CLIENT_SECRET } = config;
+        if (!APPLE_CLIENT_IDS || !GOOGLE_CLIENT_IDS || !NAVER_CLIENT_ID || !NAVER_CLIENT_SECRET) {
+            throw new Error('Social authentication configuration is incomplete.');
+        }
+        socialService = createSocialService({
+            repository: socialRepository, authRepository, authService,
+            providers: {
+                apple: createAppleProvider(APPLE_CLIENT_IDS.split(',').map((id) => id.trim())),
+                google: createGoogleProvider(GOOGLE_CLIENT_IDS.split(',').map((id) => id.trim())),
+                naver: createNaverProvider({ clientId: NAVER_CLIENT_ID, clientSecret: NAVER_CLIENT_SECRET }),
+            },
+        });
+    }
     const userRepository = createUserRepository(database.db);
     const alarmRepository = createAlarmRepository(database.db);
     const questionRepository = createQuestionRepository(database.db);
@@ -27,7 +61,8 @@ async function start() {
     const app = buildApp({
         logLevel: config.LOG_LEVEL,
         databaseCheck: database.checkConnection,
-        authService: createAuthService(authRepository),
+        authService,
+        ...(socialService === undefined ? {} : { socialService }),
         userService: createUserService(userRepository),
         alarmService: createAlarmService(alarmRepository),
         questionService: createQuestionService(

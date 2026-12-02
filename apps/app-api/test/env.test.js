@@ -22,8 +22,19 @@ test('App API config provides safe development defaults', () => {
             AI_QUESTION_API_TIMEOUT_MS: 120000,
             QUESTION_GENERATION_JOB_TTL_HOURS: 24,
             LOG_LEVEL: 'info',
+            SOCIAL_AUTH_MODE: 'disabled',
         },
     );
+});
+
+test('social authentication rejects production mock and incomplete live settings', () => {
+    const base = {
+        DATABASE_URL: 'postgresql://test:test@localhost:5432/test',
+        AI_SERVICE_TOKEN: 's'.repeat(48),
+        CRON_SECRET: 'c'.repeat(48),
+    };
+    assert.throws(() => loadConfig({ ...base, NODE_ENV: 'production', SOCIAL_AUTH_MODE: 'mock' }), /SOCIAL_AUTH_MODE/);
+    assert.throws(() => loadConfig({ ...base, SOCIAL_AUTH_MODE: 'live' }), /APPLE_CLIENT_IDS/);
 });
 
 test('App API config rejects invalid values without echoing them', () => {

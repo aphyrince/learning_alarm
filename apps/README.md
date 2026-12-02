@@ -17,15 +17,11 @@ App API code. Migration `0004_nosy_titania.sql` adds the product, event, refund-
 and administrator audit schema and permits a payment price to be unknown (`null`).
 Existing payment responses retain their previous shape when a price is known; older
 clients need updating before receiving an unknown price. These are schema foundations
-only: social login, email verification, account linking, and RevenueCat are not yet
-implemented. Neither migration has been applied to a real PostgreSQL database in this
-workspace.
-The authentication module has a mock social-provider interface for unit tests, but no
-social-login route or development-server provider configuration is available yet.
-Apple and Google ID-token verifiers are unit-tested with locally signed tokens; they
-are not yet wired to a challenge endpoint or exercised against the real providers.
-The Naver code-exchange/profile adapter is tested with stubbed HTTP; server-issued
-state validation and the Naver login route are not implemented yet.
+only: email verification and RevenueCat processing are not yet implemented. Neither
+migration has been applied to a real PostgreSQL database in this workspace.
+Social login and account linking are available when explicitly enabled. Their
+providers and challenge flow have only been tested with mock or locally signed
+credentials, not against real providers or PostgreSQL.
 
 ```sh
 cd apps/app-api
@@ -75,6 +71,11 @@ requires keys for all three model providers.
 | `DATABASE_CONNECT_TIMEOUT_MS` | App API: No | `10000` | Connection timeout in milliseconds, integer 500–30000. |
 | `ALARM_PENALTY_COINS` | App API: No | `100` | Fixed allowed alarm-problem penalty, integer 1–1,000,000. |
 | `QUESTION_CORRECT_REWARD_COINS` | App API: No | `0` | Correct-answer reward, integer 0–1,000,000. Zero disables coin credits pending policy approval. |
+| `SOCIAL_AUTH_MODE` | App API: No | `disabled` | `disabled`, `mock`, or `live`; mock is forbidden in production. |
+| `APPLE_CLIENT_IDS` | App API: Live social | None | Comma-separated Apple bundle/service client IDs accepted as ID token audiences. |
+| `GOOGLE_CLIENT_IDS` | App API: Live social | None | Comma-separated Google OAuth client IDs accepted as ID token audiences. |
+| `NAVER_CLIENT_ID` | App API: Live social | None | Naver application client ID. |
+| `NAVER_CLIENT_SECRET` | App API: Live social | None | Naver server-only client secret. |
 | `AI_SERVICE_TOKEN` | Both APIs: Production | None | Shared server-to-server bearer secret, at least 32 characters. Set the same value in both deployments; never expose to Expo. |
 | `CRON_SECRET` | App API: Production | None | Separate Vercel Cron bearer secret, at least 32 characters. Vercel sends it as `Authorization: Bearer ...`. |
 | `AI_QUESTION_API_URL` | App API: No | `http://127.0.0.1:3002` | AI Question API base URL used by the App API worker. |
@@ -96,6 +97,26 @@ requires keys for all three model providers.
 
 Unknown variables are ignored by current configuration. Never put secrets in Expo
 `EXPO_PUBLIC_*` variables or commit a local `.env` file.
+
+### Social authentication
+
+For isolated local development only, `SOCIAL_AUTH_MODE=mock` enables fixed test
+credentials `development-apple`, `development-google`, and `development-naver`.
+Never expose a mock-enabled server to untrusted users. The default is disabled.
+Live mode requires all four provider settings; real provider configuration and
+end-to-end testing have not been performed.
+
+Start a login with `POST /v1/auth/social/{provider}/challenge`. For linking, use the
+authenticated `POST /v1/users/me/accounts/{provider}/challenge`. Keep `proof` private
+in the app, send `challenge` to the provider as Apple/Google nonce or Naver state, and
+submit `challengeId`, `proof`, `challenge`, plus `idToken` (Apple/Google) or `code`
+(Naver) to the login route or authenticated `/v1/users/me/accounts/link` (which also
+requires `provider`). Apple may additionally send its first-login `displayName`.
+Each challenge is bound to the purpose, provider and user and can be consumed once.
+Google credentials must contain the requested nonce; the chosen client OAuth flow
+must support nonce. List or remove methods with `/v1/users/me/accounts` and
+`DELETE /v1/users/me/accounts/{provider}`. Each user may link one account per provider;
+the last login method cannot be removed. Matching email never automatically links users.
 
 ## Vercel deployment
 

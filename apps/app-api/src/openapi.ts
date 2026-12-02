@@ -5,6 +5,7 @@ import {
     updateAlarmBodySchema,
 } from './modules/alarms/schemas.js';
 import { loginBodySchema, signupBodySchema } from './modules/auth/schemas.js';
+import { socialAppleBody, socialCodeBody, socialIdentityTokenBody, socialLinkBody } from './modules/auth/social-routes.js';
 import {
     createPaymentBodySchema,
     spendCoinsBodySchema,
@@ -28,6 +29,10 @@ const idParameter = {
     in: 'path',
     required: true,
     schema: { type: 'string', format: 'uuid' },
+};
+const socialProviderParameter = {
+    name: 'provider', in: 'path', required: true,
+    schema: { type: 'string', enum: ['apple', 'google', 'naver'] },
 };
 const pageParameters = [
     { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100 } },
@@ -105,6 +110,10 @@ export const openApiDocument = {
         schemas: {
             SignupRequest: schema(signupBodySchema),
             LoginRequest: schema(loginBodySchema),
+            SocialAppleRequest: schema(socialAppleBody),
+            SocialGoogleRequest: schema(socialIdentityTokenBody),
+            SocialNaverRequest: schema(socialCodeBody),
+            SocialLinkRequest: schema(socialLinkBody),
             CreateAlarmRequest: schema(createAlarmBodySchema),
             UpdateAlarmRequest: schema(updateAlarmBodySchema),
             CreateQuestionAttemptRequest: schema(createAttemptBodySchema),
@@ -163,6 +172,53 @@ export const openApiDocument = {
                 summary: 'Revoke the current session',
                 security: bearer,
                 responses: { '204': emptyResponse, '401': errorResponse },
+            },
+            '/v1/auth/social/{provider}/challenge': {
+                post: {
+                    tags: ['Authentication'], summary: 'Create a one-time social login challenge',
+                    parameters: [socialProviderParameter],
+                    responses: { '200': jsonResponse('Challenge and private proof.'), '429': errorResponse },
+                },
+            },
+            '/v1/auth/social/{provider}': {
+                post: {
+                    tags: ['Authentication'], summary: 'Authenticate with a social provider',
+                    parameters: [socialProviderParameter],
+                    requestBody: {
+                        required: true,
+                        content: { 'application/json': { schema: {
+                            anyOf: [reference('SocialAppleRequest'), reference('SocialGoogleRequest'), reference('SocialNaverRequest')],
+                        } } },
+                    },
+                    responses: { '200': jsonResponse('Session created.'), '401': errorResponse },
+                },
+            },
+            '/v1/users/me/accounts': {
+                get: {
+                    tags: ['Users'], summary: 'List connected login methods', security: bearer,
+                    responses: { '200': jsonResponse('Connected methods.'), '401': errorResponse },
+                },
+            },
+            '/v1/users/me/accounts/{provider}/challenge': {
+                post: {
+                    tags: ['Users'], summary: 'Create a one-time linking challenge',
+                    security: bearer, parameters: [socialProviderParameter],
+                    responses: { '200': jsonResponse('Challenge and private proof.'), '401': errorResponse },
+                },
+            },
+            '/v1/users/me/accounts/link': {
+                post: {
+                    tags: ['Users'], summary: 'Link a verified social account', security: bearer,
+                    requestBody: requestBody('SocialLinkRequest'),
+                    responses: { '204': emptyResponse, '409': errorResponse },
+                },
+            },
+            '/v1/users/me/accounts/{provider}': {
+                delete: {
+                    tags: ['Users'], summary: 'Remove a login method', security: bearer,
+                    parameters: [{ ...socialProviderParameter, schema: { type: 'string', enum: ['email', 'apple', 'google', 'naver'] } }],
+                    responses: { '204': emptyResponse, '409': errorResponse },
+                },
             },
         },
         '/v1/users/me': {
