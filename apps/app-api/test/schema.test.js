@@ -7,6 +7,9 @@ import * as schema from '../dist/db/schema/index.js';
 const tables = [
     schema.users,
     schema.authRateLimits,
+    schema.authAccounts,
+    schema.authChallenges,
+    schema.emailTokens,
     schema.userSettings,
     schema.sessions,
     schema.alarms,
@@ -33,9 +36,12 @@ test('Drizzle schema defines all planned PostgreSQL domain tables', () => {
             'alarm_repeat_days',
             'alarm_sessions',
             'alarms',
+            'auth_accounts',
+            'auth_challenges',
             'auth_rate_limits',
             'coin_accounts',
             'coin_transactions',
+            'email_tokens',
             'notices',
             'outbox_events',
             'payments',
@@ -67,6 +73,13 @@ test('coin ledger schema has idempotency, source uniqueness, and balance constra
     );
     assert.ok(config.checks.some((check) => check.name === 'coin_transactions_amount_nonzero'));
     assert.ok(config.checks.some((check) => check.name === 'coin_transactions_balance_nonnegative'));
+});
+
+test('auth accounts enforce provider and user uniqueness', () => {
+    const accounts = getTableConfig(schema.authAccounts);
+    assert.ok(accounts.uniqueConstraints.some((constraint) => constraint.name === 'auth_accounts_provider_id_uq'));
+    assert.ok(accounts.uniqueConstraints.some((constraint) => constraint.name === 'auth_accounts_user_provider_uq'));
+    assert.equal(schema.users.passwordHash.notNull, false);
 });
 
 test('attempt and reward claims are uniquely tied to prevent duplicate rewards', () => {

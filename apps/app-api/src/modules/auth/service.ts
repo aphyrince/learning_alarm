@@ -77,7 +77,7 @@ export function createAuthService(repository: AuthRepository, now: () => Date = 
                 input.password,
                 account?.passwordHash ?? (await dummyHash),
             );
-            if (!account || !validPassword) {
+            if (!account || !account.passwordHash || !validPassword) {
                 throw new HttpError(401, 'INVALID_CREDENTIALS', 'Invalid name or password.');
             }
 

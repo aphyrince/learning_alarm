@@ -87,6 +87,18 @@ test('signup stores a salted password hash and login issues only hashed session 
     assert.equal(result.expiresAt.getTime() - Date.now() <= 7 * 24 * 60 * 60 * 1000, true);
 });
 
+test('a social-only account cannot log in with a password', async () => {
+    const repository = createMemoryAuthRepository();
+    const service = createAuthService(repository);
+    await service.signup({ name: 'social-only', password: 'a secure password' }, 'signup-ip');
+    repository.users.get('social-only').passwordHash = null;
+
+    await assert.rejects(
+        service.login({ name: 'social-only', password: 'a secure password' }, 'login-ip'),
+        (error) => error.statusCode === 401 && error.code === 'INVALID_CREDENTIALS',
+    );
+});
+
 test('login failures are indistinguishable and login attempts are rate limited', async () => {
     const repository = createMemoryAuthRepository();
     const service = createAuthService(repository);

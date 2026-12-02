@@ -1,6 +1,7 @@
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { AppDatabase } from '../../db/client.js';
 import { authRateLimits } from '../../db/schema/auth-rate-limits.js';
+import { authAccounts } from '../../db/schema/auth-accounts.js';
 import { coinAccounts } from '../../db/schema/coins.js';
 import { sessions, userSettings, users } from '../../db/schema/users.js';
 import { HttpError } from '../../lib/http-error.js';
@@ -14,7 +15,7 @@ export interface NewUserRecord {
 }
 
 export interface LoginUserRecord extends PublicUser {
-    passwordHash: string;
+    passwordHash: string | null;
 }
 
 export function createAuthRepository(db: AppDatabase) {
@@ -72,6 +73,11 @@ export function createAuthRepository(db: AppDatabase) {
 
                 await tx.insert(userSettings).values({ userId: user.id });
                 await tx.insert(coinAccounts).values({ userId: user.id });
+                await tx.insert(authAccounts).values({
+                    userId: user.id,
+                    provider: 'email',
+                    providerAccountId: user.id,
+                });
                 return user;
             });
 

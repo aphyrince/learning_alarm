@@ -2,6 +2,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import type { AppDatabase } from '../../db/client.js';
 import { sessions, userSettings, users } from '../../db/schema/users.js';
+import { authAccounts, authChallenges, emailTokens } from '../../db/schema/auth-accounts.js';
 import type { PublicUser } from './schemas.js';
 
 export function createUserRepository(db: AppDatabase) {
@@ -54,6 +55,9 @@ export function createUserRepository(db: AppDatabase) {
                     .set({ revokedAt: now })
                     .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)));
                 await tx.delete(userSettings).where(eq(userSettings.userId, userId));
+                await tx.delete(authAccounts).where(eq(authAccounts.userId, userId));
+                await tx.delete(authChallenges).where(eq(authChallenges.userId, userId));
+                await tx.delete(emailTokens).where(eq(emailTokens.userId, userId));
 
                 return true;
             });

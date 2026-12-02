@@ -10,6 +10,13 @@ built, tested, and run from its own directory; neither imports the legacy MongoD
 
 ## App API
 
+The social-auth schema migration `0003_sad_fat_cobra.sql` adds authentication
+account, challenge, and email-token storage and backfills password-based login
+methods without deleting users. Apply migrations before deploying the corresponding
+App API code. This is only the schema foundation: social login, email verification,
+account linking, and RevenueCat are not yet implemented. The migration has not been
+applied to a real PostgreSQL database in this workspace.
+
 ```sh
 cd apps/app-api
 npm install
