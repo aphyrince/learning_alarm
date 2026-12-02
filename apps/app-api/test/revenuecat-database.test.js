@@ -124,7 +124,19 @@ test('partial or unverifiable refunds do not automatically remove coins', async 
         ...purchase,
         event: { ...purchase.event, id: 'partial-refund', type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', price_in_purchased_currency: -0.99 },
     });
+
     assert.equal((await client.query('select balance from coin_accounts')).rows[0].balance, 100);
+    assert.equal((await client.query('select status from refund_reviews')).rows[0].status, 'pending');
+});
+
+test('multi-unit purchases are held for refund review instead of assuming refund quantity', async (t) => {
+    const { client, service } = await setup(t);
+    await service.receive({ ...purchase, event: { ...purchase.event, quantity: 2 } });
+    await service.receive({
+        ...purchase,
+        event: { ...purchase.event, id: 'refund-event', type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', price_in_purchased_currency: -1.99 },
+    });
+    assert.equal((await client.query('select balance from coin_accounts')).rows[0].balance, 200);
     assert.equal((await client.query('select status from refund_reviews')).rows[0].status, 'pending');
 });
 

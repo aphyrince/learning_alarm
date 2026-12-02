@@ -5,6 +5,12 @@ import type { AppDatabase } from '../../db/client.js';
 import { coinProducts, coinProductVersions } from '../../db/schema/payment-operations.js';
 import { HttpError } from '../../lib/http-error.js';
 
+export const initialCoinProductAmounts: Readonly<Record<string, number>> = {
+    coin_100: 100,
+    coin_500: 500,
+    coin_1000: 1000,
+};
+
 export const storeProductSchema = z.object({
     productId: z.string().min(1),
     name: z.string().min(1),

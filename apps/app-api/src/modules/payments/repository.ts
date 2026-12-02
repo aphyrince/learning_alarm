@@ -7,6 +7,7 @@ import { users } from '../../db/schema/users.js';
 import { HttpError } from '../../lib/http-error.js';
 import type { RevenueCatDecision } from './classify.js';
 import type { RevenueCatWebhook } from './webhook.js';
+import { initialCoinProductAmounts } from './products.js';
 
 const maxBalance = 1_000_000_000;
 
@@ -174,7 +175,8 @@ export function createRevenueCatRepository(db: AppDatabase) {
                         event.currency,
                     );
                     const fullRefund = payment.priceMinor !== null && payment.priceMinor > 0 &&
-                        payment.priceMinor === refundedPrice && payment.currency === event.currency;
+                        payment.priceMinor === refundedPrice && payment.currency === event.currency &&
+                        initialCoinProductAmounts[payment.productId] === payment.coinAmount && (event.quantity ?? 1) === 1;
                     const canRecover = fullRefund && account.balance >= payment.coinAmount;
                     const [review] = await tx.insert(refundReviews).values({
                         paymentId: payment.id,
@@ -202,7 +204,7 @@ export function createRevenueCatRepository(db: AppDatabase) {
                         await tx.update(refundReviews).set({ coinTransactionId: entry.id }).where(eq(refundReviews.id, review.id));
                     }
                     await tx.update(payments).set({ status: 'refunded', updatedAt: new Date() }).where(eq(payments.id, payment.id));
-                    await mark('processed', canRecover ? 'refund_recovered' : 'refund_pending_review');
+                    await mark('processed', canRecover ? 'refund_recovered' : fullRefund ? 'refund_insufficient_balance' : 'refund_amount_unverifiable');
                     return;
                 }
 

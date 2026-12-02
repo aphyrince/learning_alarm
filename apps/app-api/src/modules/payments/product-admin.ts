@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { AppDatabase } from '../../db/client.js';
 import { adminAuditLogs, coinProducts, coinProductVersions } from '../../db/schema/payment-operations.js';
 import { HttpError } from '../../lib/http-error.js';
+import { initialCoinProductAmounts } from './products.js';
 
 const codeSchema = z.enum(['coin_100', 'coin_500', 'coin_1000']);
 export const productInputSchema = z.object({
@@ -126,8 +127,7 @@ export function createProductAdminService(repository: ReturnType<typeof createPr
             return z.array(productVersionSchema).parse(await repository.list(limit, skip));
         },
         async put(actorUserId: string, code: ProductCode, input: ProductInput) {
-            const amounts: Record<ProductCode, number> = { coin_100: 100, coin_500: 500, coin_1000: 1000 };
-            if (input.coinAmount !== amounts[code]) {
+            if (input.coinAmount !== initialCoinProductAmounts[code]) {
                 throw new HttpError(400, 'INVALID_PRODUCT_AMOUNT', 'Coin amount must match the product code.');
             }
             if (await repository.put(actorUserId, code, input) === 'conflict') {

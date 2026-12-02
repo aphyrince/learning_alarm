@@ -131,7 +131,8 @@ Purchase events are keyed by both event ID and store transaction ID. Transaction
 ledger writes and duplicate handling are exercised against embedded PostgreSQL in
 tests, not against Neon or multiple PostgreSQL connections. Refunds are recovered
 in full only when the reported refund amount and currency match the original payment
-and the balance is sufficient. Otherwise recovery is deferred for review; a refund
+and the balance is sufficient. Multi-unit purchases are held for review rather than
+assuming the refunded quantity. Otherwise recovery is deferred for review; a refund
 before its purchase, a repeated refund after reversal, or other ambiguous event is
 also held. Administrators can list pending refund reviews using `GET /v1/admin/refunds`
 and approve a bounded recovery or reject it with a reason using
