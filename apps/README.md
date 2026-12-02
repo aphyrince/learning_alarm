@@ -141,6 +141,13 @@ event records and do not enable even sandbox processing without an operational
 reconciliation procedure. Real store events and production processing remain unverified
 and production sales must not be enabled.
 
+The test suite also contains an opt-in multi-connection PostgreSQL concurrency test.
+Use a **dedicated disposable test database**, never production. Set `TEST_DATABASE_URL`
+to its connection URL and `ALLOW_TEST_DATABASE_SCHEMA_CREATE=1` before `npm test`.
+The test creates a uniquely named schema, applies migrations to that schema, and drops
+only that schema afterward. It is skipped if either variable is absent. This test has
+not been run against Neon in this workspace.
+
 ### Expo integration guide (not connected to the UI yet)
 
 The app uses Expo SDK 58 and React Native 0.88. The installed native packages are
