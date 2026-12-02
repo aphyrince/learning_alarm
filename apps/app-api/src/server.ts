@@ -26,6 +26,8 @@ import { createGenerationJobService } from './modules/generation-jobs/service.js
 import { createRevenueCatRepository } from './modules/payments/repository.js';
 import { createRevenueCatService } from './modules/payments/service.js';
 import { createProductRepository, createProductService } from './modules/payments/products.js';
+import { createRefundAdminRepository, createRefundAdminService } from './modules/payments/refund-admin.js';
+import { createProductAdminRepository, createProductAdminService } from './modules/payments/product-admin.js';
 
 async function start() {
     const config = loadConfig();
@@ -100,6 +102,8 @@ async function start() {
         ),
         coinService: createCoinService(coinRepository, config.ALARM_PENALTY_COINS),
         productService: createProductService(createProductRepository(database.db), config.REVENUECAT_MODE === 'sandbox'),
+        refundAdminService: createRefundAdminService(createRefundAdminRepository(database.db)),
+        productAdminService: createProductAdminService(createProductAdminRepository(database.db)),
         generationJobService: createGenerationJobService({
             repository: generationJobRepository,
             aiClient: createAiQuestionClient({

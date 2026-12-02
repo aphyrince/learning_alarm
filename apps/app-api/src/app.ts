@@ -22,6 +22,8 @@ import type { GenerationJobService } from './modules/generation-jobs/service.js'
 import { openApiDocument } from './openapi.js';
 import { revenueCatWebhookRoutes, type RevenueCatWebhookService } from './modules/payments/webhook.js';
 import { productRoutes, type createProductService } from './modules/payments/products.js';
+import { refundAdminRoutes, type createRefundAdminService } from './modules/payments/refund-admin.js';
+import { productAdminRoutes, type createProductAdminService } from './modules/payments/product-admin.js';
 
 interface BuildAppOptions {
     logger?: FastifyServerOptions['logger'];
@@ -39,6 +41,8 @@ interface BuildAppOptions {
     cronSecret?: string;
     revenueCatWebhook?: { authorization: string; service: RevenueCatWebhookService };
     productService?: ReturnType<typeof createProductService>;
+    refundAdminService?: ReturnType<typeof createRefundAdminService>;
+    productAdminService?: ReturnType<typeof createProductAdminService>;
 }
 
 const redactedLogger = {
@@ -174,6 +178,8 @@ export function buildApp(options: BuildAppOptions = {}) {
         const coinService = options.coinService;
         const generationJobService = options.generationJobService;
         const productService = options.productService;
+        const refundAdminService = options.refundAdminService;
+        const productAdminService = options.productAdminService;
         app.register(async (protectedApp) => {
             protectedApp.decorateRequest('userId', null);
             protectedApp.decorateRequest('userRole', null);
@@ -200,6 +206,12 @@ export function buildApp(options: BuildAppOptions = {}) {
             }
             if (productService) {
                 protectedApp.register(productRoutes, { prefix: '/v1', service: productService });
+            }
+            if (refundAdminService) {
+                protectedApp.register(refundAdminRoutes, { prefix: '/v1', service: refundAdminService });
+            }
+            if (productAdminService) {
+                protectedApp.register(productAdminRoutes, { prefix: '/v1', service: productAdminService });
             }
             if (generationJobService) {
                 protectedApp.register(generationJobRoutes, {

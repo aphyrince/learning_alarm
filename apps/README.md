@@ -78,7 +78,7 @@ requires keys for all three model providers.
 | `GOOGLE_CLIENT_IDS` | App API: Live social | None | Comma-separated Google OAuth client IDs accepted as ID token audiences. |
 | `NAVER_CLIENT_ID` | App API: Live social | None | Naver application client ID. |
 | `NAVER_CLIENT_SECRET` | App API: Live social | None | Naver server-only client secret. |
-| `REVENUECAT_MODE` | App API: No | `disabled` | `disabled` or `sandbox`. Production transactions are never credited. |
+| `REVENUECAT_MODE` | App API: No | `disabled` | `disabled` or `sandbox`; sandbox is forbidden when `NODE_ENV=production`. |
 | `REVENUECAT_WEBHOOK_AUTH` | App API: Sandbox | None | Full Authorization header configured in RevenueCat, at least 32 characters; server secret. |
 | `REVENUECAT_APP_IDS` | App API: Sandbox | None | Comma-separated RevenueCat app IDs allowed to generate sandbox credits. |
 | `AI_SERVICE_TOKEN` | Both APIs: Production | None | Shared server-to-server bearer secret, at least 32 characters. Set the same value in both deployments; never expose to Expo. |
@@ -106,7 +106,9 @@ Unknown variables are ignored by current configuration. Never put secrets in Exp
 ### RevenueCat sandbox (in progress)
 
 The webhook endpoint is not registered unless `REVENUECAT_MODE=sandbox` is explicitly
-set. Configure a separate, high-entropy Authorization header in RevenueCat and the
+set in a non-production environment. It cannot be enabled with `NODE_ENV=production`,
+including Vercel deployments using that value. Use a separate sandbox database; never
+point a sandbox instance at production data. Configure a separate, high-entropy Authorization header in RevenueCat and the
 same complete header value in `REVENUECAT_WEBHOOK_AUTH`; configure the RevenueCat app
 IDs in `REVENUECAT_APP_IDS`. Only `SANDBOX` Apple and Google consumable transactions
 can credit coins. `TEST_STORE`, production, subscription, transfer, unidentified,
@@ -117,8 +119,13 @@ UUID must be the App User ID; anonymous identities cannot receive credits.
 `GET /v1/store-coin-products` returns active, current database product metadata
 without prices. The application must obtain localized prices from the store. The old
 `/coin-products` and `/v1/coin-products` still return legacy placeholder products and
-prices for compatibility; do not use them to sell products. Product setup and the Expo
-purchase flow are not yet implemented. No products are seeded automatically.
+prices for compatibility; do not use them to sell products. No products are seeded
+automatically. An authenticated administrator can create product versions using
+`PUT /v1/admin/coin-products/{code}` with the product metadata, per-store IDs, active
+flag, display order and an audit reason; the allowed amounts are 100, 500 and 1000
+respectively. `GET /v1/admin/coin-products` lists version history. Admin role assignment
+must be performed through a controlled database operation, never a public signup API.
+The Expo purchase flow is not yet implemented.
 
 Purchase events are keyed by both event ID and store transaction ID. Transactional
 ledger writes and duplicate handling are exercised against embedded PostgreSQL in
@@ -126,8 +133,11 @@ tests, not against Neon or multiple PostgreSQL connections. Refunds are recovere
 in full only when the reported refund amount and currency match the original payment
 and the balance is sufficient. Otherwise recovery is deferred for review; a refund
 before its purchase, a repeated refund after reversal, or other ambiguous event is
-also held. Review/repair tooling and event replay are not yet implemented, so inspect
-review records and do not enable even sandbox processing without an operational
+also held. Administrators can list pending refund reviews using `GET /v1/admin/refunds`
+and approve a bounded recovery or reject it with a reason using
+`POST /v1/admin/refunds/{id}`. Decisions and outstanding amounts are audited.
+General event-review and replay tooling are not yet implemented, so inspect
+event records and do not enable even sandbox processing without an operational
 reconciliation procedure. Real store events and production processing remain unverified
 and production sales must not be enabled.
 

@@ -6,6 +6,8 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { createRevenueCatRepository } from '../dist/modules/payments/repository.js';
 import { createRevenueCatService } from '../dist/modules/payments/service.js';
 import { createProductRepository, createProductService } from '../dist/modules/payments/products.js';
+import { createRefundAdminRepository, createRefundAdminService } from '../dist/modules/payments/refund-admin.js';
+import { createProductAdminRepository, createProductAdminService } from '../dist/modules/payments/product-admin.js';
 
 const userId = '3d7ab471-27e8-47d8-a81d-a919c8fb9289';
 const purchase = {
@@ -134,4 +136,40 @@ test('simultaneous deliveries through one embedded connection do not duplicate c
     ]);
     assert.equal((await client.query('select balance from coin_accounts')).rows[0].balance, 100);
     assert.equal((await client.query('select count(*)::int as count from coin_transactions')).rows[0].count, 1);
+});
+
+test('administrator review recovers only an approved amount, audits it, and can be reversed', async (t) => {
+    const { client, service, db } = await setup(t);
+    await service.receive(purchase);
+    await client.exec('update coin_accounts set balance = 20');
+    await service.receive({
+        ...purchase,
+        event: { ...purchase.event, id: 'refund-event', type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', price_in_purchased_currency: -1.99 },
+    });
+    const admin = createRefundAdminService(createRefundAdminRepository(db));
+    const [review] = await admin.list(50, 0);
+    await assert.rejects(admin.decide(userId, review.id, { decision: 'approved', amount: 21, reason: 'Too much' }), { code: 'INVALID_REFUND_AMOUNT' });
+    await admin.decide(userId, review.id, { decision: 'approved', amount: 20, reason: 'Partial recovery' });
+    await assert.rejects(admin.decide(userId, review.id, { decision: 'approved', amount: 20, reason: 'Repeat' }), { code: 'REFUND_ALREADY_REVIEWED' });
+    assert.equal((await client.query('select balance from coin_accounts')).rows[0].balance, 0);
+    const audit = (await client.query('select details from admin_audit_logs')).rows[0];
+    assert.equal(audit.details.outstandingCoins, 80);
+    await service.receive({ ...purchase, event: { ...purchase.event, id: 'reversal-event', type: 'REFUND_REVERSED' } });
+    assert.equal((await client.query('select balance from coin_accounts')).rows[0].balance, 20);
+});
+
+test('product updates retain historical purchase terms and audit changes', async (t) => {
+    const { client, service, db } = await setup(t);
+    const admin = createProductAdminService(createProductAdminRepository(db));
+    const input = {
+        name: '100 coins revised', description: 'Updated', coinAmount: 100,
+        appleProductId: 'ios.coin100.v2', googleProductId: null,
+        isActive: true, displayOrder: 1, reason: 'Correct catalog',
+    };
+    await admin.put(userId, 'coin_100', input);
+    await assert.rejects(admin.put(userId, 'coin_500', { ...input, coinAmount: 500 }), { code: 'PRODUCT_CONFLICT' });
+    await service.receive(purchase);
+    assert.equal((await client.query('select balance from coin_accounts')).rows[0].balance, 100);
+    assert.equal((await client.query('select count(*)::int as count from coin_product_versions')).rows[0].count, 2);
+    assert.equal((await client.query('select count(*)::int as count from admin_audit_logs')).rows[0].count, 1);
 });

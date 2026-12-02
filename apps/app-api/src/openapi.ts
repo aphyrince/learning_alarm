@@ -14,6 +14,8 @@ import {
 import { createGenerationJobBodySchema } from './modules/generation-jobs/schemas.js';
 import { storeProductSchema } from './modules/payments/products.js';
 import { revenueCatWebhookSchema } from './modules/payments/webhook.js';
+import { productInputSchema } from './modules/payments/product-admin.js';
+import { decisionSchema } from './modules/payments/refund-admin.js';
 
 const schema = (value: z.ZodType) =>
     z.toJSONSchema(value, { target: 'openapi-3.0' });
@@ -114,6 +116,8 @@ export const openApiDocument = {
         schemas: {
             StoreCoinProduct: schema(storeProductSchema),
             RevenueCatWebhook: schema(revenueCatWebhookSchema),
+            AdminCoinProduct: schema(productInputSchema),
+            RefundDecision: schema(decisionSchema),
             SignupRequest: schema(signupBodySchema),
             LoginRequest: schema(loginBodySchema),
             SocialAppleRequest: schema(socialAppleBody),
@@ -383,6 +387,36 @@ export const openApiDocument = {
                         type: 'array', items: reference('StoreCoinProduct'),
                     }),
                     '503': errorResponse,
+                },
+                '/v1/admin/coin-products': {
+                    get: {
+                        tags: ['Coins'], summary: 'List product versions (admin only)', security: bearer,
+                        parameters: pageParameters,
+                        responses: { '200': jsonResponse('Product versions.'), '403': errorResponse },
+                    },
+                },
+                '/v1/admin/coin-products/{code}': {
+                    put: {
+                        tags: ['Coins'], summary: 'Create a product version (admin only)', security: bearer,
+                        parameters: [{ name: 'code', in: 'path', required: true, schema: { type: 'string', enum: ['coin_100', 'coin_500', 'coin_1000'] } }],
+                        requestBody: requestBody('AdminCoinProduct'),
+                        responses: { '204': emptyResponse, '400': errorResponse, '403': errorResponse, '409': errorResponse },
+                    },
+                },
+                '/v1/admin/refunds': {
+                    get: {
+                        tags: ['Coins'], summary: 'List pending refund reviews (admin only)', security: bearer,
+                        parameters: pageParameters,
+                        responses: { '200': jsonResponse('Pending refund reviews.'), '403': errorResponse },
+                    },
+                },
+                '/v1/admin/refunds/{id}': {
+                    post: {
+                        tags: ['Coins'], summary: 'Approve or reject a refund review (admin only)', security: bearer,
+                        parameters: [idParameter],
+                        requestBody: requestBody('RefundDecision'),
+                        responses: { '204': emptyResponse, '403': errorResponse, '404': errorResponse, '409': errorResponse },
+                    },
                 },
             },
         },

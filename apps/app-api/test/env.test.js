@@ -34,6 +34,10 @@ test('RevenueCat sandbox requires explicit webhook and application configuration
     assert.throws(() => loadConfig(base), /REVENUECAT_WEBHOOK_AUTH|REVENUECAT_APP_IDS/);
     assert.throws(() => loadConfig({ ...base, REVENUECAT_WEBHOOK_AUTH: 'a'.repeat(32), REVENUECAT_APP_IDS: 'app, ' }), /REVENUECAT_APP_IDS/);
     assert.doesNotThrow(() => loadConfig({ ...base, REVENUECAT_WEBHOOK_AUTH: 'a'.repeat(32), REVENUECAT_APP_IDS: 'app' }));
+    assert.throws(() => loadConfig({
+        ...base, NODE_ENV: 'production', REVENUECAT_WEBHOOK_AUTH: 'a'.repeat(32), REVENUECAT_APP_IDS: 'app',
+        AI_SERVICE_TOKEN: 's'.repeat(48), CRON_SECRET: 'c'.repeat(48),
+    }), /REVENUECAT_MODE/);
 });
 
 test('social authentication rejects production mock and incomplete live settings', () => {

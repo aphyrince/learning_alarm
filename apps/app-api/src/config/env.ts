@@ -68,6 +68,9 @@ const configSchema = z
             }
         }
         if (config.REVENUECAT_MODE === 'sandbox') {
+            if (config.NODE_ENV === 'production') {
+                context.addIssue({ code: 'custom', path: ['REVENUECAT_MODE'], message: 'Sandbox credits are forbidden in production.' });
+            }
             if (!config.REVENUECAT_WEBHOOK_AUTH || !config.REVENUECAT_WEBHOOK_AUTH.trim()) {
                 context.addIssue({ code: 'custom', path: ['REVENUECAT_WEBHOOK_AUTH'], message: 'Required for RevenueCat sandbox webhooks.' });
             }
