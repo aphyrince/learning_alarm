@@ -20,6 +20,8 @@ import { generationJobRoutes } from './modules/generation-jobs/routes.js';
 import { generationWorkerRoutes } from './modules/generation-jobs/worker-routes.js';
 import type { GenerationJobService } from './modules/generation-jobs/service.js';
 import { openApiDocument } from './openapi.js';
+import { revenueCatWebhookRoutes, type RevenueCatWebhookService } from './modules/payments/webhook.js';
+import { productRoutes, type createProductService } from './modules/payments/products.js';
 
 interface BuildAppOptions {
     logger?: FastifyServerOptions['logger'];
@@ -35,6 +37,8 @@ interface BuildAppOptions {
     generationJobService?: GenerationJobService;
     serviceToken?: string;
     cronSecret?: string;
+    revenueCatWebhook?: { authorization: string; service: RevenueCatWebhookService };
+    productService?: ReturnType<typeof createProductService>;
 }
 
 const redactedLogger = {
@@ -156,6 +160,9 @@ export function buildApp(options: BuildAppOptions = {}) {
     if (options.emailService) {
         app.register(emailPublicRoutes, { prefix: '/v1', service: options.emailService });
     }
+    if (options.revenueCatWebhook) {
+        app.register(revenueCatWebhookRoutes, { prefix: '/v1', ...options.revenueCatWebhook });
+    }
 
     if (options.authService && options.userService) {
         const authService = options.authService;
@@ -166,6 +173,7 @@ export function buildApp(options: BuildAppOptions = {}) {
         const questionService = options.questionService;
         const coinService = options.coinService;
         const generationJobService = options.generationJobService;
+        const productService = options.productService;
         app.register(async (protectedApp) => {
             protectedApp.decorateRequest('userId', null);
             protectedApp.decorateRequest('userRole', null);
@@ -189,6 +197,9 @@ export function buildApp(options: BuildAppOptions = {}) {
             if (coinService) {
                 protectedApp.register(coinRoutes, { prefix: '/v1', service: coinService });
                 protectedApp.register(coinRoutes, { service: coinService });
+            }
+            if (productService) {
+                protectedApp.register(productRoutes, { prefix: '/v1', service: productService });
             }
             if (generationJobService) {
                 protectedApp.register(generationJobRoutes, {

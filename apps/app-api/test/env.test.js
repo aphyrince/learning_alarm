@@ -24,8 +24,16 @@ test('App API config provides safe development defaults', () => {
             LOG_LEVEL: 'info',
             SOCIAL_AUTH_MODE: 'disabled',
             EMAIL_DELIVERY_MODE: 'disabled',
+            REVENUECAT_MODE: 'disabled',
         },
     );
+});
+
+test('RevenueCat sandbox requires explicit webhook and application configuration', () => {
+    const base = { DATABASE_URL: 'postgresql://test:test@localhost:5432/test', REVENUECAT_MODE: 'sandbox' };
+    assert.throws(() => loadConfig(base), /REVENUECAT_WEBHOOK_AUTH|REVENUECAT_APP_IDS/);
+    assert.throws(() => loadConfig({ ...base, REVENUECAT_WEBHOOK_AUTH: 'a'.repeat(32), REVENUECAT_APP_IDS: 'app, ' }), /REVENUECAT_APP_IDS/);
+    assert.doesNotThrow(() => loadConfig({ ...base, REVENUECAT_WEBHOOK_AUTH: 'a'.repeat(32), REVENUECAT_APP_IDS: 'app' }));
 });
 
 test('social authentication rejects production mock and incomplete live settings', () => {

@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
+import { drizzle } from 'drizzle-orm/pglite';
+import { createRevenueCatRepository } from '../dist/modules/payments/repository.js';
+import { createRevenueCatService } from '../dist/modules/payments/service.js';
+import { createProductRepository, createProductService } from '../dist/modules/payments/products.js';
+
+const userId = '3d7ab471-27e8-47d8-a81d-a919c8fb9289';
+const purchase = {
+    api_version: '1.0',
+    event: {
+        id: 'purchase-event', type: 'NON_RENEWING_PURCHASE',
+        event_timestamp_ms: 1760000000000, purchased_at_ms: 1760000000000,
+        app_id: 'app-1', environment: 'SANDBOX', store: 'APP_STORE',
+        transaction_id: 'transaction-1', product_id: 'ios.coin100',
+        app_user_id: userId, price_in_purchased_currency: 1.99, currency: 'USD',
+    },
+};
+
+async function setup(t) {
+    const client = new PGlite();
+    t.after(() => client.close());
+    for (const migration of ['0000_faithful_blizzard', '0001_great_proudstar', '0002_strong_victor_mancha', '0003_sad_fat_cobra', '0004_nosy_titania']) {
+        await client.exec(await readFile(new URL(`../drizzle/${migration}.sql`, import.meta.url), 'utf8'));
+    }
+    await client.query('insert into users (id, name, normalized_name) values ($1, $2, $3)', [userId, 'Test', 'test']);
+    await client.query('insert into coin_accounts (user_id) values ($1)', [userId]);
+    await client.exec(`
+        insert into coin_products (product_code) values ('coin_100');
+        insert into coin_product_versions
+            (product_id, name, description, coin_amount, apple_product_id, is_active, valid_from)
+        select id, '100 coins', 'Test', 100, 'ios.coin100', true, '2020-01-01' from coin_products;
+    `);
+    const db = drizzle(client);
+    const service = createRevenueCatService(createRevenueCatRepository(db), new Set(['app-1']));
+    return { client, service, db };
+}
+
+test('purchase, duplicate transaction, refund and reversal update the ledger atomically', async (t) => {
+    const { client, service, db } = await setup(t);
+    const products = await createProductService(createProductRepository(db), true).list();
+    assert.equal(products.length, 1);
+    assert.equal(products[0].productId, 'coin_100');
+    assert.equal(products[0].coins, 100);
+    assert.equal('price' in products[0], false);
+    await service.receive(purchase);
+    await service.receive(purchase);
+    await assert.rejects(
+        service.receive({ ...purchase, event: { ...purchase.event, product_id: 'changed-product' } }),
+        { code: 'WEBHOOK_EVENT_CONFLICT' },
+    );
+    await service.receive({ ...purchase, event: { ...purchase.event, id: 'duplicate-event' } });
+    assert.equal((await client.query('select balance from coin_accounts')).rows[0].balance, 100);
+    assert.equal((await client.query('select count(*)::int as count from payments')).rows[0].count, 1);
+    assert.equal((await client.query('select count(*)::int as count from coin_transactions')).rows[0].count, 1);
+    const refund = {
+        ...purchase,
+        event: { ...purchase.event, id: 'refund-event', type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', price_in_purchased_currency: -1.99 },
+    };
+    await service.receive(refund);
+    await service.receive(refund);
+    assert.equal((await client.query('select balance from coin_accounts')).rows[0].balance, 0);
+    assert.equal((await client.query('select status from refund_reviews')).rows[0].status, 'automatic');
+    await service.receive({ ...purchase, event: { ...purchase.event, id: 'reversal-event', type: 'REFUND_REVERSED' } });
+    assert.equal((await client.query('select balance from coin_accounts')).rows[0].balance, 100);
+    assert.equal((await client.query('select count(*)::int as count from coin_transactions')).rows[0].count, 3);
+});
+
+test('out-of-order refunds and invalid purchases are held without crediting', async (t) => {
+    const { client, service } = await setup(t);
+    await service.receive({
+        ...purchase,
+        event: { ...purchase.event, id: 'early-refund', type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', price_in_purchased_currency: -1.99 },
+    });
+    await service.receive(purchase);
+    await service.receive({
+        ...purchase,
+        event: { ...purchase.event, id: 'bad-product', transaction_id: 'other-transaction', product_id: 'unknown' },
+    });
+    await service.receive({
+        ...purchase,
+        event: { ...purchase.event, id: 'bad-user', transaction_id: 'third-transaction', app_user_id: '00000000-0000-4000-8000-000000000001' },
+    });
+    assert.equal((await client.query('select balance from coin_accounts')).rows[0].balance, 0);
+    assert.equal((await client.query("select count(*)::int as count from revenuecat_events where status = 'review'")).rows[0].count, 4);
+});
+
+test('a database failure rolls back the event, payment and ledger', async (t) => {
+    const { client, service } = await setup(t);
+    await client.exec(`
+        create function reject_charge() returns trigger language plpgsql as $$
+        begin raise exception 'test failure'; end $$;
+        create trigger reject_charge before insert on coin_transactions
+        for each row execute function reject_charge();
+    `);
+    await assert.rejects(service.receive(purchase));
+    assert.equal((await client.query('select count(*)::int as count from revenuecat_events')).rows[0].count, 0);
+    assert.equal((await client.query('select count(*)::int as count from payments')).rows[0].count, 0);
+    assert.equal((await client.query('select balance from coin_accounts')).rows[0].balance, 0);
+});
+
+test('insufficient balance leaves refund entirely for review', async (t) => {
+    const { client, service } = await setup(t);
+    await service.receive(purchase);
+    await client.exec('update coin_accounts set balance = 20');
+    await service.receive({
+        ...purchase,
+        event: { ...purchase.event, id: 'refund-event', type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', price_in_purchased_currency: -1.99 },
+    });
+    assert.equal((await client.query('select balance from coin_accounts')).rows[0].balance, 20);
+    const review = (await client.query('select status, recovered_coins from refund_reviews')).rows[0];
+    assert.equal(review.status, 'pending');
+    assert.equal(review.recovered_coins, 0);
+});
+
+test('partial or unverifiable refunds do not automatically remove coins', async (t) => {
+    const { client, service } = await setup(t);
+    await service.receive(purchase);
+    await service.receive({
+        ...purchase,
+        event: { ...purchase.event, id: 'partial-refund', type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT', price_in_purchased_currency: -0.99 },
+    });
+    assert.equal((await client.query('select balance from coin_accounts')).rows[0].balance, 100);
+    assert.equal((await client.query('select status from refund_reviews')).rows[0].status, 'pending');
+});
+
+test('simultaneous deliveries through one embedded connection do not duplicate credits', async (t) => {
+    const { client, service } = await setup(t);
+    await Promise.all([
+        service.receive(purchase),
+        service.receive({ ...purchase, event: { ...purchase.event, id: 'simultaneous-duplicate' } }),
+    ]);
+    assert.equal((await client.query('select balance from coin_accounts')).rows[0].balance, 100);
+    assert.equal((await client.query('select count(*)::int as count from coin_transactions')).rows[0].count, 1);
+});

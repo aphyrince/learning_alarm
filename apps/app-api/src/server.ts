@@ -23,6 +23,9 @@ import { createCoinService } from './modules/coins/service.js';
 import { createAiQuestionClient } from './modules/generation-jobs/ai-client.js';
 import { createGenerationJobRepository } from './modules/generation-jobs/repository.js';
 import { createGenerationJobService } from './modules/generation-jobs/service.js';
+import { createRevenueCatRepository } from './modules/payments/repository.js';
+import { createRevenueCatService } from './modules/payments/service.js';
+import { createProductRepository, createProductService } from './modules/payments/products.js';
 
 async function start() {
     const config = loadConfig();
@@ -68,11 +71,25 @@ async function start() {
     const questionRepository = createQuestionRepository(database.db);
     const coinRepository = createCoinRepository(database.db);
     const generationJobRepository = createGenerationJobRepository(database.db);
+    let revenueCatWebhook: { authorization: string; service: ReturnType<typeof createRevenueCatService> } | undefined;
+    if (config.REVENUECAT_MODE === 'sandbox') {
+        if (!config.REVENUECAT_WEBHOOK_AUTH || !config.REVENUECAT_APP_IDS) {
+            throw new Error('RevenueCat sandbox configuration is incomplete.');
+        }
+        revenueCatWebhook = {
+            authorization: config.REVENUECAT_WEBHOOK_AUTH,
+            service: createRevenueCatService(
+                createRevenueCatRepository(database.db),
+                new Set(config.REVENUECAT_APP_IDS.split(',').map((id) => id.trim())),
+            ),
+        };
+    }
     const app = buildApp({
         logLevel: config.LOG_LEVEL,
         databaseCheck: database.checkConnection,
         authService,
         ...(socialService === undefined ? {} : { socialService }),
+        ...(revenueCatWebhook === undefined ? {} : { revenueCatWebhook }),
         emailService,
         userService: createUserService(userRepository),
         alarmService: createAlarmService(alarmRepository),
@@ -82,6 +99,7 @@ async function start() {
             config.QUESTION_CORRECT_REWARD_COINS,
         ),
         coinService: createCoinService(coinRepository, config.ALARM_PENALTY_COINS),
+        productService: createProductService(createProductRepository(database.db), config.REVENUECAT_MODE === 'sandbox'),
         generationJobService: createGenerationJobService({
             repository: generationJobRepository,
             aiClient: createAiQuestionClient({

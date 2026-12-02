@@ -14,6 +14,14 @@
 - 개발·통합 테스트·스토어 Sandbox의 DB와 Webhook 설정을 분리한다. 테스트 이벤트가 운영 잔액에 들어가지 않도록 환경을 fail-closed 검증하고 실제 운영 결제는 활성화하지 않는다. Mock provider는 production에서 금지한다.
 - B: 스키마와 비파괴 migration, C–G: 인증 provider·세션·계정·이메일, H–I: 상품·Webhook·원장·환불·관리자, J: Expo Development Build, K: 실제 PostgreSQL 통합 테스트 및 문서화를 순차 진행한다. 각 단계별 검증 및 외부 서비스 설정 미완료 사항을 보고한다.
 
+### 확장 구현 현황
+
+- 인증·계정 연결 및 이메일 토큰 서버 코드는 구현되었으나 실제 인증 제공자, 이메일 발송 서비스 및 Neon 검증은 남았다. 라이브 이메일 발송 어댑터는 아직 없다.
+- RevenueCat Webhook 및 원장 처리는 기본 비활성화다. 명시적 sandbox 설정 시에도 Apple/Google의 SANDBOX 소비성 구매만 처리하며 운영 거래는 지급하지 않는다. 이벤트·거래 중복 방지, 잔액 잠금, 롤백, 전액 회수와 환불 역전의 기초 구현은 embedded PostgreSQL 테스트로만 확인했다.
+- 환불 금액과 통화가 구매 기록과 일치하지 않거나 확인할 수 없는 경우에는 잔액이 충분해도 자동 회수하지 않고 검토한다. 잔액 부족 시에도 전액 보류한다. 순서 역전 및 모호한 이벤트는 검토 상태로 남는다.
+- 신규 `/v1/store-coin-products`는 가격 없는 DB 상품 메타데이터다. 기존 `/coin-products` 및 `/v1/coin-products`는 호환성을 위한 임시 고정 가격이므로 실제 구매에 사용하면 안 된다.
+- 상품 등록·관리, 환불 검토·감사 관리 API, 이벤트 재처리, Expo 소셜·결제 연동, 실 PostgreSQL 동시성 및 스토어 Sandbox 검증은 아직 미완료다. Mock이나 embedded PostgreSQL 결과를 실제 서비스 검증으로 간주하지 않는다.
+
 > 상태: 설계 기준 문서. Phase 1(독립 Fastify 기반), Phase 2(Drizzle 스키마·Neon 연결 설정), Phase 3(사용자·인증 API), Phase 4(알람 CRUD API), Phase 5(문제 조회·풀이 API), Phase 6(코인 원장·거래 처리), Phase 7(AI 서버 기본 구조·서버 간 인증), Phase 8(GPT·Claude·Gemini 및 Mock provider 어댑터), Phase 9(구조화 문제 생성·교차 검증 파이프라인), Phase 10(App API 작업 저장·AI 서버 연동), Phase 11(교차 서버 통합·예외 처리 테스트), Phase 12(Vercel 설정 및 운영 문서)가 구현되었다. 실제 Neon 연결, 마이그레이션 적용, 외부 provider 호출, Vercel 배포는 수행하지 않았다.
 
 ## 1. 요약 및 설계 결정

@@ -12,6 +12,8 @@ import {
     spendCoinsBodySchema,
 } from './modules/coins/schemas.js';
 import { createGenerationJobBodySchema } from './modules/generation-jobs/schemas.js';
+import { storeProductSchema } from './modules/payments/products.js';
+import { revenueCatWebhookSchema } from './modules/payments/webhook.js';
 
 const schema = (value: z.ZodType) =>
     z.toJSONSchema(value, { target: 'openapi-3.0' });
@@ -107,8 +109,11 @@ export const openApiDocument = {
             bearerAuth: { type: 'http', scheme: 'bearer' },
             serviceToken: { type: 'apiKey', in: 'header', name: 'x-service-token' },
             cronBearer: { type: 'http', scheme: 'bearer' },
+            revenueCatAuthorization: { type: 'apiKey', in: 'header', name: 'Authorization' },
         },
         schemas: {
+            StoreCoinProduct: schema(storeProductSchema),
+            RevenueCatWebhook: schema(revenueCatWebhookSchema),
             SignupRequest: schema(signupBodySchema),
             LoginRequest: schema(loginBodySchema),
             SocialAppleRequest: schema(socialAppleBody),
@@ -362,9 +367,37 @@ export const openApiDocument = {
         '/v1/coin-products': {
             get: {
                 tags: ['Coins'],
-                summary: 'List available coin products',
+                summary: 'List legacy placeholder coin products',
+                deprecated: true,
                 security: bearer,
                 responses: { '200': jsonResponse('Coin products.') },
+            },
+        },
+        '/v1/store-coin-products': {
+            get: {
+                tags: ['Coins'],
+                summary: 'List active sandbox store products without prices',
+                security: bearer,
+                responses: {
+                    '200': jsonResponse('Product metadata; retrieve prices from the store.', {
+                        type: 'array', items: reference('StoreCoinProduct'),
+                    }),
+                    '503': errorResponse,
+                },
+            },
+        },
+        '/v1/webhooks/revenuecat': {
+            post: {
+                tags: ['Coins'],
+                summary: 'Receive an authenticated RevenueCat sandbox webhook',
+                security: [{ revenueCatAuthorization: [] }],
+                requestBody: requestBody('RevenueCatWebhook'),
+                responses: {
+                    '200': jsonResponse('Event recorded or processed.'),
+                    '400': errorResponse,
+                    '401': errorResponse,
+                    '409': errorResponse,
+                },
             },
         },
         '/v1/coin-account': {

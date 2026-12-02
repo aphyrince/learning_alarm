@@ -16,9 +16,10 @@ methods without deleting users. Apply migrations before deploying the correspond
 App API code. Migration `0004_nosy_titania.sql` adds the product, event, refund-review,
 and administrator audit schema and permits a payment price to be unknown (`null`).
 Existing payment responses retain their previous shape when a price is known; older
-clients need updating before receiving an unknown price. These are schema foundations
-only: RevenueCat processing is not yet implemented. Neither migration has been
-applied to a real PostgreSQL database in this workspace.
+clients need updating before receiving an unknown price. RevenueCat sandbox processing
+is implemented but remains disabled by default; it has not been validated with a
+deployed PostgreSQL database, concurrent connections, or actual store transactions.
+Neither migration has been applied to a deployed PostgreSQL database in this workspace.
 Social login and account linking are available when explicitly enabled. Their
 providers and challenge flow have only been tested with mock or locally signed
 credentials, not against real providers or PostgreSQL.
@@ -77,6 +78,9 @@ requires keys for all three model providers.
 | `GOOGLE_CLIENT_IDS` | App API: Live social | None | Comma-separated Google OAuth client IDs accepted as ID token audiences. |
 | `NAVER_CLIENT_ID` | App API: Live social | None | Naver application client ID. |
 | `NAVER_CLIENT_SECRET` | App API: Live social | None | Naver server-only client secret. |
+| `REVENUECAT_MODE` | App API: No | `disabled` | `disabled` or `sandbox`. Production transactions are never credited. |
+| `REVENUECAT_WEBHOOK_AUTH` | App API: Sandbox | None | Full Authorization header configured in RevenueCat, at least 32 characters; server secret. |
+| `REVENUECAT_APP_IDS` | App API: Sandbox | None | Comma-separated RevenueCat app IDs allowed to generate sandbox credits. |
 | `AI_SERVICE_TOKEN` | Both APIs: Production | None | Shared server-to-server bearer secret, at least 32 characters. Set the same value in both deployments; never expose to Expo. |
 | `CRON_SECRET` | App API: Production | None | Separate Vercel Cron bearer secret, at least 32 characters. Vercel sends it as `Authorization: Bearer ...`. |
 | `AI_QUESTION_API_URL` | App API: No | `http://127.0.0.1:3002` | AI Question API base URL used by the App API worker. |
@@ -98,6 +102,34 @@ requires keys for all three model providers.
 
 Unknown variables are ignored by current configuration. Never put secrets in Expo
 `EXPO_PUBLIC_*` variables or commit a local `.env` file.
+
+### RevenueCat sandbox (in progress)
+
+The webhook endpoint is not registered unless `REVENUECAT_MODE=sandbox` is explicitly
+set. Configure a separate, high-entropy Authorization header in RevenueCat and the
+same complete header value in `REVENUECAT_WEBHOOK_AUTH`; configure the RevenueCat app
+IDs in `REVENUECAT_APP_IDS`. Only `SANDBOX` Apple and Google consumable transactions
+can credit coins. `TEST_STORE`, production, subscription, transfer, unidentified,
+and ambiguous events are recorded for review, not credited. Configure RevenueCat's
+restore behavior to keep purchases with the original App User ID. A logged-in user's
+UUID must be the App User ID; anonymous identities cannot receive credits.
+
+`GET /v1/store-coin-products` returns active, current database product metadata
+without prices. The application must obtain localized prices from the store. The old
+`/coin-products` and `/v1/coin-products` still return legacy placeholder products and
+prices for compatibility; do not use them to sell products. Product setup and the Expo
+purchase flow are not yet implemented. No products are seeded automatically.
+
+Purchase events are keyed by both event ID and store transaction ID. Transactional
+ledger writes and duplicate handling are exercised against embedded PostgreSQL in
+tests, not against Neon or multiple PostgreSQL connections. Refunds are recovered
+in full only when the reported refund amount and currency match the original payment
+and the balance is sufficient. Otherwise recovery is deferred for review; a refund
+before its purchase, a repeated refund after reversal, or other ambiguous event is
+also held. Review/repair tooling and event replay are not yet implemented, so inspect
+review records and do not enable even sandbox processing without an operational
+reconciliation procedure. Real store events and production processing remain unverified
+and production sales must not be enabled.
 
 ### Social authentication
 

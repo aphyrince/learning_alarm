@@ -31,6 +31,9 @@ const configSchema = z
         GOOGLE_CLIENT_IDS: z.string().trim().min(1).optional(),
         NAVER_CLIENT_ID: z.string().trim().min(1).optional(),
         NAVER_CLIENT_SECRET: z.string().trim().min(1).optional(),
+        REVENUECAT_MODE: z.enum(['disabled', 'sandbox']).default('disabled'),
+        REVENUECAT_WEBHOOK_AUTH: z.string().min(32).optional(),
+        REVENUECAT_APP_IDS: z.string().trim().min(1).optional(),
     })
     .superRefine((config, context) => {
         if (config.NODE_ENV === 'production' && !config.AI_SERVICE_TOKEN) {
@@ -62,6 +65,14 @@ const configSchema = z
                 if (ids && ids.split(',').some((id) => !id.trim())) {
                     context.addIssue({ code: 'custom', path: [key], message: 'Client ID list contains an empty entry.' });
                 }
+            }
+        }
+        if (config.REVENUECAT_MODE === 'sandbox') {
+            if (!config.REVENUECAT_WEBHOOK_AUTH || !config.REVENUECAT_WEBHOOK_AUTH.trim()) {
+                context.addIssue({ code: 'custom', path: ['REVENUECAT_WEBHOOK_AUTH'], message: 'Required for RevenueCat sandbox webhooks.' });
+            }
+            if (!config.REVENUECAT_APP_IDS || config.REVENUECAT_APP_IDS.split(',').some((id) => !id.trim())) {
+                context.addIssue({ code: 'custom', path: ['REVENUECAT_APP_IDS'], message: 'A nonempty app ID list is required for RevenueCat sandbox webhooks.' });
             }
         }
     });
