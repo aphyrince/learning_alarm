@@ -22,6 +22,8 @@ implemented. Neither migration has been applied to a real PostgreSQL database in
 workspace.
 The authentication module has a mock social-provider interface for unit tests, but no
 social-login route or development-server provider configuration is available yet.
+An Apple ID-token verifier is present and unit-tested with locally signed tokens; it
+is not yet wired to a challenge endpoint or exercised against Apple.
 
 ```sh
 cd apps/app-api
