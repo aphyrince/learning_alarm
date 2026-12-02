@@ -1,6 +1,7 @@
-import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
+import { createRemoteJWKSet, type JWTVerifyGetKey } from 'jose';
 import { z } from 'zod';
 import { HttpError } from '../../lib/http-error.js';
+import { verifyOidcToken } from './oidc-verifier.js';
 import { socialIdentitySchema, type SocialProvider } from './social-provider.js';
 
 const appleClaimsSchema = z.object({
@@ -26,21 +27,12 @@ export function createAppleProvider(
                 throw new HttpError(401, 'INVALID_SOCIAL_CREDENTIAL', 'Invalid social credential.');
             }
 
-            let payload: unknown;
-            try {
-                const verified = await jwtVerify(credential.idToken, getKey, {
-                    algorithms: ['RS256'],
-                    issuer: 'https://appleid.apple.com',
-                    audience: [...clientIds],
-                    requiredClaims: ['iss', 'aud', 'sub', 'exp'],
-                });
-                payload = verified.payload;
-            } catch (error) {
-                if (error instanceof errors.JWKSTimeout || !(error instanceof errors.JOSEError)) {
-                    throw new HttpError(503, 'SOCIAL_PROVIDER_UNAVAILABLE', 'Social provider is unavailable.');
-                }
-                throw new HttpError(401, 'INVALID_SOCIAL_CREDENTIAL', 'Invalid social credential.');
-            }
+            const payload = await verifyOidcToken(
+                credential.idToken,
+                getKey,
+                ['https://appleid.apple.com'],
+                clientIds,
+            );
 
             const claims = appleClaimsSchema.safeParse(payload);
             if (!claims.success || claims.data.nonce !== credential.nonce) {
