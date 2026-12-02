@@ -99,6 +99,16 @@ test('a social-only account cannot log in with a password', async () => {
     );
 });
 
+test('shared session issuance creates a normal revocable bearer session', async () => {
+    const repository = createMemoryAuthRepository();
+    const service = createAuthService(repository);
+    const user = await service.signup({ name: 'session-user', password: 'a secure password' }, 'signup-ip');
+    const session = await service.issueSession(user);
+    assert.equal((await service.authenticate(session.token)).userId, user.id);
+    await service.logout(session.token);
+    await assert.rejects(service.authenticate(session.token), (error) => error.statusCode === 401);
+});
+
 test('login failures are indistinguishable and login attempts are rate limited', async () => {
     const repository = createMemoryAuthRepository();
     const service = createAuthService(repository);

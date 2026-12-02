@@ -20,6 +20,8 @@ clients need updating before receiving an unknown price. These are schema founda
 only: social login, email verification, account linking, and RevenueCat are not yet
 implemented. Neither migration has been applied to a real PostgreSQL database in this
 workspace.
+The authentication module has a mock social-provider interface for unit tests, but no
+social-login route or development-server provider configuration is available yet.
 
 ```sh
 cd apps/app-api

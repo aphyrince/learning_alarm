@@ -24,7 +24,18 @@ function hashToken(token: string): string {
 }
 
 export function createAuthService(repository: AuthRepository, now: () => Date = () => new Date()) {
+    async function issueSession(user: PublicUser, timestamp: Date) {
+        const token = randomBytes(32).toString('base64url');
+        const expiresAt = new Date(timestamp.getTime() + SESSION_TTL_MS);
+        await repository.createSession(user.id, hashToken(token), expiresAt);
+        return { token, expiresAt, user };
+    }
+
     return {
+        issueSession(user: PublicUser) {
+            return issueSession(user, now());
+        },
+
         async signup(
             input: { name: string; password: string; email?: string },
             ipAddress: string,
@@ -81,20 +92,15 @@ export function createAuthService(repository: AuthRepository, now: () => Date = 
                 throw new HttpError(401, 'INVALID_CREDENTIALS', 'Invalid name or password.');
             }
 
-            const token = randomBytes(32).toString('base64url');
-            const expiresAt = new Date(timestamp.getTime() + SESSION_TTL_MS);
-            await repository.createSession(account.id, hashToken(token), expiresAt);
-
-            return {
-                token,
-                expiresAt,
-                user: {
+            return issueSession(
+                {
                     id: account.id,
                     name: account.name,
                     ...(account.email === undefined ? {} : { email: account.email }),
                     createdAt: account.createdAt,
                 },
-            };
+                timestamp,
+            );
         },
 
         async logout(token: string): Promise<void> {
