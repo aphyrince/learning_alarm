@@ -24,6 +24,8 @@ The authentication module has a mock social-provider interface for unit tests, b
 social-login route or development-server provider configuration is available yet.
 Apple and Google ID-token verifiers are unit-tested with locally signed tokens; they
 are not yet wired to a challenge endpoint or exercised against the real providers.
+The Naver code-exchange/profile adapter is tested with stubbed HTTP; server-issued
+state validation and the Naver login route are not implemented yet.
 
 ```sh
 cd apps/app-api
