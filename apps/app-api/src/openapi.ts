@@ -6,6 +6,7 @@ import {
 } from './modules/alarms/schemas.js';
 import { loginBodySchema, signupBodySchema } from './modules/auth/schemas.js';
 import { socialAppleBody, socialCodeBody, socialIdentityTokenBody, socialLinkBody } from './modules/auth/social-routes.js';
+import { verifyEmailBody, resetRequestBody, resetPasswordBody, changePasswordBody } from './modules/auth/email-routes.js';
 import {
     createPaymentBodySchema,
     spendCoinsBodySchema,
@@ -114,6 +115,10 @@ export const openApiDocument = {
             SocialGoogleRequest: schema(socialIdentityTokenBody),
             SocialNaverRequest: schema(socialCodeBody),
             SocialLinkRequest: schema(socialLinkBody),
+            VerifyEmailRequest: schema(verifyEmailBody),
+            PasswordResetRequest: schema(resetRequestBody),
+            PasswordResetConfirm: schema(resetPasswordBody),
+            PasswordChangeRequest: schema(changePasswordBody),
             CreateAlarmRequest: schema(createAlarmBodySchema),
             UpdateAlarmRequest: schema(updateAlarmBodySchema),
             CreateQuestionAttemptRequest: schema(createAttemptBodySchema),
@@ -172,6 +177,40 @@ export const openApiDocument = {
                 summary: 'Revoke the current session',
                 security: bearer,
                 responses: { '204': emptyResponse, '401': errorResponse },
+            },
+            '/v1/auth/email/verify': {
+                post: {
+                    tags: ['Authentication'], summary: 'Verify an email token',
+                    requestBody: requestBody('VerifyEmailRequest'),
+                    responses: { '204': emptyResponse, '400': errorResponse },
+                },
+            },
+            '/v1/auth/email/resend': {
+                post: {
+                    tags: ['Authentication'], summary: 'Send a verification email', security: bearer,
+                    responses: { '204': emptyResponse, '503': errorResponse },
+                },
+            },
+            '/v1/auth/password/reset/request': {
+                post: {
+                    tags: ['Authentication'], summary: 'Request a password reset email',
+                    requestBody: requestBody('PasswordResetRequest'),
+                    responses: { '202': emptyResponse, '503': errorResponse },
+                },
+            },
+            '/v1/auth/password/reset': {
+                post: {
+                    tags: ['Authentication'], summary: 'Reset a password with a one-time token',
+                    requestBody: requestBody('PasswordResetConfirm'),
+                    responses: { '204': emptyResponse, '400': errorResponse },
+                },
+            },
+            '/v1/auth/password/change': {
+                post: {
+                    tags: ['Authentication'], summary: 'Change a password and revoke sessions', security: bearer,
+                    requestBody: requestBody('PasswordChangeRequest'),
+                    responses: { '204': emptyResponse, '400': errorResponse },
+                },
             },
             '/v1/auth/social/{provider}/challenge': {
                 post: {

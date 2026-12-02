@@ -9,6 +9,9 @@ import { createMockSocialProvider, type SocialIdentity } from './modules/auth/so
 import { createAppleProvider } from './modules/auth/apple-provider.js';
 import { createGoogleProvider } from './modules/auth/google-provider.js';
 import { createNaverProvider } from './modules/auth/naver-provider.js';
+import { createEmailRepository } from './modules/auth/email-repository.js';
+import { createEmailService } from './modules/auth/email-service.js';
+import { createMockEmailProvider } from './modules/auth/email-provider.js';
 import { createUserRepository } from './modules/users/repository.js';
 import { createUserService } from './modules/users/service.js';
 import { createAlarmRepository } from './modules/alarms/repository.js';
@@ -27,6 +30,13 @@ async function start() {
     const authRepository = createAuthRepository(database.db);
     const authService = createAuthService(authRepository);
     const socialRepository = createSocialRepository(database.db);
+    const emailService = createEmailService({
+        repository: createEmailRepository(database.db),
+        authRepository,
+        ...(config.EMAIL_DELIVERY_MODE === 'mock'
+            ? { provider: createMockEmailProvider(config.NODE_ENV) }
+            : {}),
+    });
     const mockIdentities = new Map<string, SocialIdentity>([
         ['development-apple', { provider: 'apple', providerAccountId: 'development-apple', emailVerified: false }],
         ['development-google', { provider: 'google', providerAccountId: 'development-google', emailVerified: false }],
@@ -63,6 +73,7 @@ async function start() {
         databaseCheck: database.checkConnection,
         authService,
         ...(socialService === undefined ? {} : { socialService }),
+        emailService,
         userService: createUserService(userRepository),
         alarmService: createAlarmService(alarmRepository),
         questionService: createQuestionService(

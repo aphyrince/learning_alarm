@@ -17,8 +17,8 @@ App API code. Migration `0004_nosy_titania.sql` adds the product, event, refund-
 and administrator audit schema and permits a payment price to be unknown (`null`).
 Existing payment responses retain their previous shape when a price is known; older
 clients need updating before receiving an unknown price. These are schema foundations
-only: email verification and RevenueCat processing are not yet implemented. Neither
-migration has been applied to a real PostgreSQL database in this workspace.
+only: RevenueCat processing is not yet implemented. Neither migration has been
+applied to a real PostgreSQL database in this workspace.
 Social login and account linking are available when explicitly enabled. Their
 providers and challenge flow have only been tested with mock or locally signed
 credentials, not against real providers or PostgreSQL.
@@ -72,6 +72,7 @@ requires keys for all three model providers.
 | `ALARM_PENALTY_COINS` | App API: No | `100` | Fixed allowed alarm-problem penalty, integer 1–1,000,000. |
 | `QUESTION_CORRECT_REWARD_COINS` | App API: No | `0` | Correct-answer reward, integer 0–1,000,000. Zero disables coin credits pending policy approval. |
 | `SOCIAL_AUTH_MODE` | App API: No | `disabled` | `disabled`, `mock`, or `live`; mock is forbidden in production. |
+| `EMAIL_DELIVERY_MODE` | App API: No | `disabled` | `disabled` or `mock`; mock is forbidden in production. No live email adapter exists yet. |
 | `APPLE_CLIENT_IDS` | App API: Live social | None | Comma-separated Apple bundle/service client IDs accepted as ID token audiences. |
 | `GOOGLE_CLIENT_IDS` | App API: Live social | None | Comma-separated Google OAuth client IDs accepted as ID token audiences. |
 | `NAVER_CLIENT_ID` | App API: Live social | None | Naver application client ID. |
@@ -117,6 +118,23 @@ Google credentials must contain the requested nonce; the chosen client OAuth flo
 must support nonce. List or remove methods with `/v1/users/me/accounts` and
 `DELETE /v1/users/me/accounts/{provider}`. Each user may link one account per provider;
 the last login method cannot be removed. Matching email never automatically links users.
+
+### Email and password
+
+Authenticated users may request a verification token with
+`POST /v1/auth/email/resend`, then submit it to `POST /v1/auth/email/verify`.
+`POST /v1/auth/password/reset/request` accepts an email and returns the same 202 for
+known and unknown addresses; only verified email accounts with a password are eligible.
+Complete a reset with `POST /v1/auth/password/reset`, or use the authenticated
+`POST /v1/auth/password/change`. Password changes and resets revoke all sessions.
+The existing name/password login does not require verified email.
+
+The in-memory mock email provider is for isolated development and tests only and
+has no mailbox endpoint; tests can inspect its messages through dependency injection.
+Production rejects mock mode. No live delivery provider is implemented, so with
+delivery disabled the API returns 503 when email delivery is needed. Email tokens
+are stored hashed, expire, and are single-use; real PostgreSQL behavior has not been
+tested in this workspace.
 
 ## Vercel deployment
 

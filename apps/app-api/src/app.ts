@@ -4,6 +4,8 @@ import { HttpError } from './lib/http-error.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { socialAccountRoutes, socialPublicRoutes } from './modules/auth/social-routes.js';
 import type { SocialService } from './modules/auth/social-service.js';
+import { emailProtectedRoutes, emailPublicRoutes } from './modules/auth/email-routes.js';
+import type { EmailService } from './modules/auth/email-service.js';
 import { createAuthenticateHook } from './modules/auth/authenticate.js';
 import type { AuthService } from './modules/auth/service.js';
 import { userRoutes } from './modules/users/routes.js';
@@ -25,6 +27,7 @@ interface BuildAppOptions {
     databaseCheck?: () => Promise<void>;
     authService?: AuthService;
     socialService?: SocialService;
+    emailService?: EmailService;
     userService?: UserService;
     alarmService?: AlarmService;
     questionService?: QuestionService;
@@ -150,11 +153,15 @@ export function buildApp(options: BuildAppOptions = {}) {
     if (options.socialService) {
         app.register(socialPublicRoutes, { prefix: '/v1', service: options.socialService });
     }
+    if (options.emailService) {
+        app.register(emailPublicRoutes, { prefix: '/v1', service: options.emailService });
+    }
 
     if (options.authService && options.userService) {
         const authService = options.authService;
         const userService = options.userService;
         const socialService = options.socialService;
+        const emailService = options.emailService;
         const alarmService = options.alarmService;
         const questionService = options.questionService;
         const coinService = options.coinService;
@@ -167,6 +174,9 @@ export function buildApp(options: BuildAppOptions = {}) {
             protectedApp.register(userRoutes, { service: userService });
             if (socialService) {
                 protectedApp.register(socialAccountRoutes, { prefix: '/v1', service: socialService });
+            }
+            if (emailService) {
+                protectedApp.register(emailProtectedRoutes, { prefix: '/v1', service: emailService });
             }
             if (alarmService) {
                 protectedApp.register(alarmRoutes, { prefix: '/v1', service: alarmService });

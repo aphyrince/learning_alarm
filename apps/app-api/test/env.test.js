@@ -23,6 +23,7 @@ test('App API config provides safe development defaults', () => {
             QUESTION_GENERATION_JOB_TTL_HOURS: 24,
             LOG_LEVEL: 'info',
             SOCIAL_AUTH_MODE: 'disabled',
+            EMAIL_DELIVERY_MODE: 'disabled',
         },
     );
 });
@@ -34,6 +35,7 @@ test('social authentication rejects production mock and incomplete live settings
         CRON_SECRET: 'c'.repeat(48),
     };
     assert.throws(() => loadConfig({ ...base, NODE_ENV: 'production', SOCIAL_AUTH_MODE: 'mock' }), /SOCIAL_AUTH_MODE/);
+    assert.throws(() => loadConfig({ ...base, NODE_ENV: 'production', EMAIL_DELIVERY_MODE: 'mock' }), /EMAIL_DELIVERY_MODE/);
     assert.throws(() => loadConfig({ ...base, SOCIAL_AUTH_MODE: 'live' }), /APPLE_CLIENT_IDS/);
 });
 
