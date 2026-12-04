@@ -17,6 +17,8 @@ import { revenueCatWebhookSchema } from './modules/payments/webhook.js';
 import { productInputSchema } from './modules/payments/product-admin.js';
 import { decisionSchema } from './modules/payments/refund-admin.js';
 import { recommendationInputSchema } from './modules/recommendations/schemas.js';
+import { questionPriceInputSchema } from './modules/recommendations/price-admin.js';
+import { preparationRequestSchema } from './modules/recommendations/preparations.js';
 
 const schema = (value: z.ZodType) =>
     z.toJSONSchema(value, { target: 'openapi-3.0' });
@@ -148,6 +150,8 @@ export const openApiDocument = {
             CreatePaymentRequest: schema(createPaymentBodySchema),
             CreateGenerationJobRequest: schema(createGenerationJobBodySchema),
             RecommendationRequest: schema(recommendationInputSchema),
+            QuestionPriceInput: schema(questionPriceInputSchema),
+            QuestionPreparationRequest: schema(preparationRequestSchema),
             Recommendation: recommendationSchema,
             Question: questionSchema,
             GenerationJob: generationJobSchema,
@@ -393,6 +397,20 @@ export const openApiDocument = {
                 responses: { '200': jsonResponse('Coin products.') },
             },
         },
+        '/v1/admin/question-request-price': {
+            get: {
+                tags: ['Coins'], summary: 'Read configured question request and penalty amounts (admin only)',
+                description: 'Configuration only; question prepayment is not yet implemented.',
+                security: bearer,
+                responses: { '200': jsonResponse('Configured amounts.'), '403': errorResponse },
+            },
+            put: {
+                tags: ['Coins'], summary: 'Update configured question request and penalty amounts (admin only)',
+                description: 'Configuration only; changes do not currently affect charges.',
+                security: bearer, requestBody: requestBody('QuestionPriceInput'),
+                responses: { '200': jsonResponse('Updated amounts.'), '400': errorResponse, '403': errorResponse },
+            },
+        },
         '/v1/store-coin-products': {
             get: {
                 tags: ['Coins'],
@@ -496,8 +514,9 @@ export const openApiDocument = {
         '/v1/question-recommendations': {
             post: {
                 tags: ['Questions'],
-                summary: 'Recommend an unseen question or queue generation',
-                description: 'Uses approximate AI-inferred topic tags, recent first attempts, and AI suitability checking. challengePercent controls the probability of trying a higher level. Custom difficulty requires customDifficulty and is not adapted. Reuse requestId to retry.',
+                summary: 'Legacy free question recommendation (disabled in production)',
+                description: 'Use /v1/question-preparations. This free legacy route is disabled when paid preparation is configured.',
+                deprecated: true,
                 security: bearer,
                 requestBody: requestBody('RecommendationRequest'),
                 responses: {
@@ -505,6 +524,30 @@ export const openApiDocument = {
                     '200': jsonResponse('Existing request replayed.', reference('Recommendation')),
                     '400': errorResponse, '409': errorResponse, '503': errorResponse,
                 },
+            },
+        },
+        '/v1/question-preparations': {
+            post: {
+                tags: ['Questions'],
+                summary: 'Prepay and prepare one question for a local alarm',
+                security: bearer,
+                requestBody: requestBody('QuestionPreparationRequest'),
+                responses: { '201': jsonResponse('Preparation status and current recommendation.'), '400': errorResponse, '409': errorResponse, '503': errorResponse },
+            },
+        },
+        '/v1/question-preparations/{localAlarmId}': {
+            get: {
+                tags: ['Questions'], summary: 'Read an alarm question preparation', security: bearer,
+                parameters: [{ name: 'localAlarmId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+                responses: { '200': jsonResponse('Preparation status and question.'), '404': errorResponse },
+            },
+            delete: {
+                tags: ['Questions'], summary: 'Cancel an unused preparation and refund its penalty', security: bearer,
+                parameters: [
+                    { name: 'localAlarmId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+                    { name: 'reason', in: 'query', schema: { type: 'string', enum: ['deleted', 'disabled', 'settings_changed'], default: 'deleted' } },
+                ],
+                responses: { '200': jsonResponse('Cancellation and refund result.'), '404': errorResponse, '409': errorResponse },
             },
         },
         '/v1/question-recommendations/{id}': {

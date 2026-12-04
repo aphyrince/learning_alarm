@@ -31,6 +31,21 @@ export const coinProducts = pgTable(
     ],
 );
 
+export const questionRequestPrices = pgTable(
+    'question_request_prices',
+    {
+        id: uuid('id').primaryKey().default(sql`'00000000-0000-4000-8000-000000000001'::uuid`),
+        price: integer('price').notNull(),
+        penalty: integer('penalty').notNull(),
+        updatedAt: updatedAt(),
+    },
+    (table) => [
+        check('question_request_prices_singleton', sql`${table.id} = '00000000-0000-4000-8000-000000000001'::uuid`),
+        check('question_request_prices_price_valid', sql`${table.price} >= 1 AND ${table.price} <= 1000000`),
+        check('question_request_prices_penalty_valid', sql`${table.penalty} >= 1 AND ${table.penalty} <= 1000000`),
+    ],
+);
+
 export const coinProductVersions = pgTable(
     'coin_product_versions',
     {

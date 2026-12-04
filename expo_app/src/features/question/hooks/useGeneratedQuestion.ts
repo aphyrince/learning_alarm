@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { randomUUID } from 'expo-crypto';
 import type Question from '../types/Question';
-import { RecommendationFailed, requestRecommendation } from '../api/recommendations';
+import { requestRecommendation } from '../api/recommendations';
 
 export function useGeneratedQuestion(
     alarmId: string | undefined, studyPrompt: string | undefined, difficulty: string | undefined,
     challengePercent: number, persistedRequestId?: string,
 ) {
     const [question, setQuestion] = useState<Question | null>(null);
+    const [preparationId, setPreparationId] = useState<string | undefined>();
     const [isError, setIsError] = useState(false);
     const [attempt, setAttempt] = useState(0);
     const request = useRef<{ key: string; id: string } | null>(null);
-    const terminal = useRef(false);
-    const [terminalError, setTerminalError] = useState(false);
 
     useEffect(() => {
         if (alarmId === undefined || studyPrompt === undefined || difficulty === undefined) return;
@@ -24,14 +23,15 @@ export function useGeneratedQuestion(
         const controller = new AbortController();
         setQuestion(null);
         setIsError(false);
-        setTerminalError(false);
-        terminal.current = false;
-        requestRecommendation({ requestId: request.current.id, studyPrompt, difficulty, challengePercent }, controller.signal)
-            .then((result) => { if (!controller.signal.aborted) setQuestion(result); })
+        requestRecommendation({ alarmId, requestId: request.current.id, studyPrompt, difficulty, challengePercent }, controller.signal)
+            .then((result) => {
+                if (!controller.signal.aborted) {
+                    setQuestion(result.question);
+                    setPreparationId(result.preparationId);
+                }
+            })
             .catch((error: unknown) => {
                 if (!controller.signal.aborted) {
-                    terminal.current = error instanceof RecommendationFailed;
-                    setTerminalError(terminal.current);
                     setIsError(true);
                 }
             });
@@ -39,9 +39,9 @@ export function useGeneratedQuestion(
     }, [alarmId, studyPrompt, difficulty, challengePercent, attempt, persistedRequestId]);
 
     const retry = useCallback(() => {
-        if (terminal.current && request.current && !persistedRequestId) request.current.id = randomUUID();
+        if (request.current && !persistedRequestId) request.current.id = randomUUID();
         setAttempt((value) => value + 1);
     }, [persistedRequestId]);
 
-    return { question, isError, isPending: !question && !isError, retry, terminalError };
+    return { question, preparationId, isError, isPending: !question && !isError, retry };
 }

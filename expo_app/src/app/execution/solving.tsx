@@ -19,6 +19,7 @@ import type { AttemptInput } from '@/features/question/api/attempts';
 import SelectionRow from '@/features/question/components/SelectionRow';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 import { ApiError } from '@/lib/api/request';
+import { useAlarmStore } from '@/features/alarm/hooks/useAlarmStore';
 import {
     completeOccurrence, getOccurrence, replaceGenerationRequest, saveQuestion, saveSelection, saveScore,
     saveSubmission, saveResult, restoreOutcome, type ExecutionOccurrence, type SavedScore,
@@ -96,7 +97,7 @@ export default function SolvingScreen() {
     useEffect(() => {
         if (!occurrenceId || !occurrence || occurrence.question || !generated.question) return;
         let active = true;
-        saveQuestion(occurrenceId, generated.question)
+        saveQuestion(occurrenceId, generated.question, generated.preparationId)
             .then((record) => { if (active) { setOccurrence(record); startedAt.current = record.startedAt ?? Date.now(); } })
             .catch((error: unknown) => { console.error(error); if (active) setOccurrenceError(true); });
         return () => { active = false; };
@@ -122,7 +123,7 @@ export default function SolvingScreen() {
             }
             const result: ExecutionResult = input.giveUp ? 'giveup' : score.isCorrect ? 'correct' : 'wrong';
             let deducted = 0;
-            if (result !== 'correct') {
+            if (result !== 'correct' && !occurrence?.preparationId) {
                 try {
                     await spend.mutateAsync({
                         amount: PENALTY_COINS,
@@ -146,6 +147,9 @@ export default function SolvingScreen() {
                 solveTime: input.solveTime,
                 deducted,
             };
+            if (occurrence?.preparationId) {
+                useAlarmStore.getState().enqueueQuestionPreparation(occurrence.userId, alarmId);
+            }
             if (occurrenceId) {
                 await saveResult(occurrenceId, outcome);
                 await completeOccurrence(occurrenceId);
@@ -165,6 +169,7 @@ export default function SolvingScreen() {
         const input: AttemptInput = {
             requestId: occurrence?.submissionRequestId ?? requestId.current,
             questionId: question.id,
+            ...(occurrence?.preparationId ? { preparationId: occurrence.preparationId } : {}),
             submittedAnswer: answer,
             ...(answer === null ? { giveUp: true } : {}),
             solvedAt: new Date(),
@@ -190,7 +195,7 @@ export default function SolvingScreen() {
 
     const retryQuestion = async () => {
         try {
-            if (occurrenceId && generated.terminalError) {
+            if (occurrenceId && generated.isError) {
                 if (!occurrence || retriedGeneration.current === occurrence.generationRequestId) return;
                 retriedGeneration.current = occurrence.generationRequestId;
                 setOccurrence(await replaceGenerationRequest(occurrenceId, randomUUID()));

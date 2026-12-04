@@ -26,6 +26,8 @@ import { refundAdminRoutes, type createRefundAdminService } from './modules/paym
 import { productAdminRoutes, type createProductAdminService } from './modules/payments/product-admin.js';
 import { recommendationRoutes } from './modules/recommendations/routes.js';
 import type { RecommendationService } from './modules/recommendations/service.js';
+import { questionPriceAdminRoutes, type createQuestionPriceService } from './modules/recommendations/price-admin.js';
+import { preparationRoutes, type PreparationService } from './modules/recommendations/preparations.js';
 
 interface BuildAppOptions {
     logger?: FastifyServerOptions['logger'];
@@ -40,6 +42,8 @@ interface BuildAppOptions {
     coinService?: CoinService;
     generationJobService?: GenerationJobService;
     recommendationService?: RecommendationService;
+    questionPriceService?: ReturnType<typeof createQuestionPriceService>;
+    preparationService?: PreparationService;
     serviceToken?: string;
     cronSecret?: string;
     revenueCatWebhook?: { authorization: string; service: RevenueCatWebhookService };
@@ -181,6 +185,8 @@ export function buildApp(options: BuildAppOptions = {}) {
         const coinService = options.coinService;
         const generationJobService = options.generationJobService;
         const recommendationService = options.recommendationService;
+        const questionPriceService = options.questionPriceService;
+        const preparationService = options.preparationService;
         const productService = options.productService;
         const refundAdminService = options.refundAdminService;
         const productAdminService = options.productAdminService;
@@ -221,10 +227,19 @@ export function buildApp(options: BuildAppOptions = {}) {
                 protectedApp.register(generationJobRoutes, {
                     prefix: '/v1',
                     service: generationJobService,
+                    paidOnly: preparationService !== undefined,
                 });
             }
             if (recommendationService) {
-                protectedApp.register(recommendationRoutes, { prefix: '/v1', service: recommendationService });
+                protectedApp.register(recommendationRoutes, {
+                    prefix: '/v1', service: recommendationService, paidOnly: preparationService !== undefined,
+                });
+            }
+            if (preparationService) {
+                protectedApp.register(preparationRoutes, { prefix: '/v1', service: preparationService });
+            }
+            if (questionPriceService) {
+                protectedApp.register(questionPriceAdminRoutes, { prefix: '/v1', service: questionPriceService });
             }
         });
     }

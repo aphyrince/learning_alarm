@@ -28,7 +28,7 @@ credentials, not against real providers or PostgreSQL.
 cd apps/app-api
 npm install
 Copy-Item .env.example .env
-# Replace the example DATABASE_URL in .env with your Neon pooled URL before migrate/dev.
+# Use a loopback PostgreSQL URL for local development or a Neon pooled URL for deployment.
 npm run db:generate
 npm run db:migrate
 npm run dev
@@ -36,8 +36,10 @@ npm test
 ```
 
 Default local address: `http://127.0.0.1:3001`.
-Set `DATABASE_URL` in `.env` to a real Neon pooled connection string before running
-the server or migrations. `db:generate` and tests do not connect to a database.
+Loopback PostgreSQL URLs (`localhost`, `127.0.0.1`, or `::1`) use the standard
+node-postgres driver; other PostgreSQL URLs use the Neon serverless driver. Use a
+Neon pooled connection string with `sslmode=require` in deployed environments.
+`db:generate` and tests do not connect to a database.
 
 ## AI Question API
 
@@ -67,7 +69,7 @@ requires keys for all three model providers.
 | `PORT` | No | App API `3001`; AI API `3002` | Listening port; integer from 1 to 65535. |
 | `LOG_LEVEL` | No | `info` | Pino level: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, or `silent`. |
 | `DATABASE_URL` | App API: Yes | None | PostgreSQL connection URL. Use Neon pooled endpoint and `sslmode=require` in deployed environments. |
-| `DATABASE_MAX_CONNECTIONS` | App API: No | `1` | Per-instance Neon pool size, integer 1–5. Keep low for serverless deployments. |
+| `DATABASE_MAX_CONNECTIONS` | App API: No | `1` | Per-instance PostgreSQL pool size, integer 1–5. Keep low for serverless deployments. |
 | `DATABASE_IDLE_TIMEOUT_MS` | App API: No | `10000` | Close idle pool connections after this many milliseconds, integer 1000–60000. |
 | `DATABASE_CONNECT_TIMEOUT_MS` | App API: No | `10000` | Connection timeout in milliseconds, integer 500–30000. |
 | `ALARM_PENALTY_COINS` | App API: No | `100` | Fixed allowed alarm-problem penalty, integer 1–1,000,000. |
@@ -86,6 +88,7 @@ requires keys for all three model providers.
 | `AI_QUESTION_API_URL` | App API: No | `http://127.0.0.1:3002` | AI Question API base URL used by the App API worker. |
 | `AI_QUESTION_API_TIMEOUT_MS` | App API: No | `120000` | App-to-AI request deadline in milliseconds, integer 1000–160000. |
 | `QUESTION_GENERATION_JOB_TTL_HOURS` | App API: No | `24` | Lifetime for queued generation jobs, integer 1–168. Expired and stale jobs fail instead of retrying to avoid duplicate provider charges. |
+
 | `AI_PROVIDER_MODE` | AI API: No | `mock` | `mock` or `live`; production must use `live`. |
 | `QUESTION_GENERATOR_PROVIDER` | AI API: No | `openai` | Writer model in live mode: `openai`, `anthropic`, or `gemini`. The other two providers review each candidate. |
 | `OPENAI_API_KEY` | AI API: Live mode | None | OpenAI provider key; required with the other two keys in live mode; server-side only. |
@@ -99,6 +102,34 @@ requires keys for all three model providers.
 | `AI_MAX_JOB_TOKENS` | AI API: No | `40000` | Per-generation aggregate reported token cap, integer 1000–100000. Requests fail closed when exceeded. |
 | `AI_MAX_CONCURRENT_PROVIDER_CALLS` | AI API: No | `6` | Per-process provider-call concurrency, integer 1–20; this is not a global Vercel quota. |
 | `AI_JOB_TIMEOUT_MS` | AI API: No | `100000` | Overall generation deadline, integer 5000–150000; set below the deployed function's maximum duration. |
+
+### Question preparation and pricing
+
+The migration `0007_jazzy_jean_grey.sql` initializes a request price and penalty
+of one coin each. An authenticated administrator can read or update both at
+`GET/PUT /v1/admin/question-request-price`; PUT accepts
+`{"price":1,"penalty":1,"reason":"..."}`
+and records the change in the admin audit log.
+The app requests a preparation when an enabled alarm is created or its prompt/
+difficulty changes, and requests the next preparation after a prepared question
+is submitted. `POST /v1/question-preparations` is idempotent and charges the
+configured request price plus penalty in one transaction. Matching open
+preparations are reused. Generation failure refunds both amounts; changing
+settings or cancelling a ready preparation refunds only the penalty, while
+disabling/deleting a still-pending unprovided preparation refunds both; a correct
+answer refunds the penalty in the same transaction as the idempotent attempt.
+Wrong answers and give-ups have no second penalty debit. `GET` polls a local
+alarm's preparation and `DELETE` cancels an unused preparation. The legacy free
+recommendation and generation-job creation routes are disabled by the deployed
+App API.
+
+`0008_dear_bloodaxe.sql` adds the preparation ledger and settings snapshot.
+Local alarm configuration remains device-stored; therefore offline edits and
+deletions cannot be synchronized/refunded until the client reconnects. Failed
+or insufficient-funds preparation does not roll back the saved alarm; the
+question is retried when the user enters solving. Refunds that would exceed the
+account's one-billion-coin limit fail transactionally and need a later retry
+after balance capacity is available.
 
 Unknown variables are ignored by current configuration. Never put secrets in Expo
 `EXPO_PUBLIC_*` variables or commit a local `.env` file.

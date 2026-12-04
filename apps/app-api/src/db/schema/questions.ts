@@ -146,6 +146,35 @@ export const questionRecommendations = pgTable(
     ],
 );
 
+export const questionPreparations = pgTable(
+    'question_preparations',
+    {
+        id: uuid('id').primaryKey().defaultRandom(),
+        userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+        localAlarmId: uuid('local_alarm_id').notNull(),
+        requestId: varchar('request_id', { length: 128 }).notNull(),
+        requestHash: varchar('request_hash', { length: 64 }).notNull(),
+        requestPrice: integer('request_price').notNull(),
+        penalty: integer('penalty').notNull(),
+        status: varchar('status', { length: 20 }).notNull().default('pending'),
+        recommendationId: uuid('recommendation_id').references(() => questionRecommendations.id, { onDelete: 'restrict' }),
+        createdAt: createdAt(),
+        updatedAt: updatedAt(),
+    },
+    (table) => [
+        unique('question_preparations_user_request_uq').on(table.userId, table.requestId),
+        uniqueIndex('question_preparations_open_alarm_uq')
+            .on(table.userId, table.localAlarmId)
+            .where(sql`${table.status} IN ('pending', 'ready')`),
+        uniqueIndex('question_preparations_recommendation_uq')
+            .on(table.recommendationId)
+            .where(sql`${table.recommendationId} IS NOT NULL`),
+        check('question_preparations_price_positive', sql`${table.requestPrice} > 0 AND ${table.penalty} > 0`),
+        check('question_preparations_status_valid', sql`${table.status} IN ('pending', 'ready', 'in_progress', 'settled', 'failed', 'cancelled')`),
+        check('question_preparations_ready_has_recommendation', sql`${table.status} NOT IN ('ready', 'in_progress', 'settled') OR ${table.recommendationId} IS NOT NULL`),
+    ],
+);
+
 export const alarmSessionStatusEnum = pgEnum('alarm_session_status', [
     'queued',
     'ready',

@@ -31,6 +31,9 @@ import { createProductAdminRepository, createProductAdminService } from './modul
 import { createRecommendationAiClient } from './modules/recommendations/ai-client.js';
 import { createRecommendationRepository } from './modules/recommendations/repository.js';
 import { createRecommendationService } from './modules/recommendations/service.js';
+import { createQuestionPriceRepository, createQuestionPriceService } from './modules/recommendations/price-admin.js';
+import { createPreparationPayments } from './modules/recommendations/preparation-payments.js';
+import { createPreparationService } from './modules/recommendations/preparations.js';
 
 async function start() {
     const config = loadConfig();
@@ -89,6 +92,16 @@ async function start() {
             ),
         };
     }
+    const recommendationRepository = createRecommendationRepository(database.db);
+    const recommendationService = createRecommendationService({
+        repository: recommendationRepository,
+        aiClient: createRecommendationAiClient({
+            baseUrl: config.AI_QUESTION_API_URL,
+            ...(config.AI_SERVICE_TOKEN === undefined ? {} : { serviceToken: config.AI_SERVICE_TOKEN }),
+            timeoutMs: config.AI_QUESTION_API_TIMEOUT_MS,
+        }),
+        jobTtlHours: config.QUESTION_GENERATION_JOB_TTL_HOURS,
+    });
     const app = buildApp({
         logLevel: config.LOG_LEVEL,
         databaseCheck: database.checkConnection,
@@ -107,6 +120,8 @@ async function start() {
         productService: createProductService(createProductRepository(database.db), config.REVENUECAT_MODE === 'sandbox'),
         refundAdminService: createRefundAdminService(createRefundAdminRepository(database.db)),
         productAdminService: createProductAdminService(createProductAdminRepository(database.db)),
+        questionPriceService: createQuestionPriceService(createQuestionPriceRepository(database.db)),
+        preparationService: createPreparationService(createPreparationPayments(database.db), recommendationService),
         generationJobService: createGenerationJobService({
             repository: generationJobRepository,
             aiClient: createAiQuestionClient({
@@ -118,15 +133,7 @@ async function start() {
             }),
             jobTtlHours: config.QUESTION_GENERATION_JOB_TTL_HOURS,
         }),
-        recommendationService: createRecommendationService({
-            repository: createRecommendationRepository(database.db),
-            aiClient: createRecommendationAiClient({
-                baseUrl: config.AI_QUESTION_API_URL,
-                ...(config.AI_SERVICE_TOKEN === undefined ? {} : { serviceToken: config.AI_SERVICE_TOKEN }),
-                timeoutMs: config.AI_QUESTION_API_TIMEOUT_MS,
-            }),
-            jobTtlHours: config.QUESTION_GENERATION_JOB_TTL_HOURS,
-        }),
+        recommendationService,
         ...(config.AI_SERVICE_TOKEN === undefined
             ? {}
             : { serviceToken: config.AI_SERVICE_TOKEN }),

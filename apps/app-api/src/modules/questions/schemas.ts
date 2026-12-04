@@ -22,6 +22,7 @@ export const listAttemptsQuerySchema = z
 export const createAttemptBodySchema = z
     .object({
         requestId: z.string().min(1).max(128).optional(),
+        preparationId: z.uuid().optional(),
         userId: z.uuid().optional(),
         questionId: z.uuid(),
         submittedAnswer: z.string().trim().min(1).max(2_000).nullable().optional(),

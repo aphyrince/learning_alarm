@@ -50,6 +50,20 @@
       "when": 1796356178183,
       "tag": "0006_odd_madame_web",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796372728979,
+      "tag": "0007_jazzy_jean_grey",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796374063318,
+      "tag": "0008_dear_bloodaxe",
+      "breakpoints": true
     }
   ]
 }

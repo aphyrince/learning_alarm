@@ -45,6 +45,7 @@ interface AlarmModule {
 const module = requireOptionalNativeModule<AlarmModule>('AlarmModule');
 
 export function usesNativeAlarm(): boolean {
+    if (!module) return false;
     return Platform.OS === 'android' ||
         (Platform.OS === 'ios' && Number.parseInt(String(Platform.Version), 10) >= 26);
 }

@@ -95,6 +95,35 @@ test('native stop and acknowledgement do not cancel repeating reservations', asy
     assert.equal((await scheduler.findFiredOneShotAlarms([alarm])).length, 0);
 });
 
+test('native alarm capability requires both a supported platform and the linked module', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../modules/alarm-module/src/index.ts'), 'utf8');
+    const code = ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+
+    const loadModule = (nativeModule, os, version) => {
+        const module = { exports: {} };
+        vm.runInNewContext(code, {
+            module,
+            exports: module.exports,
+            require(name) {
+                if (name === 'expo-modules-core') {
+                    return { requireOptionalNativeModule: () => nativeModule };
+                }
+                if (name === 'react-native') return { Platform: { OS: os, Version: version } };
+                throw new Error(`Unexpected dependency ${name}`);
+            },
+        });
+        return module.exports;
+    };
+
+    assert.equal(loadModule(null, 'android', 35).usesNativeAlarm(), false);
+    assert.equal(loadModule({}, 'android', 35).usesNativeAlarm(), true);
+    assert.equal(loadModule(null, 'ios', 26).usesNativeAlarm(), false);
+    assert.equal(loadModule({}, 'ios', 25).usesNativeAlarm(), false);
+    assert.equal(loadModule({}, 'ios', 26).usesNativeAlarm(), true);
+});
+
 test('removing disabled alarms is independent of permission to schedule new alarms', async () => {
     const { scheduler, calls } = setup({ exactAlarm: false });
     await scheduler.cancelMissingNativeAlarms([alarm, { ...alarm, id: 'b', isEnabled: false }]);
@@ -121,7 +150,12 @@ test('permission denial still reconciles deleted Android alarms in the sync hook
             addListener: () => ({ remove() {} }),
             getPermissions: async () => ({ supported: true, exactAlarm: denied !== 'exact', fullScreen: true }),
         };
-        const useAlarmStore = (selector) => selector({ alarmsByUser: { user: [alarm] } });
+        const storeState = {
+            alarmsByUser: { user: [alarm] },
+            pendingQuestionSyncByUser: { user: {} },
+        };
+        const useAlarmStore = (selector) => selector(storeState);
+        useAlarmStore.getState = () => storeState;
         const dependencies = {
             react: {
                 useEffect: (fn) => { fn(); },
@@ -137,8 +171,16 @@ test('permission denial still reconciles deleted Android alarms in the sync hook
             '../../../../modules/alarm-module/src': { usesNativeAlarm: () => true, getAlarmModule: () => native },
             '@/features/user/hooks/useUser': { useUser: () => ({ data: { id: 'user' }, isPending: false }) },
             '@/features/settings/hooks/useSettingStore': { useSettingStore: (selector) => selector({ notificationsEnabled: true }) },
-            './useAlarmStore': { useAlarmStore },
+            './useAlarmStore': {
+                useAlarmStore,
+                selectPendingQuestionSync: (state, userId) =>
+                    state.pendingQuestionSyncByUser[userId] ?? {},
+            },
             './useAlarmStoreHydrated': { useAlarmStoreHydrated: () => true },
+            '@/features/question/api/recommendations': {
+                cancelQuestionPreparation: async () => {},
+                queueQuestionPreparation: async () => {},
+            },
             '../notifications/scheduler': {
                 setupNotifications: async () => {},
                 cancelMissingNativeAlarms: async (alarms) => calls.push(['cancel', alarms.map((item) => item.id)]),

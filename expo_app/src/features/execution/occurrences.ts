@@ -29,6 +29,7 @@ const occurrenceSchema = z.object({
     dismissed: z.boolean(), updatedAt: z.number(),
     studyPrompt: z.string(), difficulty: z.string(), challengePercent: z.number(),
     generationRequestId: z.string().uuid(), submissionRequestId: z.string().uuid(),
+    preparationId: z.string().uuid().optional(),
     startedAt: z.number().optional(), completedAt: z.number().optional(),
     question: questionSchema.optional(), selected: z.string().nullable().optional(),
     submission: submissionSchema.optional(),
@@ -141,7 +142,7 @@ export function dismissOccurrence(occurrenceId: string): Promise<ExecutionOccurr
     });
 }
 
-export function saveQuestion(occurrenceId: string, question: Question): Promise<ExecutionOccurrence> {
+export function saveQuestion(occurrenceId: string, question: Question, preparationId?: string): Promise<ExecutionOccurrence> {
     return updateOccurrence(occurrenceId, (previous) => {
         const current = requireActive(previous);
         if (current.state !== 'solving') throw new Error('Occurrence is not solving.');
@@ -149,6 +150,7 @@ export function saveQuestion(occurrenceId: string, question: Question): Promise<
         const { answer: _answer, explanation: _explanation, ...safeQuestion } = question;
         return {
             ...current, question: { ...safeQuestion, createdAt: question.createdAt.toISOString() },
+            ...(preparationId === undefined ? {} : { preparationId }),
             startedAt: current.startedAt ?? Date.now(), updatedAt: Date.now(),
         };
     });

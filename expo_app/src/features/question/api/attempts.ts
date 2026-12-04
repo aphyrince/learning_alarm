@@ -7,6 +7,7 @@ export interface AttemptInput {
     submittedAnswer: string | null;
     giveUp?: boolean;
     requestId?: string;
+    preparationId?: string;
     solvedAt: Date;
     solveTime: number; // 초
 }

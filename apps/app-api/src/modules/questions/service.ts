@@ -28,6 +28,7 @@ export function createQuestionService(
                 .update(
                     JSON.stringify({
                         questionId: input.questionId,
+                        preparationId: input.preparationId ?? null,
                         submittedAnswer: input.submittedAnswer,
                         solvedAt: input.solvedAt ?? null,
                         solveTime: input.solveTime,
@@ -38,6 +39,7 @@ export function createQuestionService(
             const idempotencyKey = input.requestId ?? `legacy-${requestHash}`;
             const result = await repository.createAttempt(userId, {
                 questionId: input.questionId,
+                ...(input.preparationId === undefined ? {} : { preparationId: input.preparationId }),
                 submittedAnswer: input.submittedAnswer ?? null,
                 giveUp: input.giveUp === true,
                 solveTime: input.solveTime,
@@ -52,6 +54,9 @@ export function createQuestionService(
             }
             if (result.status === 'invalid_answer') {
                 throw new HttpError(400, 'INVALID_ANSWER', 'Submitted answer is not a valid selection.');
+            }
+            if (result.status === 'preparation_not_ready') {
+                throw new HttpError(409, 'PREPARATION_NOT_READY', 'Prepared question is no longer available.');
             }
             if (result.status === 'idempotency_conflict') {
                 throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Request ID was already used with different data.');

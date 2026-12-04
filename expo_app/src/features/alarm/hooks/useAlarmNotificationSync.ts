@@ -3,7 +3,7 @@ import { Alert, AppState, Linking, Platform } from 'react-native';
 import { getAlarmModule, usesNativeAlarm } from '../../../../modules/alarm-module/src';
 import { useUser } from '@/features/user/hooks/useUser';
 import { useSettingStore } from '@/features/settings/hooks/useSettingStore';
-import { useAlarmStore } from './useAlarmStore';
+import { selectPendingQuestionSync, useAlarmStore } from './useAlarmStore';
 import { useAlarmStoreHydrated } from './useAlarmStoreHydrated';
 import {
     cancelAllAlarmNotifications,
@@ -14,6 +14,7 @@ import {
     syncNotifications,
 } from '../notifications/scheduler';
 import type Alarm from '../types/Alarm';
+import { cancelQuestionPreparation, queueQuestionPreparation } from '@/features/question/api/recommendations';
 
 const noAlarms: Alarm[] = [];
 
@@ -24,6 +25,7 @@ export function useAlarmNotificationSync() {
     const { data: user, isPending } = useUser();
     const userId = user?.id ?? '';
     const alarms = useAlarmStore((state) => state.alarmsByUser[userId] ?? noAlarms);
+    const pendingQuestionSync = useAlarmStore((state) => selectPendingQuestionSync(state, userId));
     const notificationsEnabled = useSettingStore((state) => state.notificationsEnabled);
     const reconciledUser = useRef<string | null>(null);
     const warned = useRef(new Set<string>());
@@ -60,6 +62,33 @@ export function useAlarmNotificationSync() {
         let active = true;
         const run = async () => {
             if (!active) return;
+            for (const [alarmId, pending] of Object.entries(pendingQuestionSync)) {
+                if (!active) return;
+                const current = useAlarmStore.getState().pendingQuestionSyncByUser[userId]?.[alarmId];
+                if (!userId || current?.requestId !== pending.requestId) continue;
+                try {
+                    if (pending.action === 'cancel') {
+                        await cancelQuestionPreparation(alarmId, pending.reason);
+                    } else if (pending.alarm) {
+                        await cancelQuestionPreparation(alarmId, 'settings_changed');
+                        await queueQuestionPreparation({
+                            alarmId,
+                            requestId: pending.requestId,
+                            studyPrompt: pending.alarm.studyPrompt,
+                            difficulty: pending.alarm.difficulty,
+                            challengePercent: pending.alarm.challengePercent ?? 0,
+                        });
+                    }
+                    useAlarmStore.getState().clearQuestionSync(userId, alarmId, pending.requestId);
+                    warned.current.delete(`preparation:${alarmId}`);
+                } catch (error) {
+                    console.error('Alarm question preparation sync failed.', error);
+                    if (!warned.current.has(`preparation:${alarmId}`)) {
+                        warned.current.add(`preparation:${alarmId}`);
+                        Alert.alert('문제 준비 대기', '알람은 저장됐지만 문제 준비에 실패했어요. 코인 잔액과 네트워크를 확인해 주세요.');
+                    }
+                }
+            }
             if (!userId || !notificationsEnabled) {
                 reconciledUser.current = null;
                 await cancelAllAlarmNotifications();
@@ -121,8 +150,8 @@ export function useAlarmNotificationSync() {
             if (reconciledUser.current !== userId) {
                 reconciledUser.current = userId;
                 const fired = await findFiredOneShotAlarms(alarms);
-                const { toggleAlarm } = useAlarmStore.getState();
-                for (const id of fired) toggleAlarm(userId, id);
+                const { disableFiredOneShot } = useAlarmStore.getState();
+                for (const id of fired) disableFiredOneShot(userId, id);
                 if (fired.length > 0) return;
             }
 
@@ -138,5 +167,5 @@ export function useAlarmNotificationSync() {
             }
         });
         return () => { active = false; };
-    }, [hydrated, isPending, userId, alarms, notificationsEnabled, resume]);
+    }, [hydrated, isPending, userId, alarms, pendingQuestionSync, notificationsEnabled, resume]);
 }

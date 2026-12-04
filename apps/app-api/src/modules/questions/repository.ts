@@ -5,7 +5,7 @@ import {
     coinTransactions,
     questionAttemptRewards,
 } from '../../db/schema/coins.js';
-import { questionAttempts, questionRewardClaims, questions } from '../../db/schema/questions.js';
+import { questionAttempts, questionPreparations, questionRecommendations, questionRewardClaims, questions } from '../../db/schema/questions.js';
 import { HttpError } from '../../lib/http-error.js';
 import type { AttemptResponse, QuestionResponse } from './schemas.js';
 
@@ -18,6 +18,7 @@ interface NewAttempt {
     idempotencyKey: string;
     requestHash: string;
     rewardCoins: number;
+    preparationId?: string;
 }
 
 type AttemptResult =
@@ -25,6 +26,7 @@ type AttemptResult =
     | { status: 'replayed'; attempt: AttemptResponse }
     | { status: 'question_not_found' }
     | { status: 'invalid_answer' }
+    | { status: 'preparation_not_ready' }
     | { status: 'idempotency_conflict' };
 
 function toAttempt(row: {
@@ -188,6 +190,22 @@ export function createQuestionRepository(db: AppDatabase) {
                 if (!input.giveUp && (input.submittedAnswer === null || !question.selections.includes(input.submittedAnswer))) {
                     return { status: 'invalid_answer' };
                 }
+                const preparation = input.preparationId
+                    ? (await tx.select({
+                        id: questionPreparations.id,
+                        status: questionPreparations.status,
+                        penalty: questionPreparations.penalty,
+                        questionId: questionRecommendations.questionId,
+                    }).from(questionPreparations)
+                        .innerJoin(questionRecommendations, eq(questionPreparations.recommendationId, questionRecommendations.id))
+                        .where(and(
+                            eq(questionPreparations.id, input.preparationId),
+                            eq(questionPreparations.userId, userId),
+                        )).limit(1).for('update'))[0]
+                    : undefined;
+                if (input.preparationId && (!preparation || preparation.status !== 'ready' || preparation.questionId !== input.questionId)) {
+                    return { status: 'preparation_not_ready' };
+                }
 
                 const [created] = await tx
                     .insert(questionAttempts)
@@ -277,6 +295,28 @@ export function createQuestionRepository(db: AppDatabase) {
                                 coinTransactionId: transaction.id,
                             });
                         }
+                    }
+                    if (preparation) {
+                        if (!input.giveUp && input.submittedAnswer === question.answer) {
+                            const [account] = await tx.select({ balance: coinAccounts.balance })
+                                .from(coinAccounts).where(eq(coinAccounts.userId, userId)).limit(1).for('update');
+                            if (!account) throw new HttpError(404, 'COIN_ACCOUNT_NOT_FOUND', 'Coin account not found.');
+                            const balanceAfter = account.balance + preparation.penalty;
+                            if (balanceAfter > 1_000_000_000) {
+                                throw new HttpError(409, 'COIN_BALANCE_LIMIT', 'Coin balance limit reached.');
+                            }
+                            await tx.update(coinAccounts).set({ balance: balanceAfter, updatedAt: input.solvedAt })
+                                .where(eq(coinAccounts.userId, userId));
+                            await tx.insert(coinTransactions).values({
+                                userId, amount: preparation.penalty, type: 'refund',
+                                description: '문제 정답 페널티 환불',
+                                idempotencyKey: `preparation-correct:${preparation.id}`,
+                                sourceType: 'preparation_correct', sourceId: preparation.id, balanceAfter,
+                            });
+                        }
+                        await tx.update(questionPreparations)
+                            .set({ status: 'settled', updatedAt: input.solvedAt })
+                            .where(and(eq(questionPreparations.id, preparation.id), eq(questionPreparations.status, 'ready')));
                     }
                     return {
                         status: 'created',

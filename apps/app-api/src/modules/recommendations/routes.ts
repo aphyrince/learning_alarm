@@ -4,9 +4,10 @@ import { HttpError } from '../../lib/http-error.js';
 import { recommendationInputSchema, recommendationResponseSchema } from './schemas.js';
 import type { RecommendationService } from './service.js';
 
-export const recommendationRoutes: FastifyPluginAsync<{ service: RecommendationService }> = async (app, { service }) => {
+export const recommendationRoutes: FastifyPluginAsync<{ service: RecommendationService; paidOnly?: boolean }> = async (app, { service, paidOnly = false }) => {
     app.post('/question-recommendations', async (request, reply) => {
         if (!request.userId) throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+        if (paidOnly) throw new HttpError(410, 'PREPARATION_REQUIRED', 'Use the paid question-preparations endpoint.');
         const result = await service.create(request.userId, recommendationInputSchema.parse(request.body));
         return reply.code(result.created ? 201 : 200).send(recommendationResponseSchema.parse(result.recommendation));
     });
