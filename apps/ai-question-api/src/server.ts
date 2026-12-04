@@ -9,7 +9,9 @@ async function start() {
         ...(config.AI_SERVICE_TOKEN === undefined
             ? {}
             : { serviceToken: config.AI_SERVICE_TOKEN }),
-        generationService: createQuestionGenerationService(config),
+        generationService: createQuestionGenerationService(config, (event) => {
+            app.log.info({ diagnostic: event }, 'Question generation diagnostic');
+        }),
     });
 
     try {

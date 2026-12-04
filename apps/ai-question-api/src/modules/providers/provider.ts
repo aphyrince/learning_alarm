@@ -5,11 +5,16 @@ export type ProviderName = 'openai' | 'anthropic' | 'gemini' | 'mock';
 export interface ProviderUsage {
     inputTokens: number;
     outputTokens: number;
+    thinkingTokens?: number;
 }
 
 export interface ProviderResult {
     content: string;
     usage: ProviderUsage;
+    metadata?: {
+        finishReason: string;
+        contentTypes: string[];
+    };
 }
 
 export interface QuestionProvider {
@@ -33,6 +38,7 @@ export class ProviderError extends Error {
         readonly retryable: boolean,
         readonly statusCode?: number,
         readonly retryAfterMs?: number,
+        readonly diagnostics?: { finishReason: string; contentTypes: string[]; usage?: ProviderUsage },
     ) {
         super(`Provider ${provider} request failed.`);
         this.name = 'ProviderError';
@@ -45,6 +51,8 @@ export interface ProviderOptions {
     timeoutMs: number;
     maxOutputTokens: number;
     fetchImpl?: typeof fetch;
+    generationSystemPrompt?: string;
+    geminiThinkingLevel?: 'minimal';
 }
 
 export interface ProviderConfig {

@@ -9,6 +9,7 @@ import { buildApp as buildAppApi } from '../app-api/dist/app.js';
 import { createAiQuestionClient } from '../app-api/dist/modules/generation-jobs/ai-client.js';
 import { createGenerationJobService } from '../app-api/dist/modules/generation-jobs/service.js';
 import { HttpError } from '../app-api/dist/lib/http-error.js';
+import { createQ3cGenerationService } from '../app-api/scripts/q3c-pipeline.js';
 
 const serviceToken = 'integration-secret-token-'.padEnd(48, 'x');
 const userId = randomUUID();
@@ -203,6 +204,7 @@ test('upstream validation failure becomes a terminal safe job status', async (t)
             },
         },
     });
+
     const jobService = createGenerationJobService({
         repository: createMemoryJobRepository(),
         aiClient: createAiQuestionClient({
@@ -254,3 +256,53 @@ test('upstream validation failure becomes a terminal safe job status', async (t)
     assert.equal(status.json().status, 'failed');
 });
 
+test('Q-3C guarded providers run through both APIs and the worker without external access', async (t) => {
+    const candidate = {
+        topic: 'English vocabulary', prompt: studyPrompt,
+        question: 'Choose a synonym for brief.', selections: ['short', 'late', 'wide', 'tall'],
+        answer: 'short', explanation: 'Brief means short.', difficulty,
+    };
+    const review = {
+        correctness: 'pass', answerAlignment: 'pass', ambiguity: 'pass', difficultyFit: 'pass',
+        explanationCorrectness: 'pass', verdict: 'pass', reasonCodes: [],
+    };
+    const execution = createQ3cGenerationService(
+        { openai: 'mock', anthropic: 'mock', gemini: 'mock' },
+        async (url) => {
+            const body = String(url).includes('openai.com')
+                ? { choices: [{ message: { content: JSON.stringify(candidate) } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }
+                : String(url).includes('anthropic.com')
+                  ? { content: [{ type: 'text', text: JSON.stringify(review) }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }
+                  : { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(review) }] } }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 } };
+            return new Response(JSON.stringify(body), { status: 200 });
+        },
+    );
+    const aiApp = buildAiApp({ logger: false, serviceToken, generationService: execution.service });
+    const jobService = createGenerationJobService({
+        repository: createMemoryJobRepository(),
+        aiClient: createAiQuestionClient({
+            baseUrl: 'http://ai-question-api.test', serviceToken, timeoutMs: 1000,
+            fetchImpl: createInternalFetch(aiApp),
+        }),
+        jobTtlHours: 24,
+    });
+    const app = buildAppApi({
+        logger: false, serviceToken, generationJobService: jobService, ...createUserServices(),
+    });
+    t.after(async () => { await app.close(); await aiApp.close(); });
+    const accepted = await app.inject({
+        method: 'POST', url: '/v1/question-generation-jobs',
+        headers: { authorization: 'Bearer integration-user-token' },
+        payload: { alarmId, requestId: randomUUID() },
+    });
+    assert.equal(accepted.statusCode, 202);
+    const jobId = accepted.json().job.jobId;
+    const worked = await app.inject({
+        method: 'POST', url: '/internal/v1/question-generation-jobs/process',
+        headers: { 'x-service-token': serviceToken },
+    });
+    assert.deepEqual(worked.json(), { jobId, status: 'succeeded' });
+    assert.deepEqual(execution.guard.calls, { openai: 1, anthropic: 1, gemini: 1 });
+    assert.equal(execution.reviews.anthropic.verdict, 'pass');
+    assert.equal(execution.reviews.gemini.verdict, 'pass');
+});

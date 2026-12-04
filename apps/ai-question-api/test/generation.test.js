@@ -136,6 +136,6 @@ test('generation endpoint returns mock pipeline usage metadata without external 
     });
     assert.equal(response.statusCode, 200);
     assert.equal(response.json().generationAttempts, 1);
-    assert.equal(response.json().providerUsage.length, 4);
+    assert.equal(response.json().providerUsage.length, 3);
     assert.equal(response.json().question.prompt, request.studyPrompt);
 });

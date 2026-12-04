@@ -189,8 +189,9 @@ export function createGenerationJobRepository(db: AppDatabase) {
             return job ? toJobRow(job) : null;
         },
 
-        async claimNext(now: Date, staleAfter: Date): Promise<ClaimedGenerationJob | null> {
+        async claimNext(now: Date, staleAfter: Date, onlyJobId?: string): Promise<ClaimedGenerationJob | null> {
             return db.transaction(async (tx) => {
+                const jobScope = onlyJobId === undefined ? undefined : eq(questionGenerationJobs.id, onlyJobId);
                 await tx
                     .update(questionGenerationJobs)
                     .set({
@@ -202,6 +203,7 @@ export function createGenerationJobRepository(db: AppDatabase) {
                         and(
                             eq(questionGenerationJobs.status, 'queued'),
                             lt(questionGenerationJobs.expiresAt, now),
+                            jobScope,
                         ),
                     );
                 await tx
@@ -215,6 +217,7 @@ export function createGenerationJobRepository(db: AppDatabase) {
                         and(
                             eq(questionGenerationJobs.status, 'running'),
                             lt(questionGenerationJobs.updatedAt, staleAfter),
+                            jobScope,
                         ),
                     );
 
@@ -231,6 +234,7 @@ export function createGenerationJobRepository(db: AppDatabase) {
                         and(
                             eq(questionGenerationJobs.status, 'queued'),
                             gt(questionGenerationJobs.expiresAt, now),
+                            jobScope,
                         ),
                     )
                     .orderBy(asc(questionGenerationJobs.createdAt), asc(questionGenerationJobs.id))

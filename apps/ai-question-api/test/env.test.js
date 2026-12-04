@@ -9,9 +9,9 @@ test('AI Question API config provides safe development defaults', () => {
         PORT: 3002,
         AI_PROVIDER_MODE: 'mock',
         QUESTION_GENERATOR_PROVIDER: 'openai',
-        OPENAI_MODEL: 'gpt-4o-mini',
-        ANTHROPIC_MODEL: 'claude-3-5-haiku-latest',
-        GEMINI_MODEL: 'gemini-2.0-flash',
+        OPENAI_MODEL: 'gpt-6-luna',
+        ANTHROPIC_MODEL: 'claude-haiku-4-5-20251001',
+        GEMINI_MODEL: 'gemini-3.1-flash-lite',
         AI_PROVIDER_TIMEOUT_MS: 20000,
         AI_PROVIDER_MAX_OUTPUT_TOKENS: 2000,
         AI_MAX_JOB_TOKENS: 40000,
@@ -30,6 +30,17 @@ test('AI Question API config rejects invalid values without echoing them', () =>
             return true;
         },
     );
+});
+
+test('explicit model settings override defaults', () => {
+    const config = loadConfig({
+        OPENAI_MODEL: 'custom-openai',
+        ANTHROPIC_MODEL: 'custom-anthropic',
+        GEMINI_MODEL: 'custom-gemini',
+    });
+    assert.equal(config.OPENAI_MODEL, 'custom-openai');
+    assert.equal(config.ANTHROPIC_MODEL, 'custom-anthropic');
+    assert.equal(config.GEMINI_MODEL, 'custom-gemini');
 });
 
 test('AI Question API generation deadline cannot exceed its Vercel function maximum', () => {

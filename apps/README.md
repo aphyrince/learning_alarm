@@ -87,13 +87,13 @@ requires keys for all three model providers.
 | `AI_QUESTION_API_TIMEOUT_MS` | App API: No | `120000` | App-to-AI request deadline in milliseconds, integer 1000–160000. |
 | `QUESTION_GENERATION_JOB_TTL_HOURS` | App API: No | `24` | Lifetime for queued generation jobs, integer 1–168. Expired and stale jobs fail instead of retrying to avoid duplicate provider charges. |
 | `AI_PROVIDER_MODE` | AI API: No | `mock` | `mock` or `live`; production must use `live`. |
-| `QUESTION_GENERATOR_PROVIDER` | AI API: No | `openai` | Writer model in live mode: `openai`, `anthropic`, or `gemini`. All three providers independently review each candidate. |
+| `QUESTION_GENERATOR_PROVIDER` | AI API: No | `openai` | Writer model in live mode: `openai`, `anthropic`, or `gemini`. The other two providers review each candidate. |
 | `OPENAI_API_KEY` | AI API: Live mode | None | OpenAI provider key; required with the other two keys in live mode; server-side only. |
 | `ANTHROPIC_API_KEY` | AI API: Live mode | None | Anthropic provider key; required with the other two keys in live mode; server-side only. |
 | `GOOGLE_AI_API_KEY` | AI API: Live mode | None | Google Gemini provider key; required with the other two keys in live mode; server-side only. |
-| `OPENAI_MODEL` | AI API: No | `gpt-4o-mini` | Configurable OpenAI model ID. |
-| `ANTHROPIC_MODEL` | AI API: No | `claude-3-5-haiku-latest` | Configurable Anthropic model ID. |
-| `GEMINI_MODEL` | AI API: No | `gemini-2.0-flash` | Configurable Gemini model ID. |
+| `OPENAI_MODEL` | AI API: No | `gpt-6-luna` | Configurable OpenAI model ID. |
+| `ANTHROPIC_MODEL` | AI API: No | `claude-haiku-4-5-20251001` | Configurable Anthropic model ID. |
+| `GEMINI_MODEL` | AI API: No | `gemini-3.1-flash-lite` | Configurable Gemini model ID. |
 | `AI_PROVIDER_TIMEOUT_MS` | AI API: No | `20000` | Per-provider timeout, integer 1000–60000. |
 | `AI_PROVIDER_MAX_OUTPUT_TOKENS` | AI API: No | `2000` | Provider response cap, integer 128–8192. |
 | `AI_MAX_JOB_TOKENS` | AI API: No | `40000` | Per-generation aggregate reported token cap, integer 1000–100000. Requests fail closed when exceeded. |
@@ -102,6 +102,16 @@ requires keys for all three model providers.
 
 Unknown variables are ignored by current configuration. Never put secrets in Expo
 `EXPO_PUBLIC_*` variables or commit a local `.env` file.
+
+For `gpt-6-luna`, OpenAI requests use `max_completion_tokens`,
+`reasoning_effort: none` and strict role-specific JSON Schema output. Explicit
+model overrides retain the previous JSON-mode request behavior. Anthropic and Gemini
+requests use role-specific JSON schemas derived from the server's Zod schemas.
+Unsupported wire-schema constraints and cross-field rules remain enforced by the
+server after parsing. Gemini reported output usage includes thinking tokens when
+available, so the existing aggregate token budget includes them. Provider diagnostics
+contain only completion metadata, token counts, and sanitized validation issue paths
+and codes; they do not contain raw prompts or responses.
 
 ### RevenueCat sandbox (in progress)
 
@@ -298,8 +308,8 @@ Account deletion anonymizes the user record, revokes its sessions, and removes u
 settings. Coin history and other records are retained pending a product/legal retention
 decision; this behavior should be confirmed before production launch. The AI API
 intentionally has no database dependency. Its authenticated internal generation
-endpoint runs a strict JSON/Zod pipeline: one configured writer, three separate
-provider review calls, unanimous pass criteria, and at most one regeneration. It
+endpoint runs a strict JSON/Zod pipeline: one configured writer, two reviews from
+the other providers, unanimous pass criteria, and at most one regeneration. It
 rejects malformed or mismatched questions and invalid review output, retries transient
 provider failures once, enforces an aggregate reported-token cap, limits concurrent
 provider calls per process, and returns token usage metadata. Mock mode exercises the
@@ -328,6 +338,66 @@ repository root run:
 ```sh
 node --test apps/integration-tests/*.test.js
 ```
+
+### Q-3C single-run integration tool
+
+This opt-in tool uses the actual App API worker, repository and AI pipeline, with
+in-process Fastify routing and a local `pg` Drizzle driver rather than the Neon
+WebSocket driver. It does not start a server. It sends a synthetic English
+vocabulary question to OpenAI, Claude and Gemini and may incur charges.
+It is not a production or Neon deployment test.
+
+The tool rejects anything other than `TEST_DATABASE_URL` pointing to
+`127.0.0.1:5432/study_alarm_test`, including URL query options, and requires a
+username and password. It rejects a `DATABASE_URL` with the same database name
+or ambiguous query options. The database must already contain exactly the five
+matching Drizzle migration records; the tool never migrates or deletes data.
+The job-creation API and scoped claim run in one transaction, so other workers
+cannot observe the job while queued; the test worker processes the preclaimed job.
+It cannot expire, claim or complete other jobs. An advisory lock prevents
+concurrent Q-3C runs.
+
+Build both packages first. Only after approving live provider calls and test DB
+writes, run the following in PowerShell from the repository root:
+
+```powershell
+Set-Location apps\ai-question-api
+npm run build
+Set-Location ..\app-api
+npm run build
+$env:NODE_ENV = 'test'
+$env:Q3C_ALLOW_TEST_DATABASE = 'study_alarm_test'
+$env:Q3C_CONFIRM = 'RUN_ONCE'
+npm run test:integration:q3c
+Remove-Item Env:\Q3C_CONFIRM
+```
+
+The App API `.env` or process environment must provide `TEST_DATABASE_URL`,
+`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and `GOOGLE_AI_API_KEY` (or
+`GOOGLE_API_KEY`). Do not commit these values. Explicit model overrides must match
+the tool's fixed models. The guard allows one OpenAI generation, one Claude review
+and one Gemini review, without retries or regeneration. Its HTTPS transport does
+not follow redirects. Output caps are 1024, 512 and 512 respectively; Gemini's cap
+includes thinking and the test requests `thinkingLevel: minimal`, not a separate
+numeric thinking budget. The test only saves a question after both independent
+reviews pass.
+
+The optional `Q3C_OPENAI_MAX_REQUEST_BYTES`, `Q3C_ANTHROPIC_MAX_REQUEST_BYTES`,
+and `Q3C_GEMINI_MAX_REQUEST_BYTES` variables set individual UTF-8 request-body
+limits. Each defaults to 8192 bytes and accepts integers from 1 to 16384; invalid
+values generate a warning and use the default. The whole JSON body, including
+schemas, counts toward the limit. These byte limits are not token limits and do not
+guarantee a monetary spending cap; configure provider-side spending limits too.
+Usage-based estimates use published standard token prices for the three fixed models
+and report `unknown` if usage or a model price is missing. They are not actual
+charges and exclude tier, tax, caching and other billing differences.
+
+The tool leaves identifiable test user, session, alarm and job rows in the test
+database, plus a question only on success. A failure before job creation can leave
+the test user/session/alarm; a provider failure normally leaves a failed job; a
+database or process failure can leave a running job. No cleanup is automatic.
+The output omits secrets and includes safe identifiers, review results and usage.
+Successful readback observes the transaction commit; it does not test rollback.
 
 Migrations can be generated without Neon credentials. Applying migrations, starting App
 API, and a live database readiness check require a valid `DATABASE_URL`. No live Neon

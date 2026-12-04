@@ -11,7 +11,7 @@ export const generateQuestionRequestSchema = z
     })
     .strict();
 
-export const generatedQuestionSchema = z
+export const generatedQuestionShapeSchema = z
     .object({
         topic: z.string().trim().min(1).max(100),
         prompt: z.string().trim().min(1).max(50),
@@ -19,13 +19,18 @@ export const generatedQuestionSchema = z
         selections: z
             .array(z.string().trim().min(1).max(1_000))
             .min(2)
-            .max(8)
-            .refine((selections) => new Set(selections).size === selections.length),
+            .max(8),
         answer: z.string().trim().min(1).max(1_000),
         explanation: z.string().trim().min(1).max(8_000),
         difficulty: difficultySchema,
     })
-    .strict()
+    .strict();
+
+export const generatedQuestionSchema = generatedQuestionShapeSchema
+    .refine((question) => new Set(question.selections).size === question.selections.length, {
+        message: 'Selections must be distinct.',
+        path: ['selections'],
+    })
     .refine((question) => question.selections.includes(question.answer), {
         message: 'Answer must match exactly one selection.',
         path: ['answer'],

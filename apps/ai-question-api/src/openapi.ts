@@ -79,7 +79,7 @@ export const openApiDocument = {
                 },
                 responses: {
                     '200': {
-                        description: 'Structured question passed all three validator reviews.',
+                        description: 'Structured question passed both independent validator reviews.',
                         content: {
                             'application/json': {
                                 schema: { $ref: '#/components/schemas/GenerationResponse' },

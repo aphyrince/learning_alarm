@@ -7,6 +7,7 @@ import { createQuestionGenerationService } from '../dist/modules/generation/crea
 import { QuestionGenerationPipeline } from '../dist/modules/generation/pipeline.js';
 import { createMockProvider } from '../dist/modules/providers/mock.js';
 import { ProviderError } from '../dist/modules/providers/provider.js';
+import { validateQuestion, validateReview } from '../dist/modules/generation/output-validation.js';
 
 const request = {
     jobId: randomUUID(),
@@ -49,6 +50,9 @@ function makePipeline({
     maxJobTokens = 40000,
     maxConcurrentProviderCalls = 6,
     jobTimeoutMs = 5000,
+    onDiagnostic,
+    maxGenerationAttempts,
+    maxProviderAttempts,
 }) {
     return new QuestionGenerationPipeline({
         generator,
@@ -56,6 +60,9 @@ function makePipeline({
         maxJobTokens,
         maxConcurrentProviderCalls,
         jobTimeoutMs,
+        onDiagnostic,
+        maxGenerationAttempts,
+        maxProviderAttempts,
     });
 }
 
@@ -71,18 +78,18 @@ function makeValidator(name, evaluator = () => review) {
     };
 }
 
-test('pipeline returns only schema-valid questions after three passing reviews', async () => {
+test('pipeline returns only schema-valid questions after two passing reviews', async () => {
     const mock = createMockProvider();
     const result = await makePipeline({
         generator: mock,
-        validators: [mock, mock, mock],
+        validators: [mock, mock],
     }).generate(request);
 
     assert.equal(result.question.prompt, request.studyPrompt);
     assert.equal(result.question.difficulty, request.difficulty);
     assert.ok(result.question.selections.includes(result.question.answer));
     assert.equal(result.generationAttempts, 1);
-    assert.equal(result.providerUsage.filter((entry) => entry.role === 'validator').length, 3);
+    assert.equal(result.providerUsage.filter((entry) => entry.role === 'validator').length, 2);
     assert.equal(result.providerUsage.reduce((sum, entry) => sum + entry.inputTokens + entry.outputTokens, 0), 0);
 });
 
@@ -92,7 +99,64 @@ test('configured mock service executes the complete validation pipeline without 
 
     assert.equal(result.generationAttempts, 1);
     assert.equal(result.question.prompt, request.studyPrompt);
-    assert.equal(result.providerUsage.length, 4);
+    assert.equal(result.providerUsage.length, 3);
+});
+
+test('pipeline rejects self-review and duplicate or missing reviewers', () => {
+    const generator = makeValidator('openai');
+    const anthropic = makeValidator('anthropic');
+    const gemini = makeValidator('gemini');
+    for (const validators of [[generator, anthropic], [anthropic, anthropic], [gemini]]) {
+        assert.throws(() => makePipeline({ generator, validators }));
+    }
+    assert.doesNotThrow(() => makePipeline({ generator, validators: [anthropic, gemini] }));
+});
+
+test('single-attempt limits prevent retries and regeneration on errors or uncertain reviews', async () => {
+    let generatorCalls = 0;
+    let validatorCalls = 0;
+    const generator = {
+        ...makeValidator('openai'),
+        async generate() {
+            generatorCalls += 1;
+            return providerResult(question);
+        },
+    };
+    const validators = [
+        {
+            ...makeValidator('anthropic'),
+            async complete() {
+                validatorCalls += 1;
+                return providerResult({ ...review, correctness: 'uncertain', verdict: 'fail' });
+            },
+        },
+        {
+            ...makeValidator('gemini'),
+            async complete() {
+                validatorCalls += 1;
+                return providerResult(review);
+            },
+        },
+    ];
+    await assert.rejects(makePipeline({
+        generator, validators, maxGenerationAttempts: 1, maxProviderAttempts: 1,
+    }).generate(request), (error) => error.code === 'QUESTION_VALIDATION_FAILED');
+    assert.equal(generatorCalls, 1);
+    assert.equal(validatorCalls, 2);
+
+    let calls = 0;
+    const unavailable = {
+        ...generator,
+        async generate() {
+            calls += 1;
+            throw new ProviderError('openai', 'rate_limited', true, 429, 0);
+        },
+    };
+    await assert.rejects(makePipeline({
+        generator: unavailable, validators, maxGenerationAttempts: 1, maxProviderAttempts: 1,
+    }).generate(request), (error) => error.code === 'PROVIDER_REQUEST_FAILED');
+    assert.equal(calls, 1);
+    assert.equal(validatorCalls, 2);
 });
 
 test('pipeline regenerates malformed JSON or invalid question schema once', async () => {
@@ -118,7 +182,7 @@ test('pipeline regenerates malformed JSON or invalid question schema once', asyn
         const mock = createMockProvider();
         const result = await makePipeline({
             generator,
-            validators: [mock, mock, mock],
+            validators: [makeValidator('anthropic'), makeValidator('gemini')],
         }).generate(request);
 
         assert.equal(result.generationAttempts, 2);
@@ -143,13 +207,13 @@ test('pipeline retries a question after validation failure and accepts a passing
         name,
         async complete() {
             validationCount += 1;
-            return providerResult(validationCount <= 3 ? failedReview : review);
+            return providerResult(validationCount <= 2 ? failedReview : review);
         },
         async generate() {
             return providerResult(question);
         },
     });
-    const validators = [validator('openai'), validator('anthropic'), validator('gemini')];
+    const validators = [validator('anthropic'), validator('gemini')];
     const result = await makePipeline({ generator, validators }).generate(request);
 
     assert.equal(result.generationAttempts, 2);
@@ -183,7 +247,7 @@ test('pipeline fails closed after repeated disagreement between independent vali
     await assert.rejects(
         makePipeline({
             generator,
-            validators: [validator('openai'), validator('anthropic'), validator('gemini')],
+            validators: [validator('anthropic'), validator('gemini')],
         }).generate(request),
         (error) => error instanceof HttpError && error.code === 'QUESTION_VALIDATION_FAILED',
     );
@@ -209,7 +273,6 @@ test('pipeline stops after the regeneration limit when all validators reject bot
         makePipeline({
             generator,
             validators: [
-                rejectingValidator('openai'),
                 rejectingValidator('anthropic'),
                 rejectingValidator('gemini'),
             ],
@@ -238,7 +301,7 @@ test('pipeline retries a transient provider failure once', async () => {
     const mock = createMockProvider();
     const result = await makePipeline({
         generator,
-        validators: [mock, mock, mock],
+        validators: [makeValidator('anthropic'), makeValidator('gemini')],
     }).generate(request);
 
     assert.equal(calls, 2);
@@ -262,7 +325,7 @@ test('pipeline aborts provider work when the overall deadline expires', async ()
     await assert.rejects(
         makePipeline({
             generator,
-            validators: [mock, mock, mock],
+            validators: [makeValidator('anthropic'), makeValidator('gemini')],
             jobTimeoutMs: 10,
         }).generate(request),
         (error) => error instanceof HttpError && error.statusCode === 504,
@@ -283,7 +346,7 @@ test('pipeline fails closed when validator output is malformed or token budget i
     await assert.rejects(
         makePipeline({
             generator,
-            validators: [makeValidator('openai'), malformedValidator, makeValidator('gemini')],
+            validators: [malformedValidator, makeValidator('gemini')],
         }).generate(request),
         (error) => error instanceof HttpError && error.code === 'INVALID_VALIDATION_RESULT',
     );
@@ -297,9 +360,52 @@ test('pipeline fails closed when validator output is malformed or token budget i
     await assert.rejects(
         makePipeline({
             generator: expensiveGenerator,
-            validators: [makeValidator('openai'), makeValidator('anthropic'), makeValidator('gemini')],
+            validators: [makeValidator('anthropic'), makeValidator('gemini')],
             maxJobTokens: 1000,
         }).generate(request),
         (error) => error instanceof HttpError && error.code === 'TOKEN_BUDGET_EXCEEDED',
     );
+});
+
+test('question validation distinguishes JSON, schema, and semantic errors without returning content', () => {
+    assert.equal(validateQuestion(JSON.stringify(question), request).success, true);
+    assert.deepEqual(validateQuestion('{secret', request), {
+        success: false, failure: { type: 'json_parse_error' },
+    });
+    const invalid = validateQuestion(JSON.stringify({ ...question, question: 42 }), request);
+    assert.equal(invalid.failure.type, 'schema_validation_error');
+    assert.deepEqual(invalid.failure.issues, [{ path: 'question', code: 'invalid_type' }]);
+    assert.deepEqual(validateQuestion(JSON.stringify({ ...question, answer: 'missing' }), request).failure,
+        { type: 'semantic_validation_error', reason: 'answer_not_in_selections' });
+    assert.deepEqual(validateQuestion(JSON.stringify({ ...question, selections: ['short', 'short'] }), request).failure,
+        { type: 'semantic_validation_error', reason: 'duplicate_selections' });
+    assert.equal(validateReview('{').failure.type, 'json_parse_error');
+    assert.equal(validateReview('{"verdict":"pass"}').failure.type, 'schema_validation_error');
+});
+
+test('pipeline reports sanitized validation failures before regenerating', async () => {
+    const diagnostics = [];
+    let calls = 0;
+    const generator = {
+        name: 'anthropic',
+        async generate() {
+            calls += 1;
+            return calls === 1
+                ? { content: '{"question":"private"}', usage: { inputTokens: 1, outputTokens: 1 } }
+                : providerResult(question);
+        },
+        async complete() {
+            return providerResult(review);
+        },
+    };
+    const mock = createMockProvider();
+    await makePipeline({
+        generator,
+        validators: [makeValidator('openai'), makeValidator('gemini')],
+        onDiagnostic: (event) => diagnostics.push(event),
+    }).generate(request);
+    const failure = diagnostics.find((event) => event.type === 'validation_failure');
+    assert.equal(failure.failure.type, 'schema_validation_error');
+    assert.ok(failure.failure.issues.every((issue) => Object.keys(issue).sort().join(',') === 'code,path'));
+    assert.doesNotMatch(JSON.stringify(diagnostics), /private/);
 });

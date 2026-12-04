@@ -8,6 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node --env-file-if-exists=.env dist/server.js",
     "test": "npm run build && node --test test/*.test.js",
+    "test:integration:q3c": "node --env-file-if-exists=.env scripts/q3c.js",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env --import tsx src/db/migrate.ts",
     "db:check": "drizzle-kit check",
@@ -25,6 +26,7 @@
     "@types/node": "^26.6.5",
     "dotenv": "^18.0.10",
     "drizzle-kit": "^0.31.11",
+    "pg": "^8.16.3",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },
