@@ -1,0 +1,302 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+const ts = require('typescript');
+
+const source = fs.readFileSync(path.join(__dirname, '../src/features/alarm/notifications/scheduler.ts'), 'utf8');
+const js = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+
+const alarm = {
+    id: 'a', time: '07:30', repeatDays: [1, 3], isEnabled: true,
+    memo: 'study', studyPrompt: 'CS', difficulty: '보통',
+};
+
+function setup({ native = true, exactAlarm = true, syncFails = false } = {}) {
+    const calls = [];
+    const scheduled = new Set(['a', 'b']);
+    const nativeModule = {
+        getPermissions: async () => ({ supported: true, exactAlarm }),
+        syncAlarms: async (alarms) => {
+            if (syncFails) throw new Error('native sync failed');
+            calls.push(['sync', JSON.parse(JSON.stringify(alarms))]);
+        },
+        cancelMissingAlarms: async (ids) => {
+            calls.push(['cancelMissing', Array.from(ids)]);
+            for (const id of scheduled) if (!ids.includes(id)) scheduled.delete(id);
+        },
+        stopRinging: async (id) => calls.push(['stop', id]),
+        acknowledgeStop: async (id) => calls.push(['acknowledge', id]),
+    };
+    const notifications = {
+        SchedulableTriggerInputTypes: { WEEKLY: 'weekly', DATE: 'date' },
+        getAllScheduledNotificationsAsync: async () => [{ identifier: 'old:1' }],
+        cancelScheduledNotificationAsync: async (id) => calls.push(['cancel', id]),
+        dismissAllNotificationsAsync: async () => calls.push(['dismiss']),
+        scheduleNotificationAsync: async (input) => calls.push(['schedule', input.identifier]),
+    };
+    const module = { exports: {} };
+    const dependencies = {
+        'react-native': { Platform: { OS: native ? 'android' : 'ios' } },
+        'expo-notifications': notifications,
+        '../../../../modules/alarm-module/src': {
+            usesNativeAlarm: () => native,
+            getAlarmModule: () => nativeModule,
+        },
+        '../utils/time': {
+            parseTime: () => ({ hour: 7, minute: 30 }),
+            nextOccurrence: () => new Date('2030-01-01T07:30:00Z'),
+            nextAlarmDate: () => new Date('2030-01-01T07:30:00Z'),
+        },
+    };
+    vm.runInNewContext(js, {
+        module, exports: module.exports,
+        require: (name) => {
+            if (!(name in dependencies)) throw new Error(`Unexpected dependency ${name}`);
+            return dependencies[name];
+        },
+        Date, Set, Error,
+    });
+    return { scheduler: module.exports, calls, scheduled };
+}
+
+test('native sync migrates old notifications and schedules only enabled alarms', async () => {
+    const { scheduler, calls } = setup();
+    await scheduler.syncNotifications([alarm, { ...alarm, id: 'b', isEnabled: false }]);
+    assert.deepEqual(calls, [
+        ['sync', [{
+            id: 'a', title: 'study', hour: 7, minute: 30, weekdays: [1, 3],
+            enabled: true, state: 'scheduled', pendingStop: false,
+        }]],
+        ['cancel', 'old:1'],
+    ]);
+});
+
+test('missing exact permission preserves existing fallback notifications', async () => {
+    const { scheduler, calls } = setup({ exactAlarm: false });
+    await assert.rejects(scheduler.syncNotifications([alarm]), /알람 권한/);
+    assert.deepEqual(calls, []);
+});
+
+test('native scheduling failure does not cancel the old notifications', async () => {
+    const { scheduler, calls } = setup({ syncFails: true });
+    await assert.rejects(scheduler.syncNotifications([alarm]), /native sync failed/);
+    assert.deepEqual(calls, []);
+});
+
+test('native stop and acknowledgement do not cancel repeating reservations', async () => {
+    const { scheduler, calls } = setup();
+    await scheduler.stopRinging(alarm, alarm.id);
+    await scheduler.acknowledgeAlarmStop(alarm.id);
+    assert.deepEqual(calls, [['stop', 'a'], ['acknowledge', 'a']]);
+    assert.equal((await scheduler.findFiredOneShotAlarms([alarm])).length, 0);
+});
+
+test('removing disabled alarms is independent of permission to schedule new alarms', async () => {
+    const { scheduler, calls } = setup({ exactAlarm: false });
+    await scheduler.cancelMissingNativeAlarms([alarm, { ...alarm, id: 'b', isEnabled: false }]);
+    await assert.rejects(scheduler.syncNotifications([alarm]), /알람 권한/);
+    assert.deepEqual(calls, [['cancelMissing', ['a']]]);
+});
+
+test('repeating cancellation reconciliation is idempotent', async () => {
+    const { scheduler, calls, scheduled } = setup();
+    await scheduler.cancelMissingNativeAlarms([alarm]);
+    await scheduler.cancelMissingNativeAlarms([alarm]);
+    assert.deepEqual(calls, [['cancelMissing', ['a']], ['cancelMissing', ['a']]]);
+    assert.deepEqual([...scheduled], ['a']);
+});
+
+test('permission denial still reconciles deleted Android alarms in the sync hook', async () => {
+    const source = fs.readFileSync(path.join(__dirname, '../src/features/alarm/hooks/useAlarmNotificationSync.ts'), 'utf8');
+    const code = ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    for (const denied of ['exact', 'notifications']) {
+        const calls = [];
+        const native = {
+            addListener: () => ({ remove() {} }),
+            getPermissions: async () => ({ supported: true, exactAlarm: denied !== 'exact', fullScreen: true }),
+        };
+        const useAlarmStore = (selector) => selector({ alarmsByUser: { user: [alarm] } });
+        const dependencies = {
+            react: {
+                useEffect: (fn) => { fn(); },
+                useRef: (value) => ({ current: value }),
+                useState: (value) => [value, () => {}],
+            },
+            'react-native': {
+                Alert: { alert: () => {} },
+                AppState: { addEventListener: () => ({ remove() {} }) },
+                Linking: {},
+                Platform: { OS: 'android' },
+            },
+            '../../../../modules/alarm-module/src': { usesNativeAlarm: () => true, getAlarmModule: () => native },
+            '@/features/user/hooks/useUser': { useUser: () => ({ data: { id: 'user' }, isPending: false }) },
+            '@/features/settings/hooks/useSettingStore': { useSettingStore: (selector) => selector({ notificationsEnabled: true }) },
+            './useAlarmStore': { useAlarmStore },
+            './useAlarmStoreHydrated': { useAlarmStoreHydrated: () => true },
+            '../notifications/scheduler': {
+                setupNotifications: async () => {},
+                cancelMissingNativeAlarms: async (alarms) => calls.push(['cancel', alarms.map((item) => item.id)]),
+                ensureNotificationPermission: async () => denied !== 'notifications',
+                syncNotifications: async () => calls.push(['sync']),
+            },
+        };
+        const module = { exports: {} };
+        vm.runInNewContext(code, {
+            module, exports: module.exports, console,
+            require: (name) => {
+                if (!(name in dependencies)) throw new Error(`Unexpected dependency ${name}`);
+                return dependencies[name];
+            },
+        });
+        module.exports.useAlarmNotificationSync();
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(calls, [['cancel', ['a']]]);
+    }
+});
+
+test('a deleted alarm does not hide another pending alarm', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../src/features/alarm/hooks/useAlarmNotificationNavigation.ts'), 'utf8');
+    const code = ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const module = { exports: {} };
+    vm.runInNewContext(code, {
+        module, exports: module.exports, Set,
+        require: () => ({}),
+    });
+    const pending = [
+        { id: 'deleted', pendingStop: true },
+        { id: 'first', pendingStop: true },
+        { id: 'second', pendingStop: true },
+    ];
+    assert.equal(module.exports.selectAlarmToRecover(pending, new Set(['first', 'second'])).id, 'first');
+    assert.equal(module.exports.selectAlarmToRecover(pending, new Set(['second'])).id, 'second');
+    assert.equal(module.exports.selectAlarmToRecover(pending, new Set()), undefined);
+});
+
+test('iOS notification and its nag map to one occurrence, while the next week is distinct', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../src/features/alarm/hooks/useAlarmNotificationNavigation.ts'), 'utf8');
+    const code = ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const module = { exports: {} };
+    vm.runInNewContext(code, { module, exports: module.exports, require: () => ({}), Date });
+    const day = new Date(2026, 11, 6, 7, 30).getTime() / 1000;
+    const notification = (identifier, date) => ({ date, request: { identifier } });
+    const first = module.exports.fallbackOccurrence(notification('a:0', day), alarm);
+    const nag = module.exports.fallbackOccurrence(notification('a:nag-2', day + 120), alarm);
+    const next = module.exports.fallbackOccurrence(notification('a:0', day + 7 * 86400), alarm);
+    assert.equal(first.occurrenceId, nag.occurrenceId);
+    assert.notEqual(first.occurrenceId, next.occurrenceId);
+});
+
+test('solving recovery acknowledges the saved occurrence before navigation', async () => {
+    const source = fs.readFileSync(path.join(__dirname, '../src/features/alarm/hooks/useAlarmNotificationNavigation.ts'), 'utf8');
+    const code = ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const calls = [];
+    const native = {
+        getRingingAlarms: async () => [
+            { id: 'deleted', occurrenceId: 'old', state: 'stopped' },
+            { id: 'a', occurrenceId: 'one', state: 'stopped' },
+        ],
+        acknowledgeOccurrence: async (id) => calls.push(['ack', id]),
+        addListener: () => ({ remove() {} }),
+    };
+    const dependencies = {
+        react: { useEffect: (fn) => fn(), useRef: (value) => ({ current: value }), useState: (value) => [value, () => {}] },
+        'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
+        'expo-crypto': { randomUUID: () => 'random' },
+        'expo-notifications': { useLastNotificationResponse: () => null },
+        'expo-router': {
+            useRootNavigationState: () => ({ key: 'ready' }),
+            usePathname: () => '/',
+            useGlobalSearchParams: () => ({}),
+            router: { push: (route) => calls.push(['push', route.params.occurrenceId]) },
+        },
+        '../../../../modules/alarm-module/src': { usesNativeAlarm: () => true, getAlarmModule: () => native },
+        './useAlarms': { useAlarms: () => ({ alarms: [alarm], isReady: true }) },
+        './useAlarmStoreHydrated': { useAlarmStoreHydrated: () => true },
+        '@/features/execution/occurrences': {
+            listOccurrences: async () => [{ occurrenceId: 'one', alarmId: 'a', state: 'solving' }],
+        },
+        '@/features/execution/hooks/useExecutionStore': { useExecutionStore: (selector) => selector({ setOutcome() {} }) },
+        '@/features/user/hooks/useUser': { useUser: () => ({ data: { id: 'user' } }) },
+    };
+    const module = { exports: {} };
+    vm.runInNewContext(code, {
+        module, exports: module.exports, console,
+        require: (name) => {
+            if (!(name in dependencies)) throw new Error(`Unexpected dependency ${name}`);
+            return dependencies[name];
+        },
+    });
+    module.exports.useAlarmNotificationNavigation();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(calls, [['ack', 'one'], ['push', 'one']]);
+});
+
+test('a saved result is completed and restored before opening the result screen', async () => {
+    const source = fs.readFileSync(path.join(__dirname, '../src/features/alarm/hooks/useAlarmNotificationNavigation.ts'), 'utf8');
+    const code = ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const calls = [];
+    const record = { occurrenceId: 'one', alarmId: 'deleted', state: 'result_saved', result: {} };
+    const native = {
+        getRingingAlarms: async () => [],
+        addListener: () => ({ remove() {} }),
+    };
+    const dependencies = {
+        react: { useEffect: (fn) => fn(), useRef: (value) => ({ current: value }), useState: (value) => [value, () => {}] },
+        'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
+        'expo-crypto': { randomUUID: () => 'random' },
+        'expo-notifications': { useLastNotificationResponse: () => null },
+        'expo-router': {
+            useRootNavigationState: () => ({ key: 'ready' }), usePathname: () => '/',
+            useGlobalSearchParams: () => ({}),
+            router: { push: (route) => calls.push(['push', route.pathname, route.params.occurrenceId]) },
+        },
+        '../../../../modules/alarm-module/src': { usesNativeAlarm: () => true, getAlarmModule: () => native },
+        './useAlarms': { useAlarms: () => ({ alarms: [], isReady: true }) },
+        './useAlarmStoreHydrated': { useAlarmStoreHydrated: () => true },
+        '@/features/execution/occurrences': {
+            listOccurrences: async () => [record],
+            completeOccurrence: async (id) => calls.push(['complete', id]),
+            restoreOutcome: () => ({ alarmId: 'deleted' }),
+        },
+        '@/features/execution/hooks/useExecutionStore': {
+            useExecutionStore: (selector) => selector({ setOutcome: (result) => calls.push(['outcome', result.alarmId]) }),
+        },
+        '@/features/user/hooks/useUser': { useUser: () => ({ data: { id: 'user' } }) },
+    };
+    const module = { exports: {} };
+    vm.runInNewContext(code, {
+        module, exports: module.exports, console,
+        require: (name) => {
+            if (!(name in dependencies)) throw new Error(`Unexpected dependency ${name}`);
+            return dependencies[name];
+        },
+    });
+    module.exports.useAlarmNotificationNavigation();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(calls, [
+        ['complete', 'one'], ['outcome', 'deleted'], ['push', '/execution/completed', 'one'],
+    ]);
+});
+
+test('older iOS keeps notification scheduling and does not call native module', async () => {
+    const { scheduler, calls } = setup({ native: false });
+    await scheduler.syncNotifications([alarm]);
+    assert.equal(calls.filter(([kind]) => kind === 'schedule').length, 11);
+    assert.equal(calls.some(([kind]) => kind === 'sync'), false);
+    await scheduler.stopRinging(alarm, alarm.id);
+    assert.equal(calls.some(([kind]) => kind === 'dismiss'), true);
+});

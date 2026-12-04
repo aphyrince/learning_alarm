@@ -2,11 +2,12 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import type Alarm from '../types/Alarm';
 import { nextAlarmDate, nextOccurrence, parseTime } from '../utils/time';
+import { getAlarmModule, usesNativeAlarm, type NativeAlarm } from '../../../../modules/alarm-module/src';
 
 const CHANNEL_ID = 'alarm';
 const { WEEKLY, DATE } = Notifications.SchedulableTriggerInputTypes;
 
-// 사용자가 끌 때까지 계속 울리도록, 알람 시각 뒤로 1분 간격의 알림을 이어서 예약한다.
+// 알람 시각 뒤로 1분 간격의 추가 알림을 제한된 횟수만큼 예약한다.
 const NAG_COUNT = 9;
 const NAG_INTERVAL_MS = 60 * 1000;
 
@@ -37,6 +38,20 @@ export async function ensureNotificationPermission(): Promise<boolean> {
     if (!current.canAskAgain) return false;
 
     return (await Notifications.requestPermissionsAsync()).granted;
+}
+
+function toNativeAlarm(alarm: Alarm): NativeAlarm {
+    const { hour, minute } = parseTime(alarm.time);
+    return {
+        id: alarm.id,
+        title: alarm.memo || '학습 알람',
+        hour,
+        minute,
+        weekdays: alarm.repeatDays,
+        enabled: alarm.isEnabled,
+        state: 'scheduled',
+        pendingStop: false,
+    };
 }
 
 // 알람 하나가 여러 요일에 걸쳐 예약되므로 "알람ID:요일"을 식별자로 쓴다.
@@ -110,6 +125,16 @@ async function scheduleNags(alarm: Alarm) {
 // 예약된 알림을 현재 알람 목록과 일치시킨다. 사라진 알람의 알림은 취소한다.
 // 반복하지 않는 알람은 이미 예약돼 있으면 유지한다(새로 예약하면 다음 날로 밀리기 때문).
 export async function syncNotifications(alarms: Alarm[]) {
+    if (usesNativeAlarm()) {
+        const native = getAlarmModule();
+        const permissions = await native.getPermissions();
+        if (!permissions.supported || !permissions.exactAlarm) {
+            throw new Error('정확한 알람 권한을 확인해 주세요.');
+        }
+        await native.syncAlarms(alarms.filter((alarm) => alarm.isEnabled).map(toNativeAlarm));
+        await cancelLegacyAlarmNotifications();
+        return;
+    }
     const existing = await scheduledIdentifiers();
     const enabled = alarms.filter((alarm) => alarm.isEnabled);
     const keep = new Set(
@@ -130,9 +155,19 @@ export async function syncNotifications(alarms: Alarm[]) {
     }
 }
 
+export async function cancelMissingNativeAlarms(alarms: Alarm[]) {
+    await getAlarmModule().cancelMissingAlarms(
+        alarms.filter((alarm) => alarm.isEnabled).map((alarm) => alarm.id),
+    );
+}
+
 // 알람을 껐을 때: 이어지는 알림과 알림창에 남은 알림을 지운다.
 // 반복 알람은 다음 울림을 위해 이어지는 알림을 다시 예약한다.
 export async function stopRinging(alarm: Alarm | undefined, alarmId: string) {
+    if (usesNativeAlarm()) {
+        await getAlarmModule().stopRinging(alarmId);
+        return;
+    }
     for (const identifier of await scheduledIdentifiers()) {
         if (identifier.startsWith(nagPrefixOf(alarmId))) {
             await Notifications.cancelScheduledNotificationAsync(identifier);
@@ -143,14 +178,24 @@ export async function stopRinging(alarm: Alarm | undefined, alarmId: string) {
     if (alarm?.isEnabled && alarm.repeatDays.length > 0) await scheduleNags(alarm);
 }
 
-export async function cancelAllAlarmNotifications() {
+async function cancelLegacyAlarmNotifications() {
     for (const identifier of await scheduledIdentifiers()) {
         await Notifications.cancelScheduledNotificationAsync(identifier);
     }
 }
 
+export async function cancelAllAlarmNotifications() {
+    if (usesNativeAlarm()) await getAlarmModule().syncAlarms([]);
+    await cancelLegacyAlarmNotifications();
+}
+
+export async function acknowledgeAlarmStop(alarmId: string) {
+    if (usesNativeAlarm()) await getAlarmModule().acknowledgeStop(alarmId);
+}
+
 // 앱을 켰을 때 예약돼 있지 않은 한 번짜리 알람(이미 울렸거나 지난 알람) ID 목록.
 export async function findFiredOneShotAlarms(alarms: Alarm[]): Promise<string[]> {
+    if (usesNativeAlarm()) return [];
     const existing = await scheduledIdentifiers();
 
     return alarms

@@ -12,10 +12,12 @@
       "bundleIdentifier": "com.ahnjeongho01.learningalarmapp",
       "usesAppleSignIn": true,
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSAlarmKitUsageDescription": "예약한 학습 알람을 정확한 시간에 울리기 위해 사용합니다."
       }
     },
     "android": {
+      "package": "com.ahnjeongho01.learningalarmapp",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

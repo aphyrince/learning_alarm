@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { usesNativeAlarm } from '../../../../modules/alarm-module/src';
 import { Check } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
 import cn from '@/lib/utils/cn';
@@ -112,6 +113,11 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
                         ))}
                     </View>
                 </Field>
+                <Text className='text-foreground-secondary'>
+                    {usesNativeAlarm()
+                        ? '알람 권한을 허용해야 예약할 수 있습니다. 기기 설정에 따라 알람 표시가 제한될 수 있습니다.'
+                        : '이 기기에서는 알림을 사용하므로 소리와 진동의 지속 재생을 보장하지 않습니다.'}
+                </Text>
                 <Field label='문제 주제'>
                     <TextInput
                         className={inputStyle}

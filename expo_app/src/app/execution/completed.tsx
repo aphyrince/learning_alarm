@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCoinBalance } from '@/features/coin/hooks/useCoin';
 import { useExecutionStore } from '@/features/execution/hooks/useExecutionStore';
 import { usePreventBack } from '@/features/execution/hooks/usePreventBack';
@@ -9,6 +9,7 @@ import { formatSolveTime } from '@/features/question/utils/attempts';
 import InfoRow from '@/shared/InfoRow';
 import PageHeader from '@/shared/PageHeader';
 import PageLayout from '@/shared/PageLayout';
+import { acknowledgeResult } from '@/features/execution/occurrences';
 
 const titles = {
     correct: '정답이에요!',
@@ -21,10 +22,22 @@ export default function CompletedScreen() {
     const outcome = useExecutionStore((state) => state.outcome);
     const clear = useExecutionStore((state) => state.clear);
     const balance = useCoinBalance();
+    const { occurrenceId } = useLocalSearchParams<{ occurrenceId?: string }>();
+    const [error, setError] = useState(false);
+    const [closing, setClosing] = useState(false);
 
-    const goHome = () => {
-        clear();
-        router.replace('/');
+    const goHome = async () => {
+        if (closing) return;
+        setClosing(true);
+        try {
+            if (occurrenceId) await acknowledgeResult(occurrenceId);
+            clear();
+            router.replace('/');
+        } catch (error) {
+            console.error(error);
+            setError(true);
+            setClosing(false);
+        }
     };
 
     // 결과가 없으면(앱 재시작 등) 홈으로 돌려보낸다.
@@ -38,8 +51,9 @@ export default function CompletedScreen() {
 
     return (
         <PageLayout>
-            <PageHeader text='결과' onClose={goHome} />
+            <PageHeader text='결과' onClose={() => void goHome()} />
             <ScrollView contentContainerClassName='gap-4 pb-8'>
+                {error ? <Text className='text-danger'>결과 확인을 저장하지 못했어요. 다시 시도해 주세요.</Text> : null}
                 <Text
                     className={
                         result === 'correct'

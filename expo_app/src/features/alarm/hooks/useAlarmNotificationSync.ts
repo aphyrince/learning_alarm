@@ -1,10 +1,13 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, AppState, Linking, Platform } from 'react-native';
+import { getAlarmModule, usesNativeAlarm } from '../../../../modules/alarm-module/src';
 import { useUser } from '@/features/user/hooks/useUser';
 import { useSettingStore } from '@/features/settings/hooks/useSettingStore';
 import { useAlarmStore } from './useAlarmStore';
 import { useAlarmStoreHydrated } from './useAlarmStoreHydrated';
 import {
     cancelAllAlarmNotifications,
+    cancelMissingNativeAlarms,
     ensureNotificationPermission,
     findFiredOneShotAlarms,
     setupNotifications,
@@ -23,6 +26,28 @@ export function useAlarmNotificationSync() {
     const alarms = useAlarmStore((state) => state.alarmsByUser[userId] ?? noAlarms);
     const notificationsEnabled = useSettingStore((state) => state.notificationsEnabled);
     const reconciledUser = useRef<string | null>(null);
+    const warned = useRef(new Set<string>());
+    const queue = useRef<Promise<void>>(Promise.resolve());
+    const [resume, setResume] = useState(0);
+
+    useEffect(() => {
+        const subscription = AppState.addEventListener('change', (state) => {
+            if (state === 'active') setResume((value) => value + 1);
+        });
+        return () => subscription.remove();
+    }, []);
+
+    useEffect(() => {
+        if (!usesNativeAlarm()) return;
+        try {
+            const subscription = getAlarmModule().addListener('onAlarmStateChanged', () => {
+                setResume((value) => value + 1);
+            });
+            return () => subscription.remove();
+        } catch (error) {
+            console.error(error);
+        }
+    }, []);
 
     useEffect(() => {
         setupNotifications().catch(console.error);
@@ -32,13 +57,64 @@ export function useAlarmNotificationSync() {
         // 저장소나 사용자 정보를 읽기 전에 동기화하면 예약된 알림이 모두 지워진다.
         if (!hydrated || isPending) return;
 
+        let active = true;
         const run = async () => {
+            if (!active) return;
             if (!userId || !notificationsEnabled) {
                 reconciledUser.current = null;
                 await cancelAllAlarmNotifications();
                 return;
             }
-            if (!(await ensureNotificationPermission())) return;
+            if (usesNativeAlarm()) {
+                let native: ReturnType<typeof getAlarmModule>;
+                try {
+                    native = getAlarmModule();
+                } catch (error) {
+                    console.error(error);
+                    if (!warned.current.has('module')) {
+                        warned.current.add('module');
+                        Alert.alert('알람 모듈 없음', '네이티브 알람을 사용하려면 Development Build를 설치해 주세요.');
+                    }
+                    return;
+                }
+                if (!active) return;
+                if (Platform.OS === 'android') await cancelMissingNativeAlarms(alarms);
+                if (!active) return;
+                if (Platform.OS === 'ios') await native.requestPermissions();
+                const permission = await native.getPermissions();
+                if (!permission.supported) throw new Error('이 기기에서 네이티브 알람을 사용할 수 없습니다.');
+                if (!permission.exactAlarm) {
+                    if (!warned.current.has('exact')) {
+                        warned.current.add('exact');
+                        Alert.alert('알람 권한 필요', '정확한 시각에 알람을 울리려면 알람 권한을 허용해 주세요.', [
+                            { text: '나중에', style: 'cancel' },
+                            { text: '설정', onPress: () => {
+                                const open = Platform.OS === 'android' ? native.requestPermissions() : Linking.openSettings();
+                                void open.catch(console.error);
+                            } },
+                        ]);
+                    }
+                    return;
+                }
+                if (Platform.OS === 'android' && !(await ensureNotificationPermission())) {
+                    if (!warned.current.has('notifications')) {
+                        warned.current.add('notifications');
+                        Alert.alert('알림 권한 필요', '알람을 확인하고 끄려면 알림을 허용해 주세요.', [
+                            { text: '나중에', style: 'cancel' },
+                            { text: '설정', onPress: () => void Linking.openSettings().catch(console.error) },
+                        ]);
+                    }
+                    return;
+                }
+                if (Platform.OS === 'android' && !permission.fullScreen && !warned.current.has('fullScreen')) {
+                    warned.current.add('fullScreen');
+                    Alert.alert('전체 화면 알람', '전체 화면 알람이 허용되지 않아 일반 알림으로 표시됩니다.', [
+                        { text: '나중에', style: 'cancel' },
+                        { text: '설정', onPress: () => void native.openFullScreenSettings().catch(console.error) },
+                    ]);
+                }
+            } else if (!(await ensureNotificationPermission())) return;
+            if (!active) return;
 
             // 앱을 켠 직후 한 번만, 이미 울린 한 번짜리 알람을 끈다.
             // 끈 알람이 있으면 알람 목록이 바뀌어 effect가 다시 실행되므로 그때 동기화한다.
@@ -51,8 +127,16 @@ export function useAlarmNotificationSync() {
             }
 
             await syncNotifications(alarms);
+            warned.current.delete('sync');
         };
 
-        run().catch(console.error);
-    }, [hydrated, isPending, userId, alarms, notificationsEnabled]);
+        queue.current = queue.current.then(run).catch((error: unknown) => {
+            console.error(error);
+            if (!warned.current.has('sync')) {
+                warned.current.add('sync');
+                Alert.alert('알람 예약 실패', '알람을 예약하지 못했습니다. 권한과 기기 설정을 확인해 주세요.');
+            }
+        });
+        return () => { active = false; };
+    }, [hydrated, isPending, userId, alarms, notificationsEnabled, resume]);
 }

@@ -21,7 +21,7 @@ interface ExecutionState {
     clear: () => void;
 }
 
-// solving에서 completed로 결과를 넘기는 메모리 전용 저장소. 정답이 들어 있으므로 기기에 저장하지 않는다.
+// 결과 화면에 전달하는 메모리 상태. 발생 건 결과의 영속 저장은 occurrences에서 관리한다.
 export const useExecutionStore = create<ExecutionState>((set) => ({
     outcome: null,
     setOutcome: (outcome) => set({ outcome }),

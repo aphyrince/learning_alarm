@@ -12,26 +12,39 @@ import {
     useExecutionStore,
 } from '@/features/execution/hooks/useExecutionStore';
 import { usePreventBack } from '@/features/execution/hooks/usePreventBack';
+import { useUser } from '@/features/user/hooks/useUser';
 import { useGeneratedQuestion } from '@/features/question/hooks/useGeneratedQuestion';
 import { useQuestionAttempt } from '@/features/question/hooks/useQuestionAttempt';
 import type { AttemptInput } from '@/features/question/api/attempts';
-import type QuestionAttempt from '@/features/question/types/QuestionAttempt';
 import SelectionRow from '@/features/question/components/SelectionRow';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 import { ApiError } from '@/lib/api/request';
+import {
+    completeOccurrence, getOccurrence, replaceGenerationRequest, saveQuestion, saveSelection, saveScore,
+    saveSubmission, saveResult, restoreOutcome, type ExecutionOccurrence, type SavedScore,
+} from '@/features/execution/occurrences';
 
 export default function SolvingScreen() {
     usePreventBack();
-    const { alarmId } = useLocalSearchParams<{ alarmId: string }>();
+    const { alarmId, occurrenceId } = useLocalSearchParams<{ alarmId: string; occurrenceId?: string }>();
     const hydrated = useAlarmStoreHydrated();
     const { alarms } = useAlarms();
     const alarm = alarms.find((item) => item.id === alarmId);
-    const { question, isError, isPending, retry } = useGeneratedQuestion(
-        hydrated ? alarmId : undefined,
-        hydrated ? alarm?.studyPrompt ?? '' : undefined,
-        hydrated ? alarm?.difficulty ?? '' : undefined,
-        alarm?.challengePercent ?? 0,
+    const userId = useUser().data?.id;
+    const [occurrence, setOccurrence] = useState<ExecutionOccurrence | null>(null);
+    const [occurrenceError, setOccurrenceError] = useState(false);
+    const [savingSelection, setSavingSelection] = useState(false);
+    const selectionSaving = useRef(false);
+    const generated = useGeneratedQuestion(
+        hydrated && (!occurrenceId || (occurrence && !occurrence.question)) ? alarmId : undefined,
+        occurrenceId ? occurrence?.studyPrompt : hydrated ? alarm?.studyPrompt ?? '' : undefined,
+        occurrenceId ? occurrence?.difficulty : hydrated ? alarm?.difficulty ?? '' : undefined,
+        occurrenceId ? occurrence?.challengePercent ?? 0 : alarm?.challengePercent ?? 0,
+        occurrenceId ? occurrence?.generationRequestId : undefined,
     );
+    const question = occurrenceId
+        ? occurrence?.question && { ...occurrence.question, createdAt: new Date(occurrence.question.createdAt) }
+        : generated.question;
     const { submit } = useQuestionAttempt();
     const spend = useSpendCoin();
     const setOutcome = useExecutionStore((state) => state.setOutcome);
@@ -39,16 +52,59 @@ export default function SolvingScreen() {
     const [selected, setSelected] = useState<string | null>(null);
     const [pending, setPending] = useState<AttemptInput | null>(null);
     const pendingRef = useRef<AttemptInput | null>(null);
-    const scored = useRef<QuestionAttempt | null>(null);
+    const scored = useRef<SavedScore | null>(null);
     const processingRef = useRef(false);
     const [processing, setProcessing] = useState(false);
     const [submitFailed, setSubmitFailed] = useState(false);
     const startedAt = useRef(Date.now());
     const requestId = useRef(randomUUID());
+    const retriedGeneration = useRef<string | null>(null);
 
     useEffect(() => {
-        if (question) startedAt.current = Date.now();
-    }, [question]);
+        if (!occurrenceId || !hydrated || !userId) return;
+        let active = true;
+        getOccurrence(occurrenceId).then(async (record) => {
+            if (!active) return;
+            if (!record || record.alarmId !== alarmId || record.userId !== userId) throw new Error('Invalid solving occurrence.');
+            if (record.state === 'result_saved' || record.state === 'completed') {
+                if (!record.result || record.resultViewedAt) {
+                    router.replace('/');
+                    return;
+                }
+                if (record.state === 'result_saved') await completeOccurrence(occurrenceId);
+                if (active) {
+                    setOutcome(restoreOutcome(record));
+                    router.replace({ pathname: '/execution/completed', params: { occurrenceId } });
+                }
+                return;
+            }
+            if (!['solving', 'submitting', 'submitted'].includes(record.state) || record.dismissed) throw new Error('Invalid solving occurrence.');
+            setOccurrence(record);
+            scored.current = record.scored ?? null;
+            setSelected(record.selected ?? null);
+            if (record.startedAt) startedAt.current = record.startedAt;
+            if (record.submission) {
+                const input = { ...record.submission, solvedAt: new Date(record.submission.solvedAt) };
+                pendingRef.current = input;
+                setPending(input);
+                setSubmitFailed(true);
+            }
+        }).catch((error: unknown) => { console.error(error); if (active) setOccurrenceError(true); });
+        return () => { active = false; };
+    }, [occurrenceId, hydrated, alarmId, userId, setOutcome]);
+
+    useEffect(() => {
+        if (!occurrenceId || !occurrence || occurrence.question || !generated.question) return;
+        let active = true;
+        saveQuestion(occurrenceId, generated.question)
+            .then((record) => { if (active) { setOccurrence(record); startedAt.current = record.startedAt ?? Date.now(); } })
+            .catch((error: unknown) => { console.error(error); if (active) setOccurrenceError(true); });
+        return () => { active = false; };
+    }, [occurrenceId, occurrence, generated.question]);
+
+    useEffect(() => {
+        if (!occurrenceId && question) startedAt.current = Date.now();
+    }, [occurrenceId, question]);
 
     const finish = async (input: AttemptInput) => {
         if (!question || processingRef.current) return;
@@ -56,17 +112,22 @@ export default function SolvingScreen() {
         setProcessing(true);
         setSubmitFailed(false);
         try {
-            const attempt = scored.current ?? await submit.mutateAsync(input);
-            scored.current = attempt;
-            if (!attempt.correctAnswer || !attempt.explanation) throw new Error('Invalid scored attempt.');
-            const result: ExecutionResult = input.giveUp ? 'giveup' : attempt.isCorrect ? 'correct' : 'wrong';
+            let score = scored.current;
+            if (!score) {
+                const attempt = await submit.mutateAsync(input);
+                if (!attempt.correctAnswer || !attempt.explanation) throw new Error('Invalid scored attempt.');
+                score = { isCorrect: attempt.isCorrect, correctAnswer: attempt.correctAnswer, explanation: attempt.explanation };
+                if (occurrenceId) await saveScore(occurrenceId, score);
+                scored.current = score;
+            }
+            const result: ExecutionResult = input.giveUp ? 'giveup' : score.isCorrect ? 'correct' : 'wrong';
             let deducted = 0;
             if (result !== 'correct') {
                 try {
                     await spend.mutateAsync({
                         amount: PENALTY_COINS,
                         description: result === 'wrong' ? '알람 문제 오답' : '알람 문제 포기',
-                        requestId: requestId.current,
+                        requestId: input.requestId ?? requestId.current,
                     });
                     deducted = PENALTY_COINS;
                 } catch (error) {
@@ -77,15 +138,20 @@ export default function SolvingScreen() {
                 }
             }
 
-            setOutcome({
+            const outcome = {
                 alarmId,
-                question: { ...question, answer: attempt.correctAnswer, explanation: attempt.explanation },
+                question: { ...question, answer: score.correctAnswer, explanation: score.explanation },
                 result,
                 submittedAnswer: input.submittedAnswer,
                 solveTime: input.solveTime,
                 deducted,
-            });
-            router.replace('/execution/completed');
+            };
+            if (occurrenceId) {
+                await saveResult(occurrenceId, outcome);
+                await completeOccurrence(occurrenceId);
+            }
+            setOutcome(outcome);
+            router.replace({ pathname: '/execution/completed', params: occurrenceId ? { occurrenceId } : {} });
         } catch {
             setSubmitFailed(true);
         } finally {
@@ -94,10 +160,10 @@ export default function SolvingScreen() {
         }
     };
 
-    const start = (answer: string | null) => {
+    const start = async (answer: string | null) => {
         if (!question || pendingRef.current) return;
         const input: AttemptInput = {
-            requestId: requestId.current,
+            requestId: occurrence?.submissionRequestId ?? requestId.current,
             questionId: question.id,
             submittedAnswer: answer,
             ...(answer === null ? { giveUp: true } : {}),
@@ -106,19 +172,74 @@ export default function SolvingScreen() {
         };
         pendingRef.current = input;
         setPending(input);
-        void finish(input);
+        try {
+            if (occurrenceId) {
+                if (!input.requestId) throw new Error('Missing submission request ID.');
+                setOccurrence(await saveSubmission(occurrenceId, {
+                    ...input, requestId: input.requestId, solvedAt: input.solvedAt.toISOString(),
+                }));
+            }
+            void finish(input);
+        } catch (error) {
+            console.error(error);
+            pendingRef.current = null;
+            setPending(null);
+            setOccurrenceError(true);
+        }
     };
 
-    if (isError) {
+    const retryQuestion = async () => {
+        try {
+            if (occurrenceId && generated.terminalError) {
+                if (!occurrence || retriedGeneration.current === occurrence.generationRequestId) return;
+                retriedGeneration.current = occurrence.generationRequestId;
+                setOccurrence(await replaceGenerationRequest(occurrenceId, randomUUID()));
+            } else {
+                generated.retry();
+            }
+        } catch (error) {
+            retriedGeneration.current = null;
+            console.error(error);
+            setOccurrenceError(true);
+        }
+    };
+
+    const selectAnswer = async (selection: string) => {
+        if (selectionSaving.current) return;
+        if (!occurrenceId) { setSelected(selection); return; }
+        selectionSaving.current = true;
+        setSavingSelection(true);
+        try {
+            const record = await saveSelection(occurrenceId, selection);
+            setOccurrence(record);
+            setSelected(selection);
+        } catch (error) {
+            console.error(error);
+            setOccurrenceError(true);
+        } finally {
+            selectionSaving.current = false;
+            setSavingSelection(false);
+        }
+    };
+
+    if (occurrenceError) {
         return (
             <SafeAreaView className='flex-1 bg-background items-center justify-center gap-4 p-4'>
-                <Text className='text-foreground'>문제를 불러오지 못했어요.</Text>
-                <ConFirmButton text='다시 시도' onPress={retry} />
+                <Text className='text-danger'>풀이 상태를 저장하거나 복구하지 못했어요. 앱을 다시 열어 주세요.</Text>
             </SafeAreaView>
         );
     }
 
-    if (!hydrated || isPending || !question) {
+    if (generated.isError && !question) {
+        return (
+            <SafeAreaView className='flex-1 bg-background items-center justify-center gap-4 p-4'>
+                <Text className='text-foreground'>문제를 불러오지 못했어요.</Text>
+                <ConFirmButton text='다시 시도' onPress={() => void retryQuestion()} />
+            </SafeAreaView>
+        );
+    }
+
+    if (!hydrated || !question || (occurrenceId ? !occurrence : generated.isPending)) {
         return (
             <SafeAreaView className='flex-1 bg-background items-center justify-center gap-4'>
                 <ActivityIndicator />
@@ -143,8 +264,8 @@ export default function SolvingScreen() {
                             key={selection}
                             label={selection}
                             selected={selected === selection}
-                            disabled={pending !== null}
-                            onPress={() => setSelected(selection)}
+                            disabled={pending !== null || savingSelection}
+                            onPress={() => void selectAnswer(selection)}
                         />
                     ))}
                 </View>
@@ -167,15 +288,15 @@ export default function SolvingScreen() {
                             text='제출하기'
                             size='lg'
                             isPending={processing}
-                            disabled={selected === null || pending !== null}
-                            onPress={() => start(selected)}
+                            disabled={selected === null || pending !== null || savingSelection}
+                            onPress={() => void start(selected)}
                         />
                         <ConFirmButton
                             text='포기하기'
                             variant='danger'
                             size='lg'
-                            disabled={pending !== null}
-                            onPress={() => start(null)}
+                            disabled={pending !== null || savingSelection}
+                            onPress={() => void start(null)}
                         />
                     </>
                 )}
