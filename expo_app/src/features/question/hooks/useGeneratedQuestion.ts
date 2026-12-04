@@ -1,28 +1,39 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { randomUUID } from 'expo-crypto';
 import type Question from '../types/Question';
-import { requestQuestion } from '../api/dummyQuestion';
+import { RecommendationFailed, requestRecommendation } from '../api/recommendations';
 
-// 알람의 학습 주제로 문제를 요청한다. 정답이 포함되므로 쿼리 캐시(저장소)에 넣지 않고 상태로만 둔다.
-export function useGeneratedQuestion(studyPrompt: string | undefined, difficulty: string | undefined) {
+export function useGeneratedQuestion(alarmId: string | undefined, studyPrompt: string | undefined, difficulty: string | undefined, challengePercent: number) {
     const [question, setQuestion] = useState<Question | null>(null);
     const [isError, setIsError] = useState(false);
     const [attempt, setAttempt] = useState(0);
+    const request = useRef<{ key: string; id: string } | null>(null);
+    const terminal = useRef(false);
 
     useEffect(() => {
-        if (studyPrompt === undefined || difficulty === undefined) return;
+        if (alarmId === undefined || studyPrompt === undefined || difficulty === undefined) return;
 
-        let cancelled = false;
+        const key = JSON.stringify([alarmId, studyPrompt, difficulty, challengePercent]);
+        if (request.current?.key !== key) request.current = { key, id: randomUUID() };
+        const controller = new AbortController();
+        setQuestion(null);
         setIsError(false);
-        requestQuestion(studyPrompt, difficulty)
-            .then((result) => !cancelled && setQuestion(result))
-            .catch(() => !cancelled && setIsError(true));
+        terminal.current = false;
+        requestRecommendation({ requestId: request.current.id, studyPrompt, difficulty, challengePercent }, controller.signal)
+            .then((result) => { if (!controller.signal.aborted) setQuestion(result); })
+            .catch((error: unknown) => {
+                if (!controller.signal.aborted) {
+                    terminal.current = error instanceof RecommendationFailed;
+                    setIsError(true);
+                }
+            });
+        return () => controller.abort();
+    }, [alarmId, studyPrompt, difficulty, challengePercent, attempt]);
 
-        return () => {
-            cancelled = true;
-        };
-    }, [studyPrompt, difficulty, attempt]);
-
-    const retry = useCallback(() => setAttempt((value) => value + 1), []);
+    const retry = useCallback(() => {
+        if (terminal.current && request.current) request.current.id = randomUUID();
+        setAttempt((value) => value + 1);
+    }, []);
 
     return { question, isError, isPending: !question && !isError, retry };
 }

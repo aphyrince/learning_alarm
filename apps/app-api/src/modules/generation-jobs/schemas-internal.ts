@@ -12,7 +12,7 @@ export const generatedQuestionSchema = z
             .refine((selections) => new Set(selections).size === selections.length),
         answer: z.string().trim().min(1).max(1_000),
         explanation: z.string().trim().min(1).max(8_000),
-        difficulty: z.enum(['쉬움', '보통', '어려움']),
+        difficulty: z.enum(['쉬움', '보통', '어려움', '커스텀']),
     })
     .strict()
     .refine((question) => question.selections.includes(question.answer), {

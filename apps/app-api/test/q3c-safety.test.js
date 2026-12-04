@@ -68,11 +68,11 @@ test('a failed scoped claim aborts job creation instead of committing a queued j
     assert.equal(committed, false);
 });
 
-test('migration safety requires exactly five matching hashes and timestamps', () => {
-    const files = Array.from({ length: 5 }, (_, i) => ({ hash: `hash${i}`, folderMillis: i }));
+test('migration safety requires exactly seven matching hashes and timestamps', () => {
+    const files = Array.from({ length: 7 }, (_, i) => ({ hash: `hash${i}`, folderMillis: i }));
     const rows = files.map((item) => ({ hash: item.hash, created_at: String(item.folderMillis) }));
     assert.equal(validateMigrations(files, rows), true);
-    assert.equal(validateMigrations(files, rows.slice(0, 4)), false);
+    assert.equal(validateMigrations(files, rows.slice(0, 6)), false);
     assert.equal(validateMigrations(files, [{ ...rows[0], hash: 'changed' }, ...rows.slice(1)]), false);
     assert.equal(validateMigrations(files, [{ ...rows[0], created_at: '9' }, ...rows.slice(1)]), false);
 });

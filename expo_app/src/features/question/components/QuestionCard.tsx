@@ -31,7 +31,7 @@ export default function QuestionCard({ question, attempt }: Props) {
                             attempt && !attempt.isCorrect && 'text-danger',
                         )}
                     >
-                        {!attempt ? '미풀이' : attempt.isCorrect ? '정답' : '오답'}
+                        {!attempt ? '미풀이' : attempt.giveUp ? '포기' : attempt.isCorrect ? '정답' : '오답'}
                     </Text>
                 </View>
                 <View className='mb-auto'>

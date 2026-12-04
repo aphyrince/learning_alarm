@@ -27,7 +27,7 @@ export function validateTestDatabaseUrl(testUrl, databaseUrl) {
 }
 
 export function validateMigrations(migrationFiles, rows) {
-    return migrationFiles.length === 5 && rows.length === 5 &&
+    return migrationFiles.length === 7 && rows.length === 7 &&
         migrationFiles.every((item, index) => item.hash === rows[index].hash &&
             item.folderMillis === Number(rows[index].created_at));
 }

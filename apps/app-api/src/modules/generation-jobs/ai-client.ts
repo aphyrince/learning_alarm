@@ -24,7 +24,8 @@ export interface AiGenerationRequest {
     jobId: string;
     requestId: string;
     studyPrompt: string;
-    difficulty: '쉬움' | '보통' | '어려움';
+    difficulty: '쉬움' | '보통' | '어려움' | '커스텀';
+    customDifficulty?: string;
 }
 
 export type AiGenerationResult = Omit<z.infer<typeof generationResponseSchema>, 'jobId'>;

@@ -11,7 +11,8 @@ import type { AttemptResponse, QuestionResponse } from './schemas.js';
 
 interface NewAttempt {
     questionId: string;
-    submittedAnswer: string;
+    submittedAnswer: string | null;
+    giveUp: boolean;
     solveTime: number;
     solvedAt: Date;
     idempotencyKey: string;
@@ -30,7 +31,8 @@ function toAttempt(row: {
     id: string;
     userId: string;
     questionId: string;
-    submittedAnswer: string;
+    submittedAnswer: string | null;
+    isGiveUp: boolean;
     isCorrect: boolean;
     solvedAt: Date;
     solveTimeSeconds: number;
@@ -42,6 +44,7 @@ function toAttempt(row: {
         userId: row.userId,
         questionId: row.questionId,
         submittedAnswer: row.submittedAnswer,
+        giveUp: row.isGiveUp,
         isCorrect: row.isCorrect,
         solvedAt: row.solvedAt,
         solveTime: row.solveTimeSeconds,
@@ -61,6 +64,7 @@ export function createQuestionRepository(db: AppDatabase) {
                     question: questions.question,
                     selections: questions.selections,
                     difficulty: questions.difficulty,
+                    customDifficulty: questions.customDifficulty,
                     createdAt: questions.createdAt,
                 })
                 .from(questions)
@@ -73,7 +77,10 @@ export function createQuestionRepository(db: AppDatabase) {
                 .orderBy(desc(questions.createdAt), desc(questions.id))
                 .limit(limit)
                 .offset(skip);
-            return rows;
+            return rows.map(({ customDifficulty, ...row }) => ({
+                ...row,
+                ...(customDifficulty === null ? {} : { customDifficulty }),
+            }));
         },
 
         async getById(userId: string, questionId: string): Promise<QuestionResponse | null> {
@@ -85,6 +92,7 @@ export function createQuestionRepository(db: AppDatabase) {
                     question: questions.question,
                     selections: questions.selections,
                     difficulty: questions.difficulty,
+                    customDifficulty: questions.customDifficulty,
                     createdAt: questions.createdAt,
                 })
                 .from(questions)
@@ -96,7 +104,9 @@ export function createQuestionRepository(db: AppDatabase) {
                     ),
                 )
                 .limit(1);
-            return question ?? null;
+            if (!question) return null;
+            const { customDifficulty, ...row } = question;
+            return { ...row, ...(customDifficulty === null ? {} : { customDifficulty }) };
         },
 
         async listAttempts(userId: string, limit: number, skip: number): Promise<AttemptResponse[]> {
@@ -106,6 +116,7 @@ export function createQuestionRepository(db: AppDatabase) {
                     userId: questionAttempts.userId,
                     questionId: questionAttempts.questionId,
                     submittedAnswer: questionAttempts.submittedAnswer,
+                    isGiveUp: questionAttempts.isGiveUp,
                     isCorrect: questionAttempts.isCorrect,
                     solvedAt: questionAttempts.solvedAt,
                     solveTimeSeconds: questionAttempts.solveTimeSeconds,
@@ -130,6 +141,7 @@ export function createQuestionRepository(db: AppDatabase) {
                             userId: questionAttempts.userId,
                             questionId: questionAttempts.questionId,
                             submittedAnswer: questionAttempts.submittedAnswer,
+                            isGiveUp: questionAttempts.isGiveUp,
                             isCorrect: questionAttempts.isCorrect,
                             solvedAt: questionAttempts.solvedAt,
                             solveTimeSeconds: questionAttempts.solveTimeSeconds,
@@ -173,7 +185,7 @@ export function createQuestionRepository(db: AppDatabase) {
                     )
                     .limit(1);
                 if (!question) return { status: 'question_not_found' };
-                if (!question.selections.includes(input.submittedAnswer)) {
+                if (!input.giveUp && (input.submittedAnswer === null || !question.selections.includes(input.submittedAnswer))) {
                     return { status: 'invalid_answer' };
                 }
 
@@ -183,7 +195,8 @@ export function createQuestionRepository(db: AppDatabase) {
                         userId,
                         questionId: input.questionId,
                         submittedAnswer: input.submittedAnswer,
-                        isCorrect: input.submittedAnswer === question.answer,
+                        isGiveUp: input.giveUp,
+                        isCorrect: !input.giveUp && input.submittedAnswer === question.answer,
                         solvedAt: input.solvedAt,
                         solveTimeSeconds: input.solveTime,
                         idempotencyKey: input.idempotencyKey,
@@ -197,6 +210,7 @@ export function createQuestionRepository(db: AppDatabase) {
                         userId: questionAttempts.userId,
                         questionId: questionAttempts.questionId,
                         submittedAnswer: questionAttempts.submittedAnswer,
+                        isGiveUp: questionAttempts.isGiveUp,
                         isCorrect: questionAttempts.isCorrect,
                         solvedAt: questionAttempts.solvedAt,
                         solveTimeSeconds: questionAttempts.solveTimeSeconds,

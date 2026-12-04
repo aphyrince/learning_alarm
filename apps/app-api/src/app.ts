@@ -24,6 +24,8 @@ import { revenueCatWebhookRoutes, type RevenueCatWebhookService } from './module
 import { productRoutes, type createProductService } from './modules/payments/products.js';
 import { refundAdminRoutes, type createRefundAdminService } from './modules/payments/refund-admin.js';
 import { productAdminRoutes, type createProductAdminService } from './modules/payments/product-admin.js';
+import { recommendationRoutes } from './modules/recommendations/routes.js';
+import type { RecommendationService } from './modules/recommendations/service.js';
 
 interface BuildAppOptions {
     logger?: FastifyServerOptions['logger'];
@@ -37,6 +39,7 @@ interface BuildAppOptions {
     questionService?: QuestionService;
     coinService?: CoinService;
     generationJobService?: GenerationJobService;
+    recommendationService?: RecommendationService;
     serviceToken?: string;
     cronSecret?: string;
     revenueCatWebhook?: { authorization: string; service: RevenueCatWebhookService };
@@ -177,6 +180,7 @@ export function buildApp(options: BuildAppOptions = {}) {
         const questionService = options.questionService;
         const coinService = options.coinService;
         const generationJobService = options.generationJobService;
+        const recommendationService = options.recommendationService;
         const productService = options.productService;
         const refundAdminService = options.refundAdminService;
         const productAdminService = options.productAdminService;
@@ -218,6 +222,9 @@ export function buildApp(options: BuildAppOptions = {}) {
                     prefix: '/v1',
                     service: generationJobService,
                 });
+            }
+            if (recommendationService) {
+                protectedApp.register(recommendationRoutes, { prefix: '/v1', service: recommendationService });
             }
         });
     }

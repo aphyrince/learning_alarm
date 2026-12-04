@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const difficultySchema = z.enum(['쉬움', '보통', '어려움']);
+export const difficultySchema = z.enum(['쉬움', '보통', '어려움', '커스텀']);
 
 export const generateQuestionRequestSchema = z
     .object({
@@ -8,8 +8,13 @@ export const generateQuestionRequestSchema = z
         requestId: z.uuid(),
         studyPrompt: z.string().trim().min(1).max(50),
         difficulty: difficultySchema,
+        customDifficulty: z.string().trim().min(1).max(200).optional(),
     })
-    .strict();
+    .strict()
+    .refine((value) => (value.difficulty === '커스텀') === (value.customDifficulty !== undefined), {
+        path: ['customDifficulty'],
+        message: 'A custom difficulty description is required only for custom difficulty.',
+    });
 
 export const generatedQuestionShapeSchema = z
     .object({

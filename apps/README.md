@@ -329,6 +329,68 @@ separate `CRON_SECRET` and configured for production once per minute. Local deve
 can invoke the worker endpoint manually. Uncertain AI failures become terminal instead
 of retrying the same job, to avoid duplicate billable generations.
 
+### Question recommendations
+
+Authenticated clients can submit `POST /v1/question-recommendations` with a UUID
+`requestId`, a `studyPrompt` of at most 50 characters, and `difficulty` set to
+`쉬움`, `보통`, `어려움`, or `커스텀`. For `커스텀`, include a nonempty
+`customDifficulty` of at most 200 characters; omit it for the other levels.
+Reusing a request ID with the same input returns the same recommendation; reuse
+with different input returns 409. Poll `GET /v1/question-recommendations/{id}`
+when the response is `queued` or `running`. `ready` includes one question without
+its answer or explanation; `failed` includes a failure code. The existing worker
+must run to process queued jobs.
+
+For standard difficulties, the user's first non-give-up attempt for each tagged
+question is used to calculate the correct rate over the 20 most recent distinct
+questions sharing at least one inferred topic tag. With fewer than five results,
+the requested difficulty is used; otherwise at least 70% correct raises it by one
+level and at most 40% lowers it by one level, bounded by 쉬움 and 어려움.
+Custom-difficulty questions and give-ups are excluded from this calculation.
+The originally assigned difficulty of each question is never changed.
+
+An optional integer `challengePercent` from 0 to 100 defaults to 0. For a standard
+difficulty below 어려움, each new request has approximately that probability of
+first searching one level above the adjusted level. If no suitable higher-level
+question is found, the normal level is searched and, if necessary, generated.
+The percentage is a probability, not a guarantee for a small number of questions.
+`커스텀` does not use adaptive or challenge levels. The Expo alarm form stores this
+setting per alarm on the device and sends it with each recommendation request; it
+does not synchronize local alarm settings across devices.
+
+The AI service infers topic tags and checks the relevance of accessible, unseen
+questions at the selected level. Search is approximate: only tagged public
+or owned questions are considered, up to 20 candidates are fetched and candidates
+that exceed the 16,000-byte analysis input limit are skipped. Existing questions
+without tags are not considered. The AI checks custom difficulty against the
+candidate text and stored description. If no suitable candidate is selected, a
+job is queued; on success its question, tags, recommendation delivery, and job
+status are committed together. A user's delivered questions are not recommended
+again. Failed analysis returns an error rather than queuing an unverified fallback.
+Generated questions are private to their owner under the existing access rules.
+If the completion transaction fails, its question, tags, and delivery roll back;
+the job can remain `running` until a later worker invocation marks it timed out.
+
+Live recommendation analysis uses the configured OpenAI model and may make one
+tagging call and, when candidates exist, one suitability call before any generation
+calls. This is separate from the Q-3C single-run guard and token budget; no
+per-user recommendation spending limit is currently implemented. Configure
+provider-side spending limits and an appropriate gateway rate limit before exposing
+this endpoint publicly. Model-based matching and cross-review do not establish
+independently verified factual correctness. Deploy the new migration before using
+the feature; migrations are not applied automatically by the test tool.
+
+For `POST /v1/question-attempts`, either supply `submittedAnswer` or send
+`giveUp: true` with `submittedAnswer: null`. A give-up is stored separately,
+reveals the answer and explanation to that user, grants no answer reward, and
+does not count toward the adaptive level. Use a stable `requestId` when retrying
+a submission. The Expo alarm flow now obtains recommendations and submits attempts
+to the server; it no longer grades its dummy questions locally.
+Point the Expo `EXPO_PUBLIC_API_URL` to this App API, authenticate against it,
+apply the migrations, and run the generation worker before using the alarm flow.
+Attempt recording and coin spending remain separate requests and are not an atomic
+transaction if the app stops between them.
+
 The cross-server integration test uses both Fastify apps in-process and the mock
 provider; it exercises authentication, queued-job processing, response validation,
 polling, idempotent replay, and upstream validation failure without Neon or paid API
@@ -350,7 +412,7 @@ It is not a production or Neon deployment test.
 The tool rejects anything other than `TEST_DATABASE_URL` pointing to
 `127.0.0.1:5432/study_alarm_test`, including URL query options, and requires a
 username and password. It rejects a `DATABASE_URL` with the same database name
-or ambiguous query options. The database must already contain exactly the five
+or ambiguous query options. The database must already contain exactly the seven
 matching Drizzle migration records; the tool never migrates or deletes data.
 The job-creation API and scoped claim run in one transaction, so other workers
 cannot observe the job while queued; the test worker processes the preclaimed job.

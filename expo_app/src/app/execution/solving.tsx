@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
@@ -13,6 +13,9 @@ import {
 } from '@/features/execution/hooks/useExecutionStore';
 import { usePreventBack } from '@/features/execution/hooks/usePreventBack';
 import { useGeneratedQuestion } from '@/features/question/hooks/useGeneratedQuestion';
+import { useQuestionAttempt } from '@/features/question/hooks/useQuestionAttempt';
+import type { AttemptInput } from '@/features/question/api/attempts';
+import type QuestionAttempt from '@/features/question/types/QuestionAttempt';
 import SelectionRow from '@/features/question/components/SelectionRow';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 import { ApiError } from '@/lib/api/request';
@@ -24,53 +27,86 @@ export default function SolvingScreen() {
     const { alarms } = useAlarms();
     const alarm = alarms.find((item) => item.id === alarmId);
     const { question, isError, isPending, retry } = useGeneratedQuestion(
+        hydrated ? alarmId : undefined,
         hydrated ? alarm?.studyPrompt ?? '' : undefined,
         hydrated ? alarm?.difficulty ?? '' : undefined,
+        alarm?.challengePercent ?? 0,
     );
+    const { submit } = useQuestionAttempt();
     const spend = useSpendCoin();
     const setOutcome = useExecutionStore((state) => state.setOutcome);
 
     const [selected, setSelected] = useState<string | null>(null);
-    const [pending, setPending] = useState<{ result: ExecutionResult; answer: string | null } | null>(
-        null,
-    );
-    const [spendFailed, setSpendFailed] = useState(false);
+    const [pending, setPending] = useState<AttemptInput | null>(null);
+    const pendingRef = useRef<AttemptInput | null>(null);
+    const scored = useRef<QuestionAttempt | null>(null);
+    const processingRef = useRef(false);
+    const [processing, setProcessing] = useState(false);
+    const [submitFailed, setSubmitFailed] = useState(false);
     const startedAt = useRef(Date.now());
-    // 차감 재시도 시 같은 값을 보내 중복 차감을 막는다.
     const requestId = useRef(randomUUID());
 
-    const finish = async (result: ExecutionResult, answer: string | null) => {
-        if (!question) return;
-        setPending({ result, answer });
-        setSpendFailed(false);
+    useEffect(() => {
+        if (question) startedAt.current = Date.now();
+    }, [question]);
 
-        let deducted = 0;
-        if (result !== 'correct') {
-            try {
-                await spend.mutateAsync({
-                    amount: PENALTY_COINS,
-                    description: result === 'wrong' ? '알람 문제 오답' : '알람 문제 포기',
-                    requestId: requestId.current,
-                });
-                deducted = PENALTY_COINS;
-            } catch (error) {
-                // 409는 잔액 부족 등으로 차감할 수 없는 경우이므로 그대로 진행한다.
-                if (!(error instanceof ApiError && error.status === 409)) {
-                    setSpendFailed(true);
-                    return;
+    const finish = async (input: AttemptInput) => {
+        if (!question || processingRef.current) return;
+        processingRef.current = true;
+        setProcessing(true);
+        setSubmitFailed(false);
+        try {
+            const attempt = scored.current ?? await submit.mutateAsync(input);
+            scored.current = attempt;
+            if (!attempt.correctAnswer || !attempt.explanation) throw new Error('Invalid scored attempt.');
+            const result: ExecutionResult = input.giveUp ? 'giveup' : attempt.isCorrect ? 'correct' : 'wrong';
+            let deducted = 0;
+            if (result !== 'correct') {
+                try {
+                    await spend.mutateAsync({
+                        amount: PENALTY_COINS,
+                        description: result === 'wrong' ? '알람 문제 오답' : '알람 문제 포기',
+                        requestId: requestId.current,
+                    });
+                    deducted = PENALTY_COINS;
+                } catch (error) {
+                    // 409는 잔액 부족 등으로 차감할 수 없는 경우이므로 그대로 진행한다.
+                    if (!(error instanceof ApiError && error.status === 409)) {
+                        throw error;
+                    }
                 }
             }
-        }
 
-        setOutcome({
-            alarmId,
-            question,
-            result,
+            setOutcome({
+                alarmId,
+                question: { ...question, answer: attempt.correctAnswer, explanation: attempt.explanation },
+                result,
+                submittedAnswer: input.submittedAnswer,
+                solveTime: input.solveTime,
+                deducted,
+            });
+            router.replace('/execution/completed');
+        } catch {
+            setSubmitFailed(true);
+        } finally {
+            processingRef.current = false;
+            setProcessing(false);
+        }
+    };
+
+    const start = (answer: string | null) => {
+        if (!question || pendingRef.current) return;
+        const input: AttemptInput = {
+            requestId: requestId.current,
+            questionId: question.id,
             submittedAnswer: answer,
-            solveTime: Math.max(1, Math.round((Date.now() - startedAt.current) / 1000)),
-            deducted,
-        });
-        router.replace('/execution/completed');
+            ...(answer === null ? { giveUp: true } : {}),
+            solvedAt: new Date(),
+            solveTime: Math.min(86_400, Math.max(1, Math.round((Date.now() - startedAt.current) / 1000))),
+        };
+        pendingRef.current = input;
+        setPending(input);
+        void finish(input);
     };
 
     if (isError) {
@@ -90,8 +126,6 @@ export default function SolvingScreen() {
             </SafeAreaView>
         );
     }
-
-    const busy = pending !== null && !spendFailed;
 
     return (
         <SafeAreaView className='flex-1 bg-background'>
@@ -114,36 +148,34 @@ export default function SolvingScreen() {
                         />
                     ))}
                 </View>
-                {spendFailed ? (
+                {submitFailed ? (
                     <Text className='text-danger text-center'>
-                        코인 차감에 실패했어요. 다시 시도해 주세요.
+                        결과 저장 또는 코인 차감에 실패했어요. 다시 시도해 주세요.
                     </Text>
                 ) : null}
             </ScrollView>
             <View className='p-4 pb-8 gap-3'>
-                {spendFailed && pending ? (
+                {submitFailed && pending ? (
                     <ConFirmButton
                         text='다시 시도'
                         size='lg'
-                        onPress={() => finish(pending.result, pending.answer)}
+                        onPress={() => void finish(pending)}
                     />
                 ) : (
                     <>
                         <ConFirmButton
                             text='제출하기'
                             size='lg'
-                            isPending={busy && pending?.result !== 'giveup'}
+                            isPending={processing}
                             disabled={selected === null || pending !== null}
-                            onPress={() =>
-                                finish(selected === question.answer ? 'correct' : 'wrong', selected)
-                            }
+                            onPress={() => start(selected)}
                         />
                         <ConFirmButton
                             text='포기하기'
                             variant='danger'
                             size='lg'
                             disabled={pending !== null}
-                            onPress={() => finish('giveup', null)}
+                            onPress={() => start(null)}
                         />
                     </>
                 )}

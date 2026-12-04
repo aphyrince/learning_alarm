@@ -36,6 +36,20 @@
       "when": 1796184684654,
       "tag": "0004_nosy_titania",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796355139149,
+      "tag": "0005_eminent_marten_broadcloak",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796356178183,
+      "tag": "0006_odd_madame_web",
+      "breakpoints": true
     }
   ]
 }

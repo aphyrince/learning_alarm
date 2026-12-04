@@ -4,7 +4,9 @@ import { parseAttempt, parseAttempts } from './schemas';
 
 export interface AttemptInput {
     questionId: string;
-    submittedAnswer: string;
+    submittedAnswer: string | null;
+    giveUp?: boolean;
+    requestId?: string;
     solvedAt: Date;
     solveTime: number; // 초
 }

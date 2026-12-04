@@ -16,6 +16,7 @@ import { storeProductSchema } from './modules/payments/products.js';
 import { revenueCatWebhookSchema } from './modules/payments/webhook.js';
 import { productInputSchema } from './modules/payments/product-admin.js';
 import { decisionSchema } from './modules/payments/refund-admin.js';
+import { recommendationInputSchema } from './modules/recommendations/schemas.js';
 
 const schema = (value: z.ZodType) =>
     z.toJSONSchema(value, { target: 'openapi-3.0' });
@@ -69,7 +70,8 @@ const questionSchema = {
         prompt: { type: 'string' },
         question: { type: 'string' },
         selections: { type: 'array', items: { type: 'string' } },
-        difficulty: { type: 'string', enum: ['쉬움', '보통', '어려움'] },
+        difficulty: { type: 'string', enum: ['쉬움', '보통', '어려움', '커스텀'] },
+        customDifficulty: { type: 'string', maxLength: 200 },
         createdAt: { type: 'string', format: 'date-time' },
     },
 };
@@ -84,6 +86,17 @@ const generationJobSchema = {
         expiresAt: { type: 'string', format: 'date-time' },
         failureCode: { type: 'string' },
         generationAttempts: { type: 'integer', minimum: 1, maximum: 2 },
+        question: questionSchema,
+    },
+};
+const recommendationSchema = {
+    type: 'object',
+    required: ['recommendationId', 'status'],
+    properties: {
+        recommendationId: { type: 'string', format: 'uuid' },
+        status: { type: 'string', enum: ['ready', 'queued', 'running', 'failed', 'cancelled'] },
+        jobId: { type: 'string', format: 'uuid' },
+        failureCode: { type: 'string' },
         question: questionSchema,
     },
 };
@@ -134,6 +147,8 @@ export const openApiDocument = {
             SpendCoinsRequest: schema(spendCoinsBodySchema),
             CreatePaymentRequest: schema(createPaymentBodySchema),
             CreateGenerationJobRequest: schema(createGenerationJobBodySchema),
+            RecommendationRequest: schema(recommendationInputSchema),
+            Recommendation: recommendationSchema,
             Question: questionSchema,
             GenerationJob: generationJobSchema,
             Error: errorSchema,
@@ -357,7 +372,8 @@ export const openApiDocument = {
             },
             post: {
                 tags: ['Questions'],
-                summary: 'Submit an answer and receive the scored result',
+                summary: 'Submit an answer or give up and receive the result',
+                description: 'For give-up, send giveUp: true and submittedAnswer: null. Give-ups are excluded from adaptive level calculations.',
                 security: bearer,
                 requestBody: requestBody('CreateQuestionAttemptRequest'),
                 responses: {
@@ -475,6 +491,29 @@ export const openApiDocument = {
                 security: bearer,
                 requestBody: requestBody('CreatePaymentRequest'),
                 responses: { '503': errorResponse },
+            },
+        },
+        '/v1/question-recommendations': {
+            post: {
+                tags: ['Questions'],
+                summary: 'Recommend an unseen question or queue generation',
+                description: 'Uses approximate AI-inferred topic tags, recent first attempts, and AI suitability checking. challengePercent controls the probability of trying a higher level. Custom difficulty requires customDifficulty and is not adapted. Reuse requestId to retry.',
+                security: bearer,
+                requestBody: requestBody('RecommendationRequest'),
+                responses: {
+                    '201': jsonResponse('Recommendation created.', reference('Recommendation')),
+                    '200': jsonResponse('Existing request replayed.', reference('Recommendation')),
+                    '400': errorResponse, '409': errorResponse, '503': errorResponse,
+                },
+            },
+        },
+        '/v1/question-recommendations/{id}': {
+            get: {
+                tags: ['Questions'],
+                summary: 'Poll an owned recommendation',
+                security: bearer,
+                parameters: [idParameter],
+                responses: { '200': jsonResponse('Recommendation status.', reference('Recommendation')), '404': errorResponse },
             },
         },
         '/v1/question-generation-jobs': {

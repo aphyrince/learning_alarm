@@ -97,6 +97,7 @@ export function createGenerationJobService(options: GenerationJobServiceOptions)
                     requestId: job.requestId,
                     studyPrompt: job.studyPrompt,
                     difficulty: job.difficulty,
+                    ...(job.customDifficulty === undefined ? {} : { customDifficulty: job.customDifficulty }),
                 });
             } catch (error) {
                 const failureCode = toFailureCode(error);

@@ -4,6 +4,7 @@ import {
     generatedQuestionSchema,
 } from './modules/generation/schemas.js';
 import { questionReviewSchema } from './modules/generation/validation.js';
+import { matchRequestSchema, tagRequestSchema } from './modules/generation/recommendation.js';
 
 const schema = (value: z.ZodType) =>
     z.toJSONSchema(value, { target: 'openapi-3.0' });
@@ -14,7 +15,7 @@ export const openApiDocument = {
         title: 'Learning Alarm AI Question API',
         version: '1.0.0',
         description:
-            'Private server-to-server API. Generation output is structured and passes three independent provider reviews before it is returned.',
+            'Private server-to-server API. Generation output is structured and passes two independent provider reviews before it is returned.',
     },
     servers: [{ url: '/' }],
     components: {
@@ -25,6 +26,8 @@ export const openApiDocument = {
             GenerateQuestionRequest: schema(generateQuestionRequestSchema),
             GeneratedQuestion: schema(generatedQuestionSchema),
             QuestionReview: schema(questionReviewSchema),
+            RecommendationTagsRequest: schema(tagRequestSchema),
+            RecommendationMatchRequest: schema(matchRequestSchema),
             GenerationResponse: {
                 type: 'object',
                 required: ['jobId', 'question', 'generationAttempts', 'providerUsage'],
@@ -63,6 +66,44 @@ export const openApiDocument = {
             get: {
                 summary: 'Check process readiness',
                 responses: { '200': { description: 'Process is ready.' } },
+            },
+        },
+        '/internal/v1/recommendations/tags': {
+            post: {
+                summary: 'Infer topic tags for recommendation search',
+                security: [{ serviceToken: [] }],
+                requestBody: {
+                    required: true,
+                    content: { 'application/json': { schema: { $ref: '#/components/schemas/RecommendationTagsRequest' } } },
+                },
+                responses: {
+                    '200': { description: 'One to five topic tags.', content: { 'application/json': {
+                        schema: { type: 'object', required: ['tags'], properties: {
+                            tags: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 5 },
+                        } },
+                    } } },
+                    '400': { description: 'Invalid input.' },
+                    '401': { description: 'Invalid service token.' },
+                    '502': { description: 'Invalid analysis response.' },
+                },
+            },
+        },
+        '/internal/v1/recommendations/match': {
+            post: {
+                summary: 'Select a suitable question from the supplied candidates',
+                security: [{ serviceToken: [] }],
+                requestBody: {
+                    required: true,
+                    content: { 'application/json': { schema: { $ref: '#/components/schemas/RecommendationMatchRequest' } } },
+                },
+                responses: {
+                    '200': { description: 'Selected candidate UUID, or an empty string when none fits.', content: {
+                        'application/json': { schema: { type: 'object', required: ['questionId'], properties: { questionId: { type: 'string' } } } },
+                    } },
+                    '400': { description: 'Invalid input.' },
+                    '401': { description: 'Invalid service token.' },
+                    '502': { description: 'Invalid analysis response.' },
+                },
             },
         },
         '/internal/v1/questions/generate': {

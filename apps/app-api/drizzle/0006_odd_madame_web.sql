@@ -1,0 +1,4 @@
+ALTER TABLE "question_attempts" DROP CONSTRAINT "question_attempts_answer_not_empty";--> statement-breakpoint
+ALTER TABLE "question_attempts" ALTER COLUMN "submitted_answer" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "question_attempts" ADD COLUMN "is_give_up" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "question_attempts" ADD CONSTRAINT "question_attempts_answer_valid" CHECK (("question_attempts"."is_give_up" AND "question_attempts"."submitted_answer" IS NULL AND NOT "question_attempts"."is_correct") OR (NOT "question_attempts"."is_give_up" AND "question_attempts"."submitted_answer" IS NOT NULL AND length(trim("question_attempts"."submitted_answer")) > 0));

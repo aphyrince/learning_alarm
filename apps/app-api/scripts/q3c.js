@@ -61,7 +61,7 @@ try {
     const migrationFiles = readMigrationFiles({ migrationsFolder: './drizzle' });
     const migrations = await lockClient.query('select hash, created_at from drizzle.__drizzle_migrations order by created_at');
     if (!validateMigrations(migrationFiles, migrations.rows)) {
-        throw new Error('Migration state does not match the five expected migrations.');
+        throw new Error('Migration state does not match the seven expected migrations.');
     }
     const lock = await lockClient.query('select pg_try_advisory_lock($1, $2) as acquired', [1819306035, 20261204]);
     if (!lock.rows[0]?.acquired) throw new Error('Another Q-3C run is active.');
@@ -195,7 +195,7 @@ try {
         'Explicit model configuration does not match the test plan.',
         'Provider credentials are missing.',
         'Database identity mismatch.',
-        'Migration state does not match the five expected migrations.',
+        'Migration state does not match the seven expected migrations.',
         'Another Q-3C run is active.',
         'Test job creation failed.',
         'Test job claim failed.',

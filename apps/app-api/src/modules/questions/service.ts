@@ -31,13 +31,15 @@ export function createQuestionService(
                         submittedAnswer: input.submittedAnswer,
                         solvedAt: input.solvedAt ?? null,
                         solveTime: input.solveTime,
+                        ...(input.giveUp === true ? { giveUp: true } : {}),
                     }),
                 )
                 .digest('hex');
             const idempotencyKey = input.requestId ?? `legacy-${requestHash}`;
             const result = await repository.createAttempt(userId, {
                 questionId: input.questionId,
-                submittedAnswer: input.submittedAnswer,
+                submittedAnswer: input.submittedAnswer ?? null,
+                giveUp: input.giveUp === true,
                 solveTime: input.solveTime,
                 solvedAt: now(),
                 idempotencyKey,

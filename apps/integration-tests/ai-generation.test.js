@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { createRequire } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { buildApp as buildAiApp } from '../ai-question-api/dist/app.js';
 import { loadConfig } from '../ai-question-api/dist/config/env.js';
 import { createQuestionGenerationService } from '../ai-question-api/dist/modules/generation/create-service.js';
@@ -10,6 +13,17 @@ import { createAiQuestionClient } from '../app-api/dist/modules/generation-jobs/
 import { createGenerationJobService } from '../app-api/dist/modules/generation-jobs/service.js';
 import { HttpError } from '../app-api/dist/lib/http-error.js';
 import { createQ3cGenerationService } from '../app-api/scripts/q3c-pipeline.js';
+import { createRecommendationAnalysisService } from '../ai-question-api/dist/modules/generation/recommendation.js';
+import { createRecommendationAiClient } from '../app-api/dist/modules/recommendations/ai-client.js';
+import { createRecommendationRepository } from '../app-api/dist/modules/recommendations/repository.js';
+import { createRecommendationService } from '../app-api/dist/modules/recommendations/service.js';
+import { createGenerationJobRepository } from '../app-api/dist/modules/generation-jobs/repository.js';
+import { createQuestionRepository } from '../app-api/dist/modules/questions/repository.js';
+import { createQuestionService } from '../app-api/dist/modules/questions/service.js';
+
+const appRequire = createRequire(new URL('../app-api/package.json', import.meta.url));
+const { PGlite } = await import(pathToFileURL(appRequire.resolve('@electric-sql/pglite')).href);
+const { drizzle } = await import(pathToFileURL(appRequire.resolve('drizzle-orm/pglite')).href);
 
 const serviceToken = 'integration-secret-token-'.padEnd(48, 'x');
 const userId = randomUUID();
@@ -121,6 +135,74 @@ function createInternalFetch(aiApp) {
         });
     };
 }
+
+test('recommendation uses both APIs and the worker with a private generated question', async (t) => {
+    const client = new PGlite();
+    t.after(() => client.close());
+    for (const migration of ['0000_faithful_blizzard', '0001_great_proudstar', '0002_strong_victor_mancha', '0003_sad_fat_cobra', '0004_nosy_titania', '0005_eminent_marten_broadcloak', '0006_odd_madame_web']) {
+        await client.exec(await readFile(new URL(`../app-api/drizzle/${migration}.sql`, import.meta.url), 'utf8'));
+    }
+    await client.query('insert into users (id, name, normalized_name) values ($1, $2, $3)', [userId, 'Test', 'test']);
+    const db = drizzle(client);
+    const config = loadConfig({ NODE_ENV: 'test', AI_PROVIDER_MODE: 'mock' });
+    const aiApp = buildAiApp({
+        logger: false, serviceToken, generationService: createQuestionGenerationService(config),
+        recommendationService: createRecommendationAnalysisService(config),
+    });
+    const fetchImpl = createInternalFetch(aiApp);
+    const clientOptions = { baseUrl: 'http://ai-question-api.test', serviceToken, timeoutMs: 1000, fetchImpl };
+    const app = buildAppApi({
+        logger: false, serviceToken, ...createUserServices(),
+        generationJobService: createGenerationJobService({
+            repository: createGenerationJobRepository(db),
+            aiClient: createAiQuestionClient(clientOptions), jobTtlHours: 24,
+        }),
+        questionService: createQuestionService(createQuestionRepository(db)),
+        recommendationService: createRecommendationService({
+            repository: createRecommendationRepository(db),
+            aiClient: createRecommendationAiClient(clientOptions), jobTtlHours: 24,
+        }),
+    });
+    t.after(async () => { await app.close(); await aiApp.close(); });
+    const headers = { authorization: 'Bearer integration-user-token' };
+    const created = await app.inject({
+        method: 'POST', url: '/v1/question-recommendations', headers,
+        payload: { requestId: randomUUID(), studyPrompt: '스택', difficulty: '커스텀', customDifficulty: '입문' },
+    });
+    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.json().status, 'queued');
+    const worked = await app.inject({
+        method: 'POST', url: '/internal/v1/question-generation-jobs/process',
+        headers: { 'x-service-token': serviceToken },
+    });
+    assert.equal(worked.json().status, 'succeeded', worked.body);
+    const polled = await app.inject({
+        method: 'GET', url: `/v1/question-recommendations/${created.json().recommendationId}`, headers,
+    });
+    assert.equal(polled.json().status, 'ready', polled.body);
+    assert.equal(polled.json().question.customDifficulty, '입문');
+    assert.equal('answer' in polled.json().question, false);
+    const attempt = await app.inject({
+        method: 'POST', url: '/v1/question-attempts', headers,
+        payload: { requestId: randomUUID(), questionId: polled.json().question.id, submittedAnswer: 'Mock answer', solveTime: 5 },
+    });
+    assert.equal(attempt.statusCode, 201, attempt.body);
+    assert.equal(attempt.json().isCorrect, true);
+    const row = (await client.query('select owner_user_id, generation_job_id from questions')).rows[0];
+    assert.equal(row.owner_user_id, userId);
+    assert.equal(row.generation_job_id, created.json().jobId);
+    const publicId = randomUUID();
+    await client.query(`insert into questions (id, topic, prompt, question, selections, answer, explanation, difficulty, custom_difficulty)
+        values ($1, '스택', '스택', '스택의 삭제 순서는?', '["LIFO","FIFO"]', 'LIFO', 'LIFO', '커스텀', '입문')`, [publicId]);
+    await client.query("insert into question_tags (question_id, tag) values ($1, 'mock-topic')", [publicId]);
+    const matched = await app.inject({
+        method: 'POST', url: '/v1/question-recommendations', headers,
+        payload: { requestId: randomUUID(), studyPrompt: '스택', difficulty: '커스텀', customDifficulty: '입문' },
+    });
+    assert.equal(matched.statusCode, 201, matched.body);
+    assert.equal(matched.json().status, 'ready');
+    assert.equal(matched.json().question.id, publicId);
+});
 
 test('App API stores, dispatches, validates, and returns an AI-generated question end-to-end', async (t) => {
     const aiApp = buildAiApp({

@@ -7,6 +7,7 @@ import {
 } from './schemas.js';
 import { z } from 'zod';
 import type { GenerationService } from './service.js';
+import { matchRequestSchema, tagRequestSchema, type RecommendationAnalysisService } from './recommendation.js';
 
 const generationResponseSchema = z
     .object({
@@ -28,6 +29,7 @@ const generationResponseSchema = z
 interface GenerationRouteOptions {
     serviceToken?: string;
     service: GenerationService;
+    recommendationService?: RecommendationAnalysisService;
 }
 
 function isValidServiceToken(provided: string | undefined, expected: string | undefined): boolean {
@@ -43,7 +45,7 @@ function isValidServiceToken(provided: string | undefined, expected: string | un
 
 export const generationRoutes: FastifyPluginAsync<GenerationRouteOptions> = async (
     app,
-    { serviceToken, service },
+    { serviceToken, service, recommendationService },
 ) => {
     app.post('/internal/v1/questions/generate', async (request, reply) => {
         const serviceHeader = request.headers['x-service-token'];
@@ -64,4 +66,21 @@ export const generationRoutes: FastifyPluginAsync<GenerationRouteOptions> = asyn
         }
         return reply.code(200).send({ jobId: input.jobId, ...result.data });
     });
+
+    for (const [path, action] of [
+        ['/internal/v1/recommendations/tags', 'tags'],
+        ['/internal/v1/recommendations/match', 'match'],
+    ] as const) {
+        app.post(path, async (request) => {
+            const header = request.headers['x-service-token'];
+            if (!isValidServiceToken(typeof header === 'string' ? header : undefined, serviceToken)) {
+                throw new HttpError(401, 'SERVICE_AUTH_REQUIRED', 'Valid service authentication is required.');
+            }
+            if (!recommendationService) {
+                throw new HttpError(503, 'AI_SERVICE_UNAVAILABLE', 'Recommendation analysis is unavailable.');
+            }
+            if (action === 'tags') return recommendationService.tags(tagRequestSchema.parse(request.body));
+            return recommendationService.match(matchRequestSchema.parse(request.body));
+        });
+    }
 };

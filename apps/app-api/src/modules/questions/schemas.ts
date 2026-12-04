@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const difficultySchema = z.enum(['쉬움', '보통', '어려움']);
+const difficultySchema = z.enum(['쉬움', '보통', '어려움', '커스텀']);
 
 export const questionIdParamsSchema = z.object({ id: z.uuid() }).strict();
 
@@ -24,11 +24,16 @@ export const createAttemptBodySchema = z
         requestId: z.string().min(1).max(128).optional(),
         userId: z.uuid().optional(),
         questionId: z.uuid(),
-        submittedAnswer: z.string().trim().min(1).max(2_000),
+        submittedAnswer: z.string().trim().min(1).max(2_000).nullable().optional(),
+        giveUp: z.boolean().optional(),
         solvedAt: z.iso.datetime().optional(),
         solveTime: z.number().int().min(0).max(86_400),
     })
-    .strict();
+    .strict()
+    .refine((value) => value.giveUp === true ? value.submittedAnswer == null : typeof value.submittedAnswer === 'string', {
+        path: ['submittedAnswer'],
+        message: 'Submit a selection, or omit it when giving up.',
+    });
 
 export const questionResponseSchema = z.object({
     id: z.uuid(),
@@ -37,6 +42,7 @@ export const questionResponseSchema = z.object({
     question: z.string(),
     selections: z.array(z.string()),
     difficulty: difficultySchema,
+    customDifficulty: z.string().optional(),
     createdAt: z.date(),
 });
 
@@ -44,7 +50,8 @@ export const attemptResponseSchema = z.object({
     id: z.uuid(),
     userId: z.uuid(),
     questionId: z.uuid(),
-    submittedAnswer: z.string(),
+    submittedAnswer: z.string().nullable(),
+    giveUp: z.boolean().optional(),
     isCorrect: z.boolean(),
     solvedAt: z.date(),
     solveTime: z.number().int().nonnegative(),

@@ -17,7 +17,7 @@ import {
     varchar,
 } from 'drizzle-orm/pg-core';
 import { createdAt, updatedAt } from './common.js';
-import { alarms, questionDifficultyEnum } from './alarms.js';
+import { alarms } from './alarms.js';
 import { users } from './users.js';
 
 export const generationJobStatusEnum = pgEnum('generation_job_status', [
@@ -26,6 +26,10 @@ export const generationJobStatusEnum = pgEnum('generation_job_status', [
     'succeeded',
     'failed',
     'cancelled',
+]);
+
+export const questionContentDifficultyEnum = pgEnum('question_content_difficulty', [
+    '쉬움', '보통', '어려움', '커스텀',
 ]);
 
 export const questionGenerationJobs = pgTable(
@@ -39,7 +43,8 @@ export const questionGenerationJobs = pgTable(
         idempotencyKey: varchar('idempotency_key', { length: 128 }).notNull(),
         requestHash: varchar('request_hash', { length: 64 }).notNull(),
         promptSnapshot: varchar('prompt_snapshot', { length: 50 }).notNull(),
-        difficultySnapshot: questionDifficultyEnum('difficulty_snapshot').notNull(),
+        difficultySnapshot: questionContentDifficultyEnum('difficulty_snapshot').notNull(),
+        customDifficultySnapshot: varchar('custom_difficulty_snapshot', { length: 200 }),
         status: generationJobStatusEnum('status').notNull().default('queued'),
         attemptCount: smallint('attempt_count').notNull().default(0),
         failureCode: varchar('failure_code', { length: 64 }),
@@ -56,6 +61,10 @@ export const questionGenerationJobs = pgTable(
         check(
             'question_generation_jobs_prompt_not_empty',
             sql`length(trim(${table.promptSnapshot})) > 0`,
+        ),
+        check(
+            'question_generation_jobs_custom_difficulty_valid',
+            sql`(${table.difficultySnapshot}::text = '커스텀' AND ${table.customDifficultySnapshot} IS NOT NULL AND length(trim(${table.customDifficultySnapshot})) > 0) OR (${table.difficultySnapshot}::text <> '커스텀' AND ${table.customDifficultySnapshot} IS NULL)`,
         ),
     ],
 );
@@ -74,7 +83,8 @@ export const questions = pgTable(
         selections: jsonb('selections').$type<string[]>().notNull(),
         answer: text('answer').notNull(),
         explanation: text('explanation').notNull(),
-        difficulty: questionDifficultyEnum('difficulty').notNull(),
+        difficulty: questionContentDifficultyEnum('difficulty').notNull(),
+        customDifficulty: varchar('custom_difficulty', { length: 200 }),
         validationSummary: jsonb('validation_summary').$type<Record<string, unknown>>(),
         createdAt: createdAt(),
         deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -96,6 +106,43 @@ export const questions = pgTable(
             'questions_answer_is_selection',
             sql`${table.selections} ? ${table.answer}`,
         ),
+        check(
+            'questions_custom_difficulty_valid',
+            sql`(${table.difficulty}::text = '커스텀' AND ${table.customDifficulty} IS NOT NULL AND length(trim(${table.customDifficulty})) > 0) OR (${table.difficulty}::text <> '커스텀' AND ${table.customDifficulty} IS NULL)`,
+        ),
+    ],
+);
+
+export const questionTags = pgTable(
+    'question_tags',
+    {
+        questionId: uuid('question_id').notNull().references(() => questions.id, { onDelete: 'cascade' }),
+        tag: varchar('tag', { length: 32 }).notNull(),
+    },
+    (table) => [
+        primaryKey({ columns: [table.questionId, table.tag], name: 'question_tags_pk' }),
+        index('question_tags_tag_idx').on(table.tag, table.questionId),
+    ],
+);
+
+export const questionRecommendations = pgTable(
+    'question_recommendations',
+    {
+        id: uuid('id').primaryKey().defaultRandom(),
+        userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+        requestId: varchar('request_id', { length: 128 }).notNull(),
+        requestHash: varchar('request_hash', { length: 64 }).notNull(),
+        tags: jsonb('tags').$type<string[]>().notNull(),
+        questionId: uuid('question_id').references(() => questions.id, { onDelete: 'restrict' }),
+        generationJobId: uuid('generation_job_id').references(() => questionGenerationJobs.id, { onDelete: 'restrict' }),
+        createdAt: createdAt(),
+    },
+    (table) => [
+        unique('question_recommendations_user_request_uq').on(table.userId, table.requestId),
+        unique('question_recommendations_user_question_uq').on(table.userId, table.questionId),
+        unique('question_recommendations_job_uq').on(table.generationJobId),
+        index('question_recommendations_user_created_idx').on(table.userId, table.createdAt),
+        check('question_recommendations_target_present', sql`${table.questionId} IS NOT NULL OR ${table.generationJobId} IS NOT NULL`),
     ],
 );
 
@@ -152,7 +199,8 @@ export const questionAttempts = pgTable(
         alarmSessionId: uuid('alarm_session_id').references(() => alarmSessions.id, {
             onDelete: 'restrict',
         }),
-        submittedAnswer: text('submitted_answer').notNull(),
+        submittedAnswer: text('submitted_answer'),
+        isGiveUp: boolean('is_give_up').notNull().default(false),
         isCorrect: boolean('is_correct').notNull(),
         solvedAt: timestamp('solved_at', { withTimezone: true }).notNull().defaultNow(),
         solveTimeSeconds: integer('solve_time_seconds').notNull(),
@@ -170,7 +218,7 @@ export const questionAttempts = pgTable(
             table.solvedAt,
             table.id,
         ),
-        check('question_attempts_answer_not_empty', sql`length(trim(${table.submittedAnswer})) > 0`),
+        check('question_attempts_answer_valid', sql`(${table.isGiveUp} AND ${table.submittedAnswer} IS NULL AND NOT ${table.isCorrect}) OR (NOT ${table.isGiveUp} AND ${table.submittedAnswer} IS NOT NULL AND length(trim(${table.submittedAnswer})) > 0)`),
         check('question_attempts_solve_time_nonnegative', sql`${table.solveTimeSeconds} >= 0`),
     ],
 );

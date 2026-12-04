@@ -16,6 +16,7 @@ export const defaultAlarmInput: AlarmInput = {
     memo: '',
     studyPrompt: '',
     difficulty: '보통',
+    challengePercent: 0,
 };
 
 interface Props {
@@ -55,8 +56,10 @@ const inputStyle = 'w-full py-2 text-xl text-foreground border-b border-border f
 export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, children }: Props) {
     const primaryForeground = useUnstableNativeVariable('--color-primary-foreground');
     const [form, setForm] = useState(initial);
+    const [challengePercent, setChallengePercent] = useState(String(initial.challengePercent ?? 0));
     const [showError, setShowError] = useState(false);
     const studyPromptMissing = form.studyPrompt.trim() === '';
+    const challengeValid = /^\d{1,3}$/.test(challengePercent) && Number(challengePercent) <= 100;
 
     const toggleDay = (day: number) =>
         setForm((prev) => ({
@@ -67,11 +70,11 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
         }));
 
     const submit = () => {
-        if (studyPromptMissing) {
+        if (studyPromptMissing || !challengeValid) {
             setShowError(true);
             return;
         }
-        onSubmit({ ...form, memo: form.memo?.trim(), studyPrompt: form.studyPrompt.trim() });
+        onSubmit({ ...form, memo: form.memo?.trim(), studyPrompt: form.studyPrompt.trim(), challengePercent: Number(challengePercent) });
     };
 
     return (
@@ -133,6 +136,18 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
                             />
                         ))}
                     </View>
+                </Field>
+                <Field label='상위 난이도 문제 비율 (%)'>
+                    <TextInput
+                        className={inputStyle}
+                        value={challengePercent}
+                        onChangeText={setChallengePercent}
+                        keyboardType='number-pad'
+                        maxLength={3}
+                        accessibilityLabel='상위 난이도 문제 비율'
+                    />
+                    <Text className='text-foreground-secondary'>0부터 100까지 입력해 주세요. 기본값은 0%입니다.</Text>
+                    {showError && !challengeValid && <Text className='text-danger'>0부터 100 사이의 정수를 입력해 주세요.</Text>}
                 </Field>
                 {children}
             </ScrollView>

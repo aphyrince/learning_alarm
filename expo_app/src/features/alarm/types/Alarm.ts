@@ -7,4 +7,5 @@ export default interface Alarm {
     memo?: string; // 알람 메모
     studyPrompt: string; // 학습 분야 프롬프트
     difficulty: string; // 문제 난이도
+    challengePercent?: number;
 }

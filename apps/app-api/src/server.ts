@@ -28,6 +28,9 @@ import { createRevenueCatService } from './modules/payments/service.js';
 import { createProductRepository, createProductService } from './modules/payments/products.js';
 import { createRefundAdminRepository, createRefundAdminService } from './modules/payments/refund-admin.js';
 import { createProductAdminRepository, createProductAdminService } from './modules/payments/product-admin.js';
+import { createRecommendationAiClient } from './modules/recommendations/ai-client.js';
+import { createRecommendationRepository } from './modules/recommendations/repository.js';
+import { createRecommendationService } from './modules/recommendations/service.js';
 
 async function start() {
     const config = loadConfig();
@@ -111,6 +114,15 @@ async function start() {
                 ...(config.AI_SERVICE_TOKEN === undefined
                     ? {}
                     : { serviceToken: config.AI_SERVICE_TOKEN }),
+                timeoutMs: config.AI_QUESTION_API_TIMEOUT_MS,
+            }),
+            jobTtlHours: config.QUESTION_GENERATION_JOB_TTL_HOURS,
+        }),
+        recommendationService: createRecommendationService({
+            repository: createRecommendationRepository(database.db),
+            aiClient: createRecommendationAiClient({
+                baseUrl: config.AI_QUESTION_API_URL,
+                ...(config.AI_SERVICE_TOKEN === undefined ? {} : { serviceToken: config.AI_SERVICE_TOKEN }),
                 timeoutMs: config.AI_QUESTION_API_TIMEOUT_MS,
             }),
             jobTtlHours: config.QUESTION_GENERATION_JOB_TTL_HOURS,

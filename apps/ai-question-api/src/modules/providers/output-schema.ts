@@ -12,7 +12,7 @@ function compatibleSchema(value: unknown): unknown {
     );
 }
 
-function outputSchema(schema: z.ZodType): unknown {
+export function outputSchema(schema: z.ZodType): unknown {
     return compatibleSchema(z.toJSONSchema(schema, { target: 'draft-7', unrepresentable: 'any' }));
 }
 

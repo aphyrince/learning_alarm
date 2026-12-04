@@ -4,12 +4,14 @@ import { HttpError } from './lib/http-error.js';
 import { generationRoutes } from './modules/generation/routes.js';
 import { createUnavailableGenerationService, type GenerationService } from './modules/generation/service.js';
 import { openApiDocument } from './openapi.js';
+import type { RecommendationAnalysisService } from './modules/generation/recommendation.js';
 
 interface BuildAppOptions {
     logger?: FastifyServerOptions['logger'];
     logLevel?: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
     serviceToken?: string;
     generationService?: GenerationService;
+    recommendationService?: RecommendationAnalysisService;
 }
 
 const redactedLogger = {
@@ -108,6 +110,7 @@ export function buildApp(options: BuildAppOptions = {}) {
     app.register(generationRoutes, {
         ...(options.serviceToken === undefined ? {} : { serviceToken: options.serviceToken }),
         service: options.generationService ?? createUnavailableGenerationService(),
+        ...(options.recommendationService === undefined ? {} : { recommendationService: options.recommendationService }),
     });
 
     return app;

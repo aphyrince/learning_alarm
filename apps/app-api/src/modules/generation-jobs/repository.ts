@@ -1,7 +1,7 @@
 import { and, asc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import type { AppDatabase } from '../../db/client.js';
 import { alarms } from '../../db/schema/alarms.js';
-import { questionGenerationJobs, questions } from '../../db/schema/questions.js';
+import { questionGenerationJobs, questionRecommendations, questionTags, questions } from '../../db/schema/questions.js';
 import type { QuestionResponse } from '../questions/schemas.js';
 import type { AiGenerationRequest, AiGenerationResult } from './ai-client.js';
 
@@ -50,10 +50,12 @@ function toQuestionResponse(row: {
     prompt: string;
     question: string;
     selections: string[];
-    difficulty: '쉬움' | '보통' | '어려움';
+    difficulty: '쉬움' | '보통' | '어려움' | '커스텀';
+    customDifficulty: string | null;
     createdAt: Date;
 }): QuestionResponse {
-    return row;
+    const { customDifficulty, ...question } = row;
+    return { ...question, ...(customDifficulty === null ? {} : { customDifficulty }) };
 }
 
 export function createGenerationJobRepository(db: AppDatabase) {
@@ -69,6 +71,7 @@ export function createGenerationJobRepository(db: AppDatabase) {
                 question: questions.question,
                 selections: questions.selections,
                 difficulty: questions.difficulty,
+                customDifficulty: questions.customDifficulty,
                 createdAt: questions.createdAt,
             })
             .from(questions)
@@ -228,6 +231,7 @@ export function createGenerationJobRepository(db: AppDatabase) {
                         idempotencyKey: questionGenerationJobs.idempotencyKey,
                         promptSnapshot: questionGenerationJobs.promptSnapshot,
                         difficultySnapshot: questionGenerationJobs.difficultySnapshot,
+                        customDifficultySnapshot: questionGenerationJobs.customDifficultySnapshot,
                     })
                     .from(questionGenerationJobs)
                     .where(
@@ -265,6 +269,7 @@ export function createGenerationJobRepository(db: AppDatabase) {
                     userId: candidate.userId,
                     studyPrompt: candidate.promptSnapshot,
                     difficulty: candidate.difficultySnapshot,
+                    ...(candidate.customDifficultySnapshot === null ? {} : { customDifficulty: candidate.customDifficultySnapshot }),
                 };
             });
         },
@@ -276,7 +281,7 @@ export function createGenerationJobRepository(db: AppDatabase) {
         ): Promise<void> {
             await db.transaction(async (tx) => {
                 const [job] = await tx
-                    .select({ userId: questionGenerationJobs.userId })
+                    .select({ userId: questionGenerationJobs.userId, customDifficulty: questionGenerationJobs.customDifficultySnapshot })
                     .from(questionGenerationJobs)
                     .where(
                         and(
@@ -288,7 +293,7 @@ export function createGenerationJobRepository(db: AppDatabase) {
                     .for('update');
                 if (!job) throw new Error('Question generation job is not running.');
 
-                await tx.insert(questions).values({
+                const [question] = await tx.insert(questions).values({
                     ownerUserId: job.userId,
                     generationJobId: jobId,
                     topic: result.question.topic,
@@ -298,11 +303,28 @@ export function createGenerationJobRepository(db: AppDatabase) {
                     answer: result.question.answer,
                     explanation: result.question.explanation,
                     difficulty: result.question.difficulty,
+                    customDifficulty: job.customDifficulty,
                     validationSummary: {
                         generationAttempts: result.generationAttempts,
                         providerUsage: result.providerUsage,
                     },
-                });
+                }).returning({ id: questions.id });
+                if (!question) throw new Error('Question insert returned no row.');
+                const [recommendation] = await tx
+                    .select({ id: questionRecommendations.id, tags: questionRecommendations.tags })
+                    .from(questionRecommendations)
+                    .where(eq(questionRecommendations.generationJobId, jobId))
+                    .limit(1);
+                if (recommendation) {
+                    if (recommendation.tags.length > 0) {
+                        await tx.insert(questionTags).values(
+                            recommendation.tags.map((tag) => ({ questionId: question.id, tag })),
+                        );
+                    }
+                    await tx.update(questionRecommendations)
+                        .set({ questionId: question.id })
+                        .where(eq(questionRecommendations.id, recommendation.id));
+                }
                 const [updated] = await tx
                     .update(questionGenerationJobs)
                     .set({

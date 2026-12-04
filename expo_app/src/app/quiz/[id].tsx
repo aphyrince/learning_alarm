@@ -121,7 +121,7 @@ export default function QuizScreen() {
                                         : 'text-danger text-2xl font-bold'
                                 }
                             >
-                                {attempt.isCorrect ? '정답입니다!' : '오답입니다.'}
+                                {attempt.giveUp ? '포기했습니다.' : attempt.isCorrect ? '정답입니다!' : '오답입니다.'}
                             </Text>
                             {explanation ? (
                                 <View className='bg-surface p-4 rounded-2xl gap-2'>
@@ -132,7 +132,7 @@ export default function QuizScreen() {
                             <View>
                                 <HorizonLine />
                                 <InfoRow label='정답' value={correctAnswer ?? '—'} />
-                                <InfoRow label='내가 고른 답' value={attempt.submittedAnswer} />
+                                <InfoRow label='내가 고른 답' value={attempt.submittedAnswer ?? '—'} />
                                 <InfoRow label='풀이 일시' value={formatDateTime(attempt.solvedAt)} />
                                 <InfoRow label='풀이 시간' value={formatSolveTime(attempt.solveTime)} />
                                 <HorizonLine />
