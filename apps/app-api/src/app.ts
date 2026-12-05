@@ -20,14 +20,29 @@ import { generationJobRoutes } from './modules/generation-jobs/routes.js';
 import { generationWorkerRoutes } from './modules/generation-jobs/worker-routes.js';
 import type { GenerationJobService } from './modules/generation-jobs/service.js';
 import { openApiDocument } from './openapi.js';
-import { revenueCatWebhookRoutes, type RevenueCatWebhookService } from './modules/payments/webhook.js';
+import {
+    revenueCatWebhookRoutes,
+    type RevenueCatWebhookService,
+} from './modules/payments/webhook.js';
 import { productRoutes, type createProductService } from './modules/payments/products.js';
-import { refundAdminRoutes, type createRefundAdminService } from './modules/payments/refund-admin.js';
-import { productAdminRoutes, type createProductAdminService } from './modules/payments/product-admin.js';
+import {
+    refundAdminRoutes,
+    type createRefundAdminService,
+} from './modules/payments/refund-admin.js';
+import {
+    productAdminRoutes,
+    type createProductAdminService,
+} from './modules/payments/product-admin.js';
 import { recommendationRoutes } from './modules/recommendations/routes.js';
 import type { RecommendationService } from './modules/recommendations/service.js';
-import { questionPriceAdminRoutes, type createQuestionPriceService } from './modules/recommendations/price-admin.js';
-import { preparationRoutes, type PreparationService } from './modules/recommendations/preparations.js';
+import {
+    questionPriceAdminRoutes,
+    type createQuestionPriceService,
+} from './modules/recommendations/price-admin.js';
+import {
+    preparationRoutes,
+    type PreparationService,
+} from './modules/recommendations/preparations.js';
 import { noticeRoutes, type createNoticeService } from './modules/notices/notices.js';
 
 interface BuildAppOptions {
@@ -69,12 +84,10 @@ const redactedLogger = {
 
 export function buildApp(options: BuildAppOptions = {}) {
     const app = Fastify({
-        logger:
-            options.logger ??
-            {
-                ...redactedLogger,
-                level: options.logLevel ?? 'info',
-            },
+        logger: options.logger ?? {
+            ...redactedLogger,
+            level: options.logLevel ?? 'info',
+        },
         pluginTimeout: 15000,
     });
 
@@ -104,9 +117,7 @@ export function buildApp(options: BuildAppOptions = {}) {
         }
 
         const requestedStatusCode =
-            error instanceof Error &&
-            'statusCode' in error &&
-            typeof error.statusCode === 'number'
+            error instanceof Error && 'statusCode' in error && typeof error.statusCode === 'number'
                 ? error.statusCode
                 : undefined;
         const statusCode =
@@ -121,7 +132,8 @@ export function buildApp(options: BuildAppOptions = {}) {
         }
 
         const code = statusCode === 404 ? 'NOT_FOUND' : 'REQUEST_REJECTED';
-        const message = statusCode === 404 ? 'Resource not found.' : 'Request could not be completed.';
+        const message =
+            statusCode === 404 ? 'Resource not found.' : 'Request could not be completed.';
 
         return reply.code(statusCode).send({
             error: {
@@ -204,10 +216,16 @@ export function buildApp(options: BuildAppOptions = {}) {
                 protectedApp.register(noticeRoutes, { service: noticeService });
             }
             if (socialService) {
-                protectedApp.register(socialAccountRoutes, { prefix: '/v1', service: socialService });
+                protectedApp.register(socialAccountRoutes, {
+                    prefix: '/v1',
+                    service: socialService,
+                });
             }
             if (emailService) {
-                protectedApp.register(emailProtectedRoutes, { prefix: '/v1', service: emailService });
+                protectedApp.register(emailProtectedRoutes, {
+                    prefix: '/v1',
+                    service: emailService,
+                });
             }
             if (alarmService) {
                 protectedApp.register(alarmRoutes, { prefix: '/v1', service: alarmService });
@@ -225,10 +243,16 @@ export function buildApp(options: BuildAppOptions = {}) {
                 protectedApp.register(productRoutes, { prefix: '/v1', service: productService });
             }
             if (refundAdminService) {
-                protectedApp.register(refundAdminRoutes, { prefix: '/v1', service: refundAdminService });
+                protectedApp.register(refundAdminRoutes, {
+                    prefix: '/v1',
+                    service: refundAdminService,
+                });
             }
             if (productAdminService) {
-                protectedApp.register(productAdminRoutes, { prefix: '/v1', service: productAdminService });
+                protectedApp.register(productAdminRoutes, {
+                    prefix: '/v1',
+                    service: productAdminService,
+                });
             }
             if (generationJobService) {
                 protectedApp.register(generationJobRoutes, {
@@ -239,14 +263,22 @@ export function buildApp(options: BuildAppOptions = {}) {
             }
             if (recommendationService) {
                 protectedApp.register(recommendationRoutes, {
-                    prefix: '/v1', service: recommendationService, paidOnly: preparationService !== undefined,
+                    prefix: '/v1',
+                    service: recommendationService,
+                    paidOnly: preparationService !== undefined,
                 });
             }
             if (preparationService) {
-                protectedApp.register(preparationRoutes, { prefix: '/v1', service: preparationService });
+                protectedApp.register(preparationRoutes, {
+                    prefix: '/v1',
+                    service: preparationService,
+                });
             }
             if (questionPriceService) {
-                protectedApp.register(questionPriceAdminRoutes, { prefix: '/v1', service: questionPriceService });
+                protectedApp.register(questionPriceAdminRoutes, {
+                    prefix: '/v1',
+                    service: questionPriceService,
+                });
             }
         });
     }

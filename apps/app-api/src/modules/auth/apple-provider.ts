@@ -43,7 +43,8 @@ export function createAppleProvider(
                 provider: 'apple',
                 providerAccountId: claims.data.sub,
                 ...(claims.data.email === undefined ? {} : { email: claims.data.email }),
-                emailVerified: claims.data.email_verified === true || claims.data.email_verified === 'true',
+                emailVerified:
+                    claims.data.email_verified === true || claims.data.email_verified === 'true',
             });
         },
     };

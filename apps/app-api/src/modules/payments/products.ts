@@ -25,36 +25,52 @@ export function createProductRepository(db: AppDatabase) {
     return {
         list() {
             const now = new Date();
-            return db.select({
-                productId: coinProducts.productCode,
-                name: coinProductVersions.name,
-                description: coinProductVersions.description,
-                coins: coinProductVersions.coinAmount,
-                appleProductId: coinProductVersions.appleProductId,
-                googleProductId: coinProductVersions.googleProductId,
-                displayOrder: coinProductVersions.displayOrder,
-            }).from(coinProductVersions)
+            return db
+                .select({
+                    productId: coinProducts.productCode,
+                    name: coinProductVersions.name,
+                    description: coinProductVersions.description,
+                    coins: coinProductVersions.coinAmount,
+                    appleProductId: coinProductVersions.appleProductId,
+                    googleProductId: coinProductVersions.googleProductId,
+                    displayOrder: coinProductVersions.displayOrder,
+                })
+                .from(coinProductVersions)
                 .innerJoin(coinProducts, eq(coinProducts.id, coinProductVersions.productId))
-                .where(and(
-                    eq(coinProductVersions.isActive, true),
-                    or(isNull(coinProductVersions.validUntil), gt(coinProductVersions.validUntil, now)),
-                    lte(coinProductVersions.validFrom, now),
-                ))
+                .where(
+                    and(
+                        eq(coinProductVersions.isActive, true),
+                        or(
+                            isNull(coinProductVersions.validUntil),
+                            gt(coinProductVersions.validUntil, now),
+                        ),
+                        lte(coinProductVersions.validFrom, now),
+                    ),
+                )
                 .orderBy(asc(coinProductVersions.displayOrder), asc(coinProducts.productCode));
         },
     };
 }
 
-export function createProductService(repository: Pick<ReturnType<typeof createProductRepository>, 'list'>, enabled: boolean) {
+export function createProductService(
+    repository: Pick<ReturnType<typeof createProductRepository>, 'list'>,
+    enabled: boolean,
+) {
     return {
         async list() {
-            if (!enabled) throw new HttpError(503, 'PAYMENT_PROVIDER_UNAVAILABLE', 'Payments are unavailable.');
+            if (!enabled)
+                throw new HttpError(
+                    503,
+                    'PAYMENT_PROVIDER_UNAVAILABLE',
+                    'Payments are unavailable.',
+                );
             return z.array(storeProductSchema).parse(await repository.list());
         },
     };
 }
 
-export const productRoutes: FastifyPluginAsync<{ service: ReturnType<typeof createProductService> }> =
-    async (app, { service }) => {
-        app.get('/store-coin-products', async () => service.list());
-    };
+export const productRoutes: FastifyPluginAsync<{
+    service: ReturnType<typeof createProductService>;
+}> = async (app, { service }) => {
+    app.get('/store-coin-products', async () => service.list());
+};

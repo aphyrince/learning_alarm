@@ -117,16 +117,13 @@ export const payments = pgTable(
     ],
 );
 
-export const questionAttemptRewards = pgTable(
-    'question_attempt_rewards',
-    {
-        questionAttemptId: uuid('question_attempt_id')
-            .primaryKey()
-            .references(() => questionAttempts.id, { onDelete: 'restrict' }),
-        coinTransactionId: uuid('coin_transaction_id')
-            .notNull()
-            .unique()
-            .references(() => coinTransactions.id, { onDelete: 'restrict' }),
-        createdAt: createdAt(),
-    },
-);
+export const questionAttemptRewards = pgTable('question_attempt_rewards', {
+    questionAttemptId: uuid('question_attempt_id')
+        .primaryKey()
+        .references(() => questionAttempts.id, { onDelete: 'restrict' }),
+    coinTransactionId: uuid('coin_transaction_id')
+        .notNull()
+        .unique()
+        .references(() => coinTransactions.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+});

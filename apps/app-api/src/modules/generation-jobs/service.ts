@@ -27,7 +27,9 @@ function toFailureCode(error: unknown): string {
     return 'AI_SERVICE_UNAVAILABLE';
 }
 
-function toResponse(job: Awaited<ReturnType<GenerationJobRepository['findForUser']>>): GenerationJobResponse {
+function toResponse(
+    job: Awaited<ReturnType<GenerationJobRepository['findForUser']>>,
+): GenerationJobResponse {
     if (!job) throw new HttpError(404, 'GENERATION_JOB_NOT_FOUND', 'Generation job not found.');
     return {
         jobId: job.id,
@@ -58,9 +60,7 @@ export function createGenerationJobService(options: GenerationJobServiceOptions)
                 idempotencyKey: input.requestId,
                 requestHash,
                 now: createdAt,
-                expiresAt: new Date(
-                    createdAt.getTime() + options.jobTtlHours * 60 * 60 * 1000,
-                ),
+                expiresAt: new Date(createdAt.getTime() + options.jobTtlHours * 60 * 60 * 1000),
             });
             if (result.status === 'alarm_not_found') {
                 throw new HttpError(404, 'ALARM_NOT_FOUND', 'Enabled alarm not found.');
@@ -97,7 +97,9 @@ export function createGenerationJobService(options: GenerationJobServiceOptions)
                     requestId: job.requestId,
                     studyPrompt: job.studyPrompt,
                     difficulty: job.difficulty,
-                    ...(job.customDifficulty === undefined ? {} : { customDifficulty: job.customDifficulty }),
+                    ...(job.customDifficulty === undefined
+                        ? {}
+                        : { customDifficulty: job.customDifficulty }),
                 });
             } catch (error) {
                 const failureCode = toFailureCode(error);

@@ -40,16 +40,34 @@ const configSchema = z
     .superRefine((config, context) => {
         if (config.MOCK_COIN_PURCHASES === 'enabled') {
             const host = URL.canParse(config.DATABASE_URL)
-                ? new URL(config.DATABASE_URL).hostname.replace(/^\[|\]$/g, '') : '';
-            if (config.NODE_ENV !== 'development' || !['localhost', '127.0.0.1', '::1'].includes(host)) {
-                context.addIssue({ code: 'custom', path: ['MOCK_COIN_PURCHASES'], message: 'Mock purchases require development mode and a loopback database.' });
+                ? new URL(config.DATABASE_URL).hostname.replace(/^\[|\]$/g, '')
+                : '';
+            if (
+                config.NODE_ENV !== 'development' ||
+                !['localhost', '127.0.0.1', '::1'].includes(host)
+            ) {
+                context.addIssue({
+                    code: 'custom',
+                    path: ['MOCK_COIN_PURCHASES'],
+                    message: 'Mock purchases require development mode and a loopback database.',
+                });
             }
         }
         if (config.LOCAL_QUESTION_WORKER === 'enabled') {
             const host = URL.canParse(config.DATABASE_URL)
-                ? new URL(config.DATABASE_URL).hostname.replace(/^\[|\]$/g, '') : '';
-            if (config.NODE_ENV !== 'development' || !['localhost', '127.0.0.1', '::1'].includes(host) || !config.AI_SERVICE_TOKEN) {
-                context.addIssue({ code: 'custom', path: ['LOCAL_QUESTION_WORKER'], message: 'Local worker requires development mode, a loopback database and AI service token.' });
+                ? new URL(config.DATABASE_URL).hostname.replace(/^\[|\]$/g, '')
+                : '';
+            if (
+                config.NODE_ENV !== 'development' ||
+                !['localhost', '127.0.0.1', '::1'].includes(host) ||
+                !config.AI_SERVICE_TOKEN
+            ) {
+                context.addIssue({
+                    code: 'custom',
+                    path: ['LOCAL_QUESTION_WORKER'],
+                    message:
+                        'Local worker requires development mode, a loopback database and AI service token.',
+                });
             }
         }
         if (config.NODE_ENV === 'production' && !config.AI_SERVICE_TOKEN) {
@@ -67,31 +85,68 @@ const configSchema = z
             });
         }
         if (config.NODE_ENV === 'production' && config.SOCIAL_AUTH_MODE === 'mock') {
-            context.addIssue({ code: 'custom', path: ['SOCIAL_AUTH_MODE'], message: 'Mock social authentication is forbidden in production.' });
+            context.addIssue({
+                code: 'custom',
+                path: ['SOCIAL_AUTH_MODE'],
+                message: 'Mock social authentication is forbidden in production.',
+            });
         }
         if (config.NODE_ENV === 'production' && config.EMAIL_DELIVERY_MODE === 'mock') {
-            context.addIssue({ code: 'custom', path: ['EMAIL_DELIVERY_MODE'], message: 'Mock email delivery is forbidden in production.' });
+            context.addIssue({
+                code: 'custom',
+                path: ['EMAIL_DELIVERY_MODE'],
+                message: 'Mock email delivery is forbidden in production.',
+            });
         }
         if (config.SOCIAL_AUTH_MODE === 'live') {
-            for (const key of ['APPLE_CLIENT_IDS', 'GOOGLE_CLIENT_IDS', 'NAVER_CLIENT_ID', 'NAVER_CLIENT_SECRET'] as const) {
-                if (!config[key]) context.addIssue({ code: 'custom', path: [key], message: 'Required for live social authentication.' });
+            for (const key of [
+                'APPLE_CLIENT_IDS',
+                'GOOGLE_CLIENT_IDS',
+                'NAVER_CLIENT_ID',
+                'NAVER_CLIENT_SECRET',
+            ] as const) {
+                if (!config[key])
+                    context.addIssue({
+                        code: 'custom',
+                        path: [key],
+                        message: 'Required for live social authentication.',
+                    });
             }
             for (const key of ['APPLE_CLIENT_IDS', 'GOOGLE_CLIENT_IDS'] as const) {
                 const ids = config[key];
                 if (ids && ids.split(',').some((id) => !id.trim())) {
-                    context.addIssue({ code: 'custom', path: [key], message: 'Client ID list contains an empty entry.' });
+                    context.addIssue({
+                        code: 'custom',
+                        path: [key],
+                        message: 'Client ID list contains an empty entry.',
+                    });
                 }
             }
         }
         if (config.REVENUECAT_MODE === 'sandbox') {
             if (config.NODE_ENV === 'production') {
-                context.addIssue({ code: 'custom', path: ['REVENUECAT_MODE'], message: 'Sandbox credits are forbidden in production.' });
+                context.addIssue({
+                    code: 'custom',
+                    path: ['REVENUECAT_MODE'],
+                    message: 'Sandbox credits are forbidden in production.',
+                });
             }
             if (!config.REVENUECAT_WEBHOOK_AUTH || !config.REVENUECAT_WEBHOOK_AUTH.trim()) {
-                context.addIssue({ code: 'custom', path: ['REVENUECAT_WEBHOOK_AUTH'], message: 'Required for RevenueCat sandbox webhooks.' });
+                context.addIssue({
+                    code: 'custom',
+                    path: ['REVENUECAT_WEBHOOK_AUTH'],
+                    message: 'Required for RevenueCat sandbox webhooks.',
+                });
             }
-            if (!config.REVENUECAT_APP_IDS || config.REVENUECAT_APP_IDS.split(',').some((id) => !id.trim())) {
-                context.addIssue({ code: 'custom', path: ['REVENUECAT_APP_IDS'], message: 'A nonempty app ID list is required for RevenueCat sandbox webhooks.' });
+            if (
+                !config.REVENUECAT_APP_IDS ||
+                config.REVENUECAT_APP_IDS.split(',').some((id) => !id.trim())
+            ) {
+                context.addIssue({
+                    code: 'custom',
+                    path: ['REVENUECAT_APP_IDS'],
+                    message: 'A nonempty app ID list is required for RevenueCat sandbox webhooks.',
+                });
             }
         }
     });

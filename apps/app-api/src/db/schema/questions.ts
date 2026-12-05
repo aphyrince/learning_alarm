@@ -29,7 +29,10 @@ export const generationJobStatusEnum = pgEnum('generation_job_status', [
 ]);
 
 export const questionContentDifficultyEnum = pgEnum('question_content_difficulty', [
-    '쉬움', '보통', '어려움', '커스텀',
+    '쉬움',
+    '보통',
+    '어려움',
+    '커스텀',
 ]);
 
 export const questionGenerationJobs = pgTable(
@@ -102,10 +105,7 @@ export const questions = pgTable(
             'questions_selections_array',
             sql`jsonb_typeof(${table.selections}) = 'array' AND jsonb_array_length(${table.selections}) >= 2`,
         ),
-        check(
-            'questions_answer_is_selection',
-            sql`${table.selections} ? ${table.answer}`,
-        ),
+        check('questions_answer_is_selection', sql`${table.selections} ? ${table.answer}`),
         check(
             'questions_custom_difficulty_valid',
             sql`(${table.difficulty}::text = '커스텀' AND ${table.customDifficulty} IS NOT NULL AND length(trim(${table.customDifficulty})) > 0) OR (${table.difficulty}::text <> '커스텀' AND ${table.customDifficulty} IS NULL)`,
@@ -116,7 +116,9 @@ export const questions = pgTable(
 export const questionTags = pgTable(
     'question_tags',
     {
-        questionId: uuid('question_id').notNull().references(() => questions.id, { onDelete: 'cascade' }),
+        questionId: uuid('question_id')
+            .notNull()
+            .references(() => questions.id, { onDelete: 'cascade' }),
         tag: varchar('tag', { length: 32 }).notNull(),
     },
     (table) => [
@@ -129,12 +131,16 @@ export const questionRecommendations = pgTable(
     'question_recommendations',
     {
         id: uuid('id').primaryKey().defaultRandom(),
-        userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+        userId: uuid('user_id')
+            .notNull()
+            .references(() => users.id, { onDelete: 'restrict' }),
         requestId: varchar('request_id', { length: 128 }).notNull(),
         requestHash: varchar('request_hash', { length: 64 }).notNull(),
         tags: jsonb('tags').$type<string[]>().notNull(),
         questionId: uuid('question_id').references(() => questions.id, { onDelete: 'restrict' }),
-        generationJobId: uuid('generation_job_id').references(() => questionGenerationJobs.id, { onDelete: 'restrict' }),
+        generationJobId: uuid('generation_job_id').references(() => questionGenerationJobs.id, {
+            onDelete: 'restrict',
+        }),
         createdAt: createdAt(),
     },
     (table) => [
@@ -142,7 +148,10 @@ export const questionRecommendations = pgTable(
         unique('question_recommendations_user_question_uq').on(table.userId, table.questionId),
         unique('question_recommendations_job_uq').on(table.generationJobId),
         index('question_recommendations_user_created_idx').on(table.userId, table.createdAt),
-        check('question_recommendations_target_present', sql`${table.questionId} IS NOT NULL OR ${table.generationJobId} IS NOT NULL`),
+        check(
+            'question_recommendations_target_present',
+            sql`${table.questionId} IS NOT NULL OR ${table.generationJobId} IS NOT NULL`,
+        ),
     ],
 );
 
@@ -150,14 +159,18 @@ export const questionPreparations = pgTable(
     'question_preparations',
     {
         id: uuid('id').primaryKey().defaultRandom(),
-        userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+        userId: uuid('user_id')
+            .notNull()
+            .references(() => users.id, { onDelete: 'restrict' }),
         localAlarmId: uuid('local_alarm_id').notNull(),
         requestId: varchar('request_id', { length: 128 }).notNull(),
         requestHash: varchar('request_hash', { length: 64 }).notNull(),
         requestPrice: integer('request_price').notNull(),
         penalty: integer('penalty').notNull(),
         status: varchar('status', { length: 20 }).notNull().default('pending'),
-        recommendationId: uuid('recommendation_id').references(() => questionRecommendations.id, { onDelete: 'restrict' }),
+        recommendationId: uuid('recommendation_id').references(() => questionRecommendations.id, {
+            onDelete: 'restrict',
+        }),
         createdAt: createdAt(),
         updatedAt: updatedAt(),
     },
@@ -169,9 +182,18 @@ export const questionPreparations = pgTable(
         uniqueIndex('question_preparations_recommendation_uq')
             .on(table.recommendationId)
             .where(sql`${table.recommendationId} IS NOT NULL`),
-        check('question_preparations_price_positive', sql`${table.requestPrice} > 0 AND ${table.penalty} > 0`),
-        check('question_preparations_status_valid', sql`${table.status} IN ('pending', 'ready', 'in_progress', 'settled', 'failed', 'cancelled')`),
-        check('question_preparations_ready_has_recommendation', sql`${table.status} NOT IN ('ready', 'in_progress', 'settled') OR ${table.recommendationId} IS NOT NULL`),
+        check(
+            'question_preparations_price_positive',
+            sql`${table.requestPrice} > 0 AND ${table.penalty} > 0`,
+        ),
+        check(
+            'question_preparations_status_valid',
+            sql`${table.status} IN ('pending', 'ready', 'in_progress', 'settled', 'failed', 'cancelled')`,
+        ),
+        check(
+            'question_preparations_ready_has_recommendation',
+            sql`${table.status} NOT IN ('ready', 'in_progress', 'settled') OR ${table.recommendationId} IS NOT NULL`,
+        ),
     ],
 );
 
@@ -242,12 +264,11 @@ export const questionAttempts = pgTable(
         uniqueIndex('question_attempts_alarm_session_uq')
             .on(table.alarmSessionId)
             .where(sql`${table.alarmSessionId} IS NOT NULL`),
-        index('question_attempts_user_solved_idx').on(
-            table.userId,
-            table.solvedAt,
-            table.id,
+        index('question_attempts_user_solved_idx').on(table.userId, table.solvedAt, table.id),
+        check(
+            'question_attempts_answer_valid',
+            sql`(${table.isGiveUp} AND ${table.submittedAnswer} IS NULL AND NOT ${table.isCorrect}) OR (NOT ${table.isGiveUp} AND ${table.submittedAnswer} IS NOT NULL AND length(trim(${table.submittedAnswer})) > 0)`,
         ),
-        check('question_attempts_answer_valid', sql`(${table.isGiveUp} AND ${table.submittedAnswer} IS NULL AND NOT ${table.isCorrect}) OR (NOT ${table.isGiveUp} AND ${table.submittedAnswer} IS NOT NULL AND length(trim(${table.submittedAnswer})) > 0)`),
         check('question_attempts_solve_time_nonnegative', sql`${table.solveTimeSeconds} >= 0`),
     ],
 );

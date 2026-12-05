@@ -141,9 +141,9 @@ export function createAlarmRepository(db: AppDatabase) {
                     });
                 if (!row) throw new Error('Alarm insert returned no row.');
                 if (input.repeatDays.length > 0) {
-                    await tx.insert(alarmRepeatDays).values(
-                        input.repeatDays.map((weekday) => ({ alarmId: row.id, weekday })),
-                    );
+                    await tx
+                        .insert(alarmRepeatDays)
+                        .values(input.repeatDays.map((weekday) => ({ alarmId: row.id, weekday })));
                 }
                 return toAlarm(row, input.repeatDays);
             });
@@ -171,11 +171,7 @@ export function createAlarmRepository(db: AppDatabase) {
                     return { status: 'conflict' };
                 }
 
-                const {
-                    repeatDays: nextRepeatDays,
-                    revision: expectedRevision,
-                    ...fields
-                } = input;
+                const { repeatDays: nextRepeatDays, revision: expectedRevision, ...fields } = input;
                 const set = {
                     ...fields,
                     revision: sql`${alarms.revision} + 1`,
@@ -212,9 +208,9 @@ export function createAlarmRepository(db: AppDatabase) {
                 if (nextRepeatDays !== undefined) {
                     await tx.delete(alarmRepeatDays).where(eq(alarmRepeatDays.alarmId, alarmId));
                     if (nextRepeatDays.length > 0) {
-                        await tx.insert(alarmRepeatDays).values(
-                            nextRepeatDays.map((weekday) => ({ alarmId, weekday })),
-                        );
+                        await tx
+                            .insert(alarmRepeatDays)
+                            .values(nextRepeatDays.map((weekday) => ({ alarmId, weekday })));
                     }
                     repeatDays = nextRepeatDays;
                 }

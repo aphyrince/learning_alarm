@@ -27,12 +27,21 @@ import { startLocalWorker } from './modules/generation-jobs/local-worker.js';
 import { createRevenueCatRepository } from './modules/payments/repository.js';
 import { createRevenueCatService } from './modules/payments/service.js';
 import { createProductRepository, createProductService } from './modules/payments/products.js';
-import { createRefundAdminRepository, createRefundAdminService } from './modules/payments/refund-admin.js';
-import { createProductAdminRepository, createProductAdminService } from './modules/payments/product-admin.js';
+import {
+    createRefundAdminRepository,
+    createRefundAdminService,
+} from './modules/payments/refund-admin.js';
+import {
+    createProductAdminRepository,
+    createProductAdminService,
+} from './modules/payments/product-admin.js';
 import { createRecommendationAiClient } from './modules/recommendations/ai-client.js';
 import { createRecommendationRepository } from './modules/recommendations/repository.js';
 import { createRecommendationService } from './modules/recommendations/service.js';
-import { createQuestionPriceRepository, createQuestionPriceService } from './modules/recommendations/price-admin.js';
+import {
+    createQuestionPriceRepository,
+    createQuestionPriceService,
+} from './modules/recommendations/price-admin.js';
 import { createPreparationPayments } from './modules/recommendations/preparation-payments.js';
 import { createPreparationService } from './modules/recommendations/preparations.js';
 import { createNoticeRepository, createNoticeService } from './modules/notices/notices.js';
@@ -51,28 +60,45 @@ async function start() {
             : {}),
     });
     const mockIdentities = new Map<string, SocialIdentity>([
-        ['development-apple', { provider: 'apple', providerAccountId: 'development-apple', emailVerified: false }],
-        ['development-google', { provider: 'google', providerAccountId: 'development-google', emailVerified: false }],
-        ['development-naver', { provider: 'naver', providerAccountId: 'development-naver', emailVerified: false }],
+        [
+            'development-apple',
+            { provider: 'apple', providerAccountId: 'development-apple', emailVerified: false },
+        ],
+        [
+            'development-google',
+            { provider: 'google', providerAccountId: 'development-google', emailVerified: false },
+        ],
+        [
+            'development-naver',
+            { provider: 'naver', providerAccountId: 'development-naver', emailVerified: false },
+        ],
     ]);
     let socialService: ReturnType<typeof createSocialService> | undefined;
     if (config.SOCIAL_AUTH_MODE === 'mock') {
         const mock = createMockSocialProvider(config.NODE_ENV, mockIdentities);
         socialService = createSocialService({
-            repository: socialRepository, authRepository, authService,
+            repository: socialRepository,
+            authRepository,
+            authService,
             providers: { apple: mock, google: mock, naver: mock },
         });
     } else if (config.SOCIAL_AUTH_MODE === 'live') {
-        const { APPLE_CLIENT_IDS, GOOGLE_CLIENT_IDS, NAVER_CLIENT_ID, NAVER_CLIENT_SECRET } = config;
+        const { APPLE_CLIENT_IDS, GOOGLE_CLIENT_IDS, NAVER_CLIENT_ID, NAVER_CLIENT_SECRET } =
+            config;
         if (!APPLE_CLIENT_IDS || !GOOGLE_CLIENT_IDS || !NAVER_CLIENT_ID || !NAVER_CLIENT_SECRET) {
             throw new Error('Social authentication configuration is incomplete.');
         }
         socialService = createSocialService({
-            repository: socialRepository, authRepository, authService,
+            repository: socialRepository,
+            authRepository,
+            authService,
             providers: {
                 apple: createAppleProvider(APPLE_CLIENT_IDS.split(',').map((id) => id.trim())),
                 google: createGoogleProvider(GOOGLE_CLIENT_IDS.split(',').map((id) => id.trim())),
-                naver: createNaverProvider({ clientId: NAVER_CLIENT_ID, clientSecret: NAVER_CLIENT_SECRET }),
+                naver: createNaverProvider({
+                    clientId: NAVER_CLIENT_ID,
+                    clientSecret: NAVER_CLIENT_SECRET,
+                }),
             },
         });
     }
@@ -85,12 +111,16 @@ async function start() {
         repository: generationJobRepository,
         aiClient: createAiQuestionClient({
             baseUrl: config.AI_QUESTION_API_URL,
-            ...(config.AI_SERVICE_TOKEN === undefined ? {} : { serviceToken: config.AI_SERVICE_TOKEN }),
+            ...(config.AI_SERVICE_TOKEN === undefined
+                ? {}
+                : { serviceToken: config.AI_SERVICE_TOKEN }),
             timeoutMs: config.AI_QUESTION_API_TIMEOUT_MS,
         }),
         jobTtlHours: config.QUESTION_GENERATION_JOB_TTL_HOURS,
     });
-    let revenueCatWebhook: { authorization: string; service: ReturnType<typeof createRevenueCatService> } | undefined;
+    let revenueCatWebhook:
+        | { authorization: string; service: ReturnType<typeof createRevenueCatService> }
+        | undefined;
     if (config.REVENUECAT_MODE === 'sandbox') {
         if (!config.REVENUECAT_WEBHOOK_AUTH || !config.REVENUECAT_APP_IDS) {
             throw new Error('RevenueCat sandbox configuration is incomplete.');
@@ -108,7 +138,9 @@ async function start() {
         repository: recommendationRepository,
         aiClient: createRecommendationAiClient({
             baseUrl: config.AI_QUESTION_API_URL,
-            ...(config.AI_SERVICE_TOKEN === undefined ? {} : { serviceToken: config.AI_SERVICE_TOKEN }),
+            ...(config.AI_SERVICE_TOKEN === undefined
+                ? {}
+                : { serviceToken: config.AI_SERVICE_TOKEN }),
             timeoutMs: config.AI_QUESTION_API_TIMEOUT_MS,
         }),
         jobTtlHours: config.QUESTION_GENERATION_JOB_TTL_HOURS,
@@ -128,17 +160,27 @@ async function start() {
             undefined,
             config.QUESTION_CORRECT_REWARD_COINS,
         ),
-        coinService: createCoinService(coinRepository, config.ALARM_PENALTY_COINS, config.MOCK_COIN_PURCHASES === 'enabled'),
-        productService: createProductService(createProductRepository(database.db), config.REVENUECAT_MODE === 'sandbox'),
+        coinService: createCoinService(
+            coinRepository,
+            config.ALARM_PENALTY_COINS,
+            config.MOCK_COIN_PURCHASES === 'enabled',
+        ),
+        productService: createProductService(
+            createProductRepository(database.db),
+            config.REVENUECAT_MODE === 'sandbox',
+        ),
         refundAdminService: createRefundAdminService(createRefundAdminRepository(database.db)),
         productAdminService: createProductAdminService(createProductAdminRepository(database.db)),
-        questionPriceService: createQuestionPriceService(createQuestionPriceRepository(database.db)),
-        preparationService: createPreparationService(createPreparationPayments(database.db), recommendationService),
+        questionPriceService: createQuestionPriceService(
+            createQuestionPriceRepository(database.db),
+        ),
+        preparationService: createPreparationService(
+            createPreparationPayments(database.db),
+            recommendationService,
+        ),
         generationJobService,
         recommendationService,
-        ...(config.AI_SERVICE_TOKEN === undefined
-            ? {}
-            : { serviceToken: config.AI_SERVICE_TOKEN }),
+        ...(config.AI_SERVICE_TOKEN === undefined ? {} : { serviceToken: config.AI_SERVICE_TOKEN }),
         ...(config.CRON_SECRET === undefined ? {} : { cronSecret: config.CRON_SECRET }),
     });
     let stopLocalWorker: (() => Promise<void>) | undefined;
@@ -153,7 +195,11 @@ async function start() {
         if (config.LOCAL_QUESTION_WORKER === 'enabled') {
             stopLocalWorker = startLocalWorker(
                 () => generationJobService.processNext(),
-                (error) => app.log.error({ errorType: error instanceof Error ? error.name : 'UnknownError' }, 'Local question worker failed.'),
+                (error) =>
+                    app.log.error(
+                        { errorType: error instanceof Error ? error.name : 'UnknownError' },
+                        'Local question worker failed.',
+                    ),
             );
         }
     } catch (error) {

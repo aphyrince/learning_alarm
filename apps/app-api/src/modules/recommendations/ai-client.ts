@@ -15,10 +15,20 @@ export interface RecommendationAiClient {
     match(input: Topic, candidates: Candidate[]): Promise<string | null>;
 }
 
-const tagsSchema = z.object({
-    tags: z.array(z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(32)).min(1).max(5)
-        .refine((tags) => new Set(tags).size === tags.length),
-}).strict();
+const tagsSchema = z
+    .object({
+        tags: z
+            .array(
+                z
+                    .string()
+                    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+                    .max(32),
+            )
+            .min(1)
+            .max(5)
+            .refine((tags) => new Set(tags).size === tags.length),
+    })
+    .strict();
 const matchSchema = z.object({ questionId: z.union([z.uuid(), z.literal('')]) }).strict();
 
 export function createRecommendationAiClient(options: {
@@ -28,28 +38,54 @@ export function createRecommendationAiClient(options: {
     fetchImpl?: typeof fetch;
 }): RecommendationAiClient {
     async function request<T>(path: string, input: unknown, schema: z.ZodType<T>): Promise<T> {
-        if (!options.serviceToken) throw new HttpError(503, 'AI_SERVICE_AUTH_UNAVAILABLE', 'AI service authentication is not configured.');
+        if (!options.serviceToken)
+            throw new HttpError(
+                503,
+                'AI_SERVICE_AUTH_UNAVAILABLE',
+                'AI service authentication is not configured.',
+            );
         const signal = AbortSignal.timeout(options.timeoutMs);
         let response: Response;
         try {
             response = await (options.fetchImpl ?? fetch)(new URL(path, options.baseUrl), {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', 'x-service-token': options.serviceToken },
+                headers: {
+                    'content-type': 'application/json',
+                    'x-service-token': options.serviceToken,
+                },
                 body: JSON.stringify(input),
                 signal,
             });
         } catch {
-            throw new HttpError(503, 'AI_SERVICE_UNAVAILABLE', 'Recommendation analysis is unavailable.');
+            throw new HttpError(
+                503,
+                'AI_SERVICE_UNAVAILABLE',
+                'Recommendation analysis is unavailable.',
+            );
         }
-        if (!response.ok) throw new HttpError(503, 'AI_SERVICE_UNAVAILABLE', 'Recommendation analysis is unavailable.');
+        if (!response.ok)
+            throw new HttpError(
+                503,
+                'AI_SERVICE_UNAVAILABLE',
+                'Recommendation analysis is unavailable.',
+            );
         let body: unknown;
         try {
             body = await response.json();
         } catch {
-            throw new HttpError(502, 'AI_INVALID_RESPONSE', 'Recommendation analysis returned invalid data.');
+            throw new HttpError(
+                502,
+                'AI_INVALID_RESPONSE',
+                'Recommendation analysis returned invalid data.',
+            );
         }
         const result = schema.safeParse(body);
-        if (!result.success) throw new HttpError(502, 'AI_INVALID_RESPONSE', 'Recommendation analysis returned invalid data.');
+        if (!result.success)
+            throw new HttpError(
+                502,
+                'AI_INVALID_RESPONSE',
+                'Recommendation analysis returned invalid data.',
+            );
         return result.data;
     }
 
@@ -58,9 +94,20 @@ export function createRecommendationAiClient(options: {
             return (await request('/internal/v1/recommendations/tags', input, tagsSchema)).tags;
         },
         async match(input, candidates) {
-            const result = await request('/internal/v1/recommendations/match', { ...input, candidates }, matchSchema);
-            if (result.questionId && !candidates.some((candidate) => candidate.id === result.questionId)) {
-                throw new HttpError(502, 'AI_INVALID_RESPONSE', 'Recommendation analysis returned invalid data.');
+            const result = await request(
+                '/internal/v1/recommendations/match',
+                { ...input, candidates },
+                matchSchema,
+            );
+            if (
+                result.questionId &&
+                !candidates.some((candidate) => candidate.id === result.questionId)
+            ) {
+                throw new HttpError(
+                    502,
+                    'AI_INVALID_RESPONSE',
+                    'Recommendation analysis returned invalid data.',
+                );
             }
             return result.questionId || null;
         },

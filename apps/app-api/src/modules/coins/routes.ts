@@ -24,7 +24,8 @@ export const coinRoutes: FastifyPluginAsync<CoinRouteOptions> = async (app, { se
     );
 
     app.get('/coin-account', async (request) => {
-        if (!request.userId) throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+        if (!request.userId)
+            throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
         const query = coinUserQuerySchema.parse(request.query);
         if (query.userId !== undefined && query.userId !== request.userId) {
             throw new HttpError(404, 'COIN_ACCOUNT_NOT_FOUND', 'Coin account not found.');
@@ -33,7 +34,8 @@ export const coinRoutes: FastifyPluginAsync<CoinRouteOptions> = async (app, { se
     });
 
     app.get('/coin-transactions', async (request) => {
-        if (!request.userId) throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+        if (!request.userId)
+            throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
         const query = coinHistoryQuerySchema.parse(request.query);
         if (query.userId !== undefined && query.userId !== request.userId) {
             throw new HttpError(404, 'COIN_HISTORY_NOT_FOUND', 'Coin history not found.');
@@ -44,7 +46,8 @@ export const coinRoutes: FastifyPluginAsync<CoinRouteOptions> = async (app, { se
     });
 
     app.post('/coin-transactions', async (request, reply) => {
-        if (!request.userId) throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+        if (!request.userId)
+            throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
         const body = spendCoinsBodySchema.parse(request.body);
         const result = await service.spend(request.userId, body);
         return reply
@@ -53,18 +56,25 @@ export const coinRoutes: FastifyPluginAsync<CoinRouteOptions> = async (app, { se
     });
 
     app.get('/payments', async (request) => {
-        if (!request.userId) throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+        if (!request.userId)
+            throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
         const query = coinHistoryQuerySchema.parse(request.query);
         if (query.userId !== undefined && query.userId !== request.userId) {
             throw new HttpError(404, 'PAYMENT_NOT_FOUND', 'Payment history not found.');
         }
-        return (await service.listPayments(request.userId, query.limit, query.skip)).map((payment) =>
-            paymentResponseSchema.parse(payment),
+        return (await service.listPayments(request.userId, query.limit, query.skip)).map(
+            (payment) => paymentResponseSchema.parse(payment),
         );
     });
 
     app.post('/payments', async (request) => {
-        if (!request.userId) throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
-        return purchaseResponseSchema.parse(await service.createPayment(request.userId, createPaymentBodySchema.parse(request.body)));
+        if (!request.userId)
+            throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+        return purchaseResponseSchema.parse(
+            await service.createPayment(
+                request.userId,
+                createPaymentBodySchema.parse(request.body),
+            ),
+        );
     });
 };

@@ -19,7 +19,8 @@ export const questionRoutes: FastifyPluginAsync<QuestionRouteOptions> = async (
     { service },
 ) => {
     app.get('/questions', async (request) => {
-        if (!request.userId) throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+        if (!request.userId)
+            throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
         const query = listQuestionsQuerySchema.parse(request.query);
         return (await service.list(request.userId, query.limit, query.skip)).map((question) =>
             questionResponseSchema.parse(question),
@@ -27,24 +28,27 @@ export const questionRoutes: FastifyPluginAsync<QuestionRouteOptions> = async (
     });
 
     app.get('/questions/:id', async (request) => {
-        if (!request.userId) throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+        if (!request.userId)
+            throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
         const { id } = questionIdParamsSchema.parse(request.params);
         return questionResponseSchema.parse(await service.getById(request.userId, id));
     });
 
     app.get('/question-attempts', async (request) => {
-        if (!request.userId) throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+        if (!request.userId)
+            throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
         const query = listAttemptsQuerySchema.parse(request.query);
         if (query.userId !== undefined && query.userId !== request.userId) {
             throw new HttpError(404, 'ATTEMPT_NOT_FOUND', 'Attempt history not found.');
         }
-        return (await service.listAttempts(request.userId, query.limit, query.skip)).map((attempt) =>
-            attemptResponseSchema.parse(attempt),
+        return (await service.listAttempts(request.userId, query.limit, query.skip)).map(
+            (attempt) => attemptResponseSchema.parse(attempt),
         );
     });
 
     app.post('/question-attempts', async (request, reply) => {
-        if (!request.userId) throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+        if (!request.userId)
+            throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
         const body = createAttemptBodySchema.parse(request.body);
         if (body.userId !== undefined && body.userId !== request.userId) {
             throw new HttpError(404, 'QUESTION_NOT_FOUND', 'Question not found.');

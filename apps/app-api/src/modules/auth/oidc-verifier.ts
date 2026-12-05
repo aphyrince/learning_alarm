@@ -17,7 +17,11 @@ export async function verifyOidcToken(
         return verified.payload;
     } catch (error) {
         if (error instanceof errors.JWKSTimeout || !(error instanceof errors.JOSEError)) {
-            throw new HttpError(503, 'SOCIAL_PROVIDER_UNAVAILABLE', 'Social provider is unavailable.');
+            throw new HttpError(
+                503,
+                'SOCIAL_PROVIDER_UNAVAILABLE',
+                'Social provider is unavailable.',
+            );
         }
         throw new HttpError(401, 'INVALID_SOCIAL_CREDENTIAL', 'Invalid social credential.');
     }

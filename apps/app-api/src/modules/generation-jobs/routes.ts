@@ -20,12 +20,21 @@ export const generationJobRoutes: FastifyPluginAsync<GenerationJobRouteOptions> 
         if (!request.userId) {
             throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
         }
-        if (paidOnly) throw new HttpError(410, 'PREPARATION_REQUIRED', 'Use the paid question-preparations endpoint.');
+        if (paidOnly)
+            throw new HttpError(
+                410,
+                'PREPARATION_REQUIRED',
+                'Use the paid question-preparations endpoint.',
+            );
         const input = createGenerationJobBodySchema.parse(request.body);
         const result = await service.create(request.userId, input);
         reply.header('location', `/v1/question-generation-jobs/${result.job.jobId}`);
         return reply
-            .code(result.created || result.job.status === 'queued' || result.job.status === 'running' ? 202 : 200)
+            .code(
+                result.created || result.job.status === 'queued' || result.job.status === 'running'
+                    ? 202
+                    : 200,
+            )
             .send({ job: generationJobResponseSchema.parse(result.job) });
     });
 

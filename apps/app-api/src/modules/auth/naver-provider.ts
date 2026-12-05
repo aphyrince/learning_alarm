@@ -32,18 +32,30 @@ export function createNaverProvider(options: {
         try {
             response = await fetcher(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
         } catch {
-            throw new HttpError(503, 'SOCIAL_PROVIDER_UNAVAILABLE', 'Social provider is unavailable.');
+            throw new HttpError(
+                503,
+                'SOCIAL_PROVIDER_UNAVAILABLE',
+                'Social provider is unavailable.',
+            );
         }
         if (!response.ok) {
             if (response.status === 429 || response.status >= 500) {
-                throw new HttpError(503, 'SOCIAL_PROVIDER_UNAVAILABLE', 'Social provider is unavailable.');
+                throw new HttpError(
+                    503,
+                    'SOCIAL_PROVIDER_UNAVAILABLE',
+                    'Social provider is unavailable.',
+                );
             }
             throw new HttpError(401, 'INVALID_SOCIAL_CREDENTIAL', 'Invalid social credential.');
         }
         try {
-            return await response.json() as unknown;
+            return (await response.json()) as unknown;
         } catch {
-            throw new HttpError(502, 'INVALID_SOCIAL_RESPONSE', 'Social provider returned an invalid response.');
+            throw new HttpError(
+                502,
+                'INVALID_SOCIAL_RESPONSE',
+                'Social provider returned an invalid response.',
+            );
         }
     }
 
@@ -73,13 +85,21 @@ export function createNaverProvider(options: {
             });
             const profile = profileSchema.safeParse(profileResponse);
             if (!profile.success) {
-                throw new HttpError(502, 'INVALID_SOCIAL_RESPONSE', 'Social provider returned an invalid response.');
+                throw new HttpError(
+                    502,
+                    'INVALID_SOCIAL_RESPONSE',
+                    'Social provider returned an invalid response.',
+                );
             }
             return socialIdentitySchema.parse({
                 provider: 'naver',
                 providerAccountId: profile.data.response.id,
-                ...(profile.data.response.email === undefined ? {} : { email: profile.data.response.email }),
-                ...(profile.data.response.name === undefined ? {} : { displayName: profile.data.response.name }),
+                ...(profile.data.response.email === undefined
+                    ? {}
+                    : { email: profile.data.response.email }),
+                ...(profile.data.response.name === undefined
+                    ? {}
+                    : { displayName: profile.data.response.name }),
                 emailVerified: false,
             });
         },

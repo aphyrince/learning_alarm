@@ -34,9 +34,11 @@ export const alarmHistories = pgTable(
             .references(() => users.id, { onDelete: 'restrict' }),
         alarmId: uuid('alarm_id').references(() => alarms.id, { onDelete: 'set null' }),
         questionId: uuid('question_id').references(() => questions.id, { onDelete: 'set null' }),
-        questionAttemptId: uuid('question_attempt_id').unique().references(() => questionAttempts.id, {
-            onDelete: 'set null',
-        }),
+        questionAttemptId: uuid('question_attempt_id')
+            .unique()
+            .references(() => questionAttempts.id, {
+                onDelete: 'set null',
+            }),
         result: alarmHistoryResultEnum('result').notNull(),
         startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
         completedAt: timestamp('completed_at', { withTimezone: true }).notNull(),

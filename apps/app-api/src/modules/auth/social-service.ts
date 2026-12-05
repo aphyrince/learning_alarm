@@ -10,11 +10,12 @@ type ChallengeInput = {
     proof: string;
     challenge: string;
 };
-type LoginInput = ChallengeInput & (
-    | { provider: 'apple'; idToken: string; displayName?: string | undefined }
-    | { provider: 'google'; idToken: string }
-    | { provider: 'naver'; code: string }
-);
+type LoginInput = ChallengeInput &
+    (
+        | { provider: 'apple'; idToken: string; displayName?: string | undefined }
+        | { provider: 'google'; idToken: string }
+        | { provider: 'naver'; code: string }
+    );
 type ProviderName = SocialProviderName | 'email';
 
 function hash(value: string): string {
@@ -31,7 +32,9 @@ export function createSocialService(options: {
     const now = options.now ?? (() => new Date());
 
     async function rateLimit(key: string) {
-        if (!(await options.authRepository.consumeRateLimit(hash(key), 30, 10 * 60 * 1000, now()))) {
+        if (
+            !(await options.authRepository.consumeRateLimit(hash(key), 30, 10 * 60 * 1000, now()))
+        ) {
             throw new HttpError(429, 'RATE_LIMITED', 'Too many authentication attempts.');
         }
     }
@@ -63,13 +66,23 @@ export function createSocialService(options: {
             challengeHash: hash(input.challenge),
             now: now(),
         });
-        if (!consumed) throw new HttpError(401, 'INVALID_CHALLENGE', 'Invalid or expired authentication challenge.');
-        const credential: SocialCredential = input.provider === 'naver'
-            ? { provider: 'naver', code: input.code, state: input.challenge }
-            : { provider: input.provider, idToken: input.idToken, nonce: input.challenge };
+        if (!consumed)
+            throw new HttpError(
+                401,
+                'INVALID_CHALLENGE',
+                'Invalid or expired authentication challenge.',
+            );
+        const credential: SocialCredential =
+            input.provider === 'naver'
+                ? { provider: 'naver', code: input.code, state: input.challenge }
+                : { provider: input.provider, idToken: input.idToken, nonce: input.challenge };
         const identity = await options.providers[input.provider].verify(credential);
         if (identity.provider !== input.provider) {
-            throw new HttpError(502, 'INVALID_SOCIAL_RESPONSE', 'Social provider returned an invalid response.');
+            throw new HttpError(
+                502,
+                'INVALID_SOCIAL_RESPONSE',
+                'Social provider returned an invalid response.',
+            );
         }
         return input.provider === 'apple' && input.displayName !== undefined
             ? { ...identity, displayName: input.displayName }

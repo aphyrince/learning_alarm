@@ -82,7 +82,11 @@ export function createAuthRepository(db: AppDatabase) {
             });
 
             if (!inserted) {
-                throw new HttpError(409, 'ACCOUNT_EXISTS', 'An account with these details already exists.');
+                throw new HttpError(
+                    409,
+                    'ACCOUNT_EXISTS',
+                    'An account with these details already exists.',
+                );
             }
 
             return {

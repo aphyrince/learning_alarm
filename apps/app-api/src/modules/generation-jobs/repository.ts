@@ -1,7 +1,12 @@
 import { and, asc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import type { AppDatabase } from '../../db/client.js';
 import { alarms } from '../../db/schema/alarms.js';
-import { questionGenerationJobs, questionRecommendations, questionTags, questions } from '../../db/schema/questions.js';
+import {
+    questionGenerationJobs,
+    questionRecommendations,
+    questionTags,
+    questions,
+} from '../../db/schema/questions.js';
 import type { QuestionResponse } from '../questions/schemas.js';
 import type { AiGenerationRequest, AiGenerationResult } from './ai-client.js';
 
@@ -39,7 +44,10 @@ type GenerationJobReader = Pick<AppDatabase, 'select'>;
 
 function readGenerationAttempts(value: Record<string, unknown> | null): number | undefined {
     const attempts = value?.generationAttempts;
-    return typeof attempts === 'number' && Number.isInteger(attempts) && attempts >= 1 && attempts <= 2
+    return typeof attempts === 'number' &&
+        Number.isInteger(attempts) &&
+        attempts >= 1 &&
+        attempts <= 2
         ? attempts
         : undefined;
 }
@@ -192,9 +200,14 @@ export function createGenerationJobRepository(db: AppDatabase) {
             return job ? toJobRow(job) : null;
         },
 
-        async claimNext(now: Date, staleAfter: Date, onlyJobId?: string): Promise<ClaimedGenerationJob | null> {
+        async claimNext(
+            now: Date,
+            staleAfter: Date,
+            onlyJobId?: string,
+        ): Promise<ClaimedGenerationJob | null> {
             return db.transaction(async (tx) => {
-                const jobScope = onlyJobId === undefined ? undefined : eq(questionGenerationJobs.id, onlyJobId);
+                const jobScope =
+                    onlyJobId === undefined ? undefined : eq(questionGenerationJobs.id, onlyJobId);
                 await tx
                     .update(questionGenerationJobs)
                     .set({
@@ -269,19 +282,20 @@ export function createGenerationJobRepository(db: AppDatabase) {
                     userId: candidate.userId,
                     studyPrompt: candidate.promptSnapshot,
                     difficulty: candidate.difficultySnapshot,
-                    ...(candidate.customDifficultySnapshot === null ? {} : { customDifficulty: candidate.customDifficultySnapshot }),
+                    ...(candidate.customDifficultySnapshot === null
+                        ? {}
+                        : { customDifficulty: candidate.customDifficultySnapshot }),
                 };
             });
         },
 
-        async complete(
-            jobId: string,
-            result: AiGenerationResult,
-            now: Date,
-        ): Promise<void> {
+        async complete(jobId: string, result: AiGenerationResult, now: Date): Promise<void> {
             await db.transaction(async (tx) => {
                 const [job] = await tx
-                    .select({ userId: questionGenerationJobs.userId, customDifficulty: questionGenerationJobs.customDifficultySnapshot })
+                    .select({
+                        userId: questionGenerationJobs.userId,
+                        customDifficulty: questionGenerationJobs.customDifficultySnapshot,
+                    })
                     .from(questionGenerationJobs)
                     .where(
                         and(
@@ -293,22 +307,25 @@ export function createGenerationJobRepository(db: AppDatabase) {
                     .for('update');
                 if (!job) throw new Error('Question generation job is not running.');
 
-                const [question] = await tx.insert(questions).values({
-                    ownerUserId: job.userId,
-                    generationJobId: jobId,
-                    topic: result.question.topic,
-                    prompt: result.question.prompt,
-                    question: result.question.question,
-                    selections: result.question.selections,
-                    answer: result.question.answer,
-                    explanation: result.question.explanation,
-                    difficulty: result.question.difficulty,
-                    customDifficulty: job.customDifficulty,
-                    validationSummary: {
-                        generationAttempts: result.generationAttempts,
-                        providerUsage: result.providerUsage,
-                    },
-                }).returning({ id: questions.id });
+                const [question] = await tx
+                    .insert(questions)
+                    .values({
+                        ownerUserId: job.userId,
+                        generationJobId: jobId,
+                        topic: result.question.topic,
+                        prompt: result.question.prompt,
+                        question: result.question.question,
+                        selections: result.question.selections,
+                        answer: result.question.answer,
+                        explanation: result.question.explanation,
+                        difficulty: result.question.difficulty,
+                        customDifficulty: job.customDifficulty,
+                        validationSummary: {
+                            generationAttempts: result.generationAttempts,
+                            providerUsage: result.providerUsage,
+                        },
+                    })
+                    .returning({ id: questions.id });
                 if (!question) throw new Error('Question insert returned no row.');
                 const [recommendation] = await tx
                     .select({ id: questionRecommendations.id, tags: questionRecommendations.tags })
@@ -317,11 +334,17 @@ export function createGenerationJobRepository(db: AppDatabase) {
                     .limit(1);
                 if (recommendation) {
                     if (recommendation.tags.length > 0) {
-                        await tx.insert(questionTags).values(
-                            recommendation.tags.map((tag) => ({ questionId: question.id, tag })),
-                        );
+                        await tx
+                            .insert(questionTags)
+                            .values(
+                                recommendation.tags.map((tag) => ({
+                                    questionId: question.id,
+                                    tag,
+                                })),
+                            );
                     }
-                    await tx.update(questionRecommendations)
+                    await tx
+                        .update(questionRecommendations)
                         .set({ questionId: question.id })
                         .where(eq(questionRecommendations.id, recommendation.id));
                 }

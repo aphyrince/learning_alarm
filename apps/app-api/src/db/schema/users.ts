@@ -34,10 +34,7 @@ export const users = pgTable(
             .where(sql`${table.email} IS NOT NULL AND ${table.deletedAt} IS NULL`),
         index('users_deleted_at_idx').on(table.deletedAt),
         check('users_name_not_empty', sql`length(trim(${table.name})) > 0`),
-        check(
-            'users_normalized_name_not_empty',
-            sql`length(trim(${table.normalizedName})) > 0`,
-        ),
+        check('users_normalized_name_not_empty', sql`length(trim(${table.normalizedName})) > 0`),
     ],
 );
 

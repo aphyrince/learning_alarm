@@ -30,7 +30,10 @@ export const authAccounts = pgTable(
     (table) => [
         unique('auth_accounts_provider_id_uq').on(table.provider, table.providerAccountId),
         unique('auth_accounts_user_provider_uq').on(table.userId, table.provider),
-        check('auth_accounts_provider_id_not_empty', sql`length(trim(${table.providerAccountId})) > 0`),
+        check(
+            'auth_accounts_provider_id_not_empty',
+            sql`length(trim(${table.providerAccountId})) > 0`,
+        ),
     ],
 );
 
@@ -49,7 +52,10 @@ export const authChallenges = pgTable(
     },
     (table) => [
         index('auth_challenges_expires_idx').on(table.expiresAt),
-        check('auth_challenges_provider_valid', sql`${table.provider} IN ('apple', 'google', 'naver')`),
+        check(
+            'auth_challenges_provider_valid',
+            sql`${table.provider} IN ('apple', 'google', 'naver')`,
+        ),
         check(
             'auth_challenges_purpose_valid',
             sql`(${table.purpose} = 'login' AND ${table.userId} IS NULL) OR (${table.purpose} = 'link' AND ${table.userId} IS NOT NULL)`,

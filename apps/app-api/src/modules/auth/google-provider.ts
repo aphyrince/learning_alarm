@@ -14,9 +14,12 @@ const googleClaimsSchema = z.object({
 
 export function createGoogleProvider(
     clientIds: readonly string[],
-    getKey: JWTVerifyGetKey = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'), {
-        timeoutDuration: 5000,
-    }),
+    getKey: JWTVerifyGetKey = createRemoteJWKSet(
+        new URL('https://www.googleapis.com/oauth2/v3/certs'),
+        {
+            timeoutDuration: 5000,
+        },
+    ),
 ): SocialProvider {
     if (clientIds.length === 0 || clientIds.some((id) => !id.trim())) {
         throw new Error('At least one Google client ID is required.');

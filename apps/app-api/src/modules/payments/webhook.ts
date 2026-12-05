@@ -24,7 +24,11 @@ export const revenueCatWebhookSchema = z.object({
         aliases: z.array(text).max(100).nullable().optional(),
         purchased_at_ms: timestamp.nullable().optional(),
         cancel_reason: optionalText,
-        currency: z.string().regex(/^[A-Z]{3}$/).nullable().optional(),
+        currency: z
+            .string()
+            .regex(/^[A-Z]{3}$/)
+            .nullable()
+            .optional(),
         price_in_purchased_currency: z.number().finite().nullable().optional(),
         quantity: z.number().int().min(1).max(100).optional(),
         transferred_from: z.array(text).max(100).optional(),
@@ -48,7 +52,8 @@ export const revenueCatWebhookRoutes: FastifyPluginAsync<{
     authorization: string;
     service: RevenueCatWebhookService;
 }> = async (app, { authorization, service }) => {
-    if (authorization.length < 32) throw new Error('RevenueCat webhook authorization must be at least 32 characters.');
+    if (authorization.length < 32)
+        throw new Error('RevenueCat webhook authorization must be at least 32 characters.');
     app.post('/webhooks/revenuecat', { bodyLimit: 65536 }, async (request, reply) => {
         if (!matchesSecret(request.headers.authorization, authorization)) {
             throw new HttpError(401, 'INVALID_WEBHOOK_AUTH', 'Webhook authentication failed.');

@@ -4,7 +4,10 @@ import { createAnthropicProvider } from '../../ai-question-api/dist/modules/prov
 import { createGeminiProvider } from '../../ai-question-api/dist/modules/providers/gemini.js';
 import { ProviderError } from '../../ai-question-api/dist/modules/providers/provider.js';
 import { systemPrompt } from '../../ai-question-api/dist/modules/providers/prompt.js';
-import { validateQuestion, validateReview } from '../../ai-question-api/dist/modules/generation/output-validation.js';
+import {
+    validateQuestion,
+    validateReview,
+} from '../../ai-question-api/dist/modules/generation/output-validation.js';
 import { QuestionGenerationPipeline } from '../../ai-question-api/dist/modules/generation/pipeline.js';
 
 export const models = {
@@ -17,8 +20,11 @@ export function createQ3cGenerationService(keys, transport, limits) {
     const guard = createQ3bProviderGuard(transport, limits);
     let candidate;
     const providerOptions = (name, maxOutputTokens) => ({
-        apiKey: keys[name], model: models[name], timeoutMs: 60000,
-        maxOutputTokens, fetchImpl: guard.fetchFor(name),
+        apiKey: keys[name],
+        model: models[name],
+        timeoutMs: 60000,
+        maxOutputTokens,
+        fetchImpl: guard.fetchFor(name),
     });
     const openai = createOpenAIProvider({
         ...providerOptions('openai', 1024),
@@ -33,11 +39,25 @@ export function createQ3cGenerationService(keys, transport, limits) {
                 usage: result.usage,
             };
             if (Buffer.byteLength(result.content, 'utf8') > 8192) {
-                throw new ProviderError('openai', 'test_output_too_large', false, undefined, undefined, diagnostics);
+                throw new ProviderError(
+                    'openai',
+                    'test_output_too_large',
+                    false,
+                    undefined,
+                    undefined,
+                    diagnostics,
+                );
             }
             const parsed = validateQuestion(result.content, input);
             if (parsed.success && parsed.value.selections.length !== 4) {
-                throw new ProviderError('openai', 'test_requires_four_selections', false, undefined, undefined, diagnostics);
+                throw new ProviderError(
+                    'openai',
+                    'test_requires_four_selections',
+                    false,
+                    undefined,
+                    undefined,
+                    diagnostics,
+                );
             }
             if (parsed.success) candidate = parsed.value;
             return result;
@@ -49,24 +69,40 @@ export function createQ3cGenerationService(keys, transport, limits) {
         async complete(...args) {
             const result = await provider.complete(...args);
             const review = validateReview(result.content);
-            reviews[provider.name] = review.success ? review.value : { failure: review.failure.type };
+            reviews[provider.name] = review.success
+                ? review.value
+                : { failure: review.failure.type };
             return result;
         },
     });
     const validators = [
         captureReview(createAnthropicProvider(providerOptions('anthropic', 512))),
-        captureReview(createGeminiProvider({ ...providerOptions('gemini', 512), geminiThinkingLevel: 'minimal' })),
+        captureReview(
+            createGeminiProvider({
+                ...providerOptions('gemini', 512),
+                geminiThinkingLevel: 'minimal',
+            }),
+        ),
     ];
     const diagnostics = [];
     const pipeline = new QuestionGenerationPipeline({
-        generator, validators, maxJobTokens: 10000, maxConcurrentProviderCalls: 2,
-        jobTimeoutMs: 100000, maxGenerationAttempts: 1, maxProviderAttempts: 1,
+        generator,
+        validators,
+        maxJobTokens: 10000,
+        maxConcurrentProviderCalls: 2,
+        jobTimeoutMs: 100000,
+        maxGenerationAttempts: 1,
+        maxProviderAttempts: 1,
         onDiagnostic: (event) => diagnostics.push(event),
     });
     let invoked = false;
     return {
-        guard, reviews, diagnostics,
-        get candidate() { return candidate; },
+        guard,
+        reviews,
+        diagnostics,
+        get candidate() {
+            return candidate;
+        },
         service: {
             generate(input) {
                 if (invoked) throw new Error('Only one generation job is allowed.');

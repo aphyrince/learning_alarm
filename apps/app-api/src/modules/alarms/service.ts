@@ -2,7 +2,10 @@ import { HttpError } from '../../lib/http-error.js';
 import type { AlarmRepository } from './repository.js';
 import type { AlarmInput, AlarmUpdate } from './schemas.js';
 
-export function createAlarmService(repository: AlarmRepository, now: () => Date = () => new Date()) {
+export function createAlarmService(
+    repository: AlarmRepository,
+    now: () => Date = () => new Date(),
+) {
     return {
         list(userId: string, limit: number, skip: number) {
             return repository.list(userId, limit, skip);
@@ -24,7 +27,11 @@ export function createAlarmService(repository: AlarmRepository, now: () => Date 
                 throw new HttpError(404, 'ALARM_NOT_FOUND', 'Alarm not found.');
             }
             if (result.status === 'conflict') {
-                throw new HttpError(409, 'ALARM_REVISION_CONFLICT', 'Alarm was changed by another request.');
+                throw new HttpError(
+                    409,
+                    'ALARM_REVISION_CONFLICT',
+                    'Alarm was changed by another request.',
+                );
             }
             return result.alarm;
         },
