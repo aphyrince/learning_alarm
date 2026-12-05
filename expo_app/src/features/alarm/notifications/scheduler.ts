@@ -47,7 +47,7 @@ function toNativeAlarm(alarm: Alarm): NativeAlarm {
         title: alarm.memo || '학습 알람',
         hour,
         minute,
-        weekdays: alarm.repeatDays,
+        weekdays: [...new Set(alarm.repeatDays)],
         enabled: alarm.isEnabled,
         state: 'scheduled',
         pendingStop: false,

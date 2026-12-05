@@ -83,11 +83,30 @@ struct StudyAlarmStopIntent: LiveActivityIntent {
 
 @available(iOS 26.0, *)
 private enum AlarmKitBridge {
+  // JS 숫자는 Expo에서 Double로 전달될 수 있어 정수 값으로 변환한다.
+  static func integer(_ value: Any?) -> Int? {
+    if let value = value as? Int { return value }
+    if let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() {
+      let double = number.doubleValue
+      return double.rounded() == double && abs(double) < 1_000_000 ? Int(double) : nil
+    }
+    if let double = value as? Double, double.rounded() == double, abs(double) < 1_000_000 {
+      return Int(double)
+    }
+    return nil
+  }
+
+  static func integers(_ value: Any?) -> [Int]? {
+    guard let items = value as? [Any] else { return nil }
+    let result = items.compactMap { integer($0) }
+    return result.count == items.count ? result : nil
+  }
+
   static func schedule(_ input: [String: Any], restoring: Bool = false) async throws {
     guard let id = input["id"] as? String, let uuid = UUID(uuidString: id),
-          let hour = input["hour"] as? Int, (0...23).contains(hour),
-          let minute = input["minute"] as? Int, (0...59).contains(minute),
-          let days = input["weekdays"] as? [Int], Set(days).count == days.count,
+          let hour = integer(input["hour"]), (0...23).contains(hour),
+          let minute = integer(input["minute"]), (0...59).contains(minute),
+          let days = integers(input["weekdays"]), Set(days).count == days.count,
           days.allSatisfy({ (0...6).contains($0) }),
           let title = input["title"] as? String else {
       throw NSError(domain: "AlarmModule", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid alarm"])

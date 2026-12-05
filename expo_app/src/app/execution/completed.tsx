@@ -53,7 +53,11 @@ export default function CompletedScreen() {
         <PageLayout>
             <PageHeader text='결과' onClose={() => void goHome()} />
             <ScrollView contentContainerClassName='gap-4 pb-8'>
-                {error ? <Text className='text-danger'>결과 확인을 저장하지 못했어요. 다시 시도해 주세요.</Text> : null}
+                {error ? (
+                    <Text className='text-danger'>
+                        결과 확인을 저장하지 못했어요. 다시 시도해 주세요.
+                    </Text>
+                ) : null}
                 <Text
                     className={
                         result === 'correct'
@@ -65,7 +69,10 @@ export default function CompletedScreen() {
                 </Text>
                 <View className='bg-surface p-4 rounded-2xl gap-2'>
                     <InfoRow label='풀이 시간' value={formatSolveTime(solveTime)} />
-                    <InfoRow label='추가 차감 코인' value={deducted > 0 ? `-${deducted}` : '없음'} />
+                    <InfoRow
+                        label='추가 차감 코인'
+                        value={deducted > 0 ? `-${deducted}` : '없음'}
+                    />
                     <InfoRow
                         label='남은 코인'
                         value={balance.data !== undefined ? String(balance.data) : '-'}

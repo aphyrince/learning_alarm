@@ -18,13 +18,25 @@ import SelectionRow from '@/features/question/components/SelectionRow';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 import { useAlarmStore } from '@/features/alarm/hooks/useAlarmStore';
 import {
-    completeOccurrence, getOccurrence, replaceGenerationRequest, saveQuestion, saveSelection, saveScore,
-    saveSubmission, saveResult, restoreOutcome, type ExecutionOccurrence, type SavedScore,
+    completeOccurrence,
+    getOccurrence,
+    replaceGenerationRequest,
+    saveQuestion,
+    saveSelection,
+    saveScore,
+    saveSubmission,
+    saveResult,
+    restoreOutcome,
+    type ExecutionOccurrence,
+    type SavedScore,
 } from '@/features/execution/occurrences';
 
 export default function SolvingScreen() {
     usePreventBack();
-    const { alarmId, occurrenceId } = useLocalSearchParams<{ alarmId: string; occurrenceId?: string }>();
+    const { alarmId, occurrenceId } = useLocalSearchParams<{
+        alarmId: string;
+        occurrenceId?: string;
+    }>();
     const hydrated = useAlarmStoreHydrated();
     const { alarms } = useAlarms();
     const alarm = alarms.find((item) => item.id === alarmId);
@@ -35,13 +47,16 @@ export default function SolvingScreen() {
     const selectionSaving = useRef(false);
     const generated = useGeneratedQuestion(
         hydrated && (!occurrenceId || (occurrence && !occurrence.question)) ? alarmId : undefined,
-        occurrenceId ? occurrence?.studyPrompt : hydrated ? alarm?.studyPrompt ?? '' : undefined,
-        occurrenceId ? occurrence?.difficulty : hydrated ? alarm?.difficulty ?? '' : undefined,
-        occurrenceId ? occurrence?.challengePercent ?? 0 : alarm?.challengePercent ?? 0,
+        occurrenceId ? occurrence?.studyPrompt : hydrated ? (alarm?.studyPrompt ?? '') : undefined,
+        occurrenceId ? occurrence?.difficulty : hydrated ? (alarm?.difficulty ?? '') : undefined,
+        occurrenceId ? (occurrence?.challengePercent ?? 0) : (alarm?.challengePercent ?? 0),
         occurrenceId ? occurrence?.generationRequestId : undefined,
     );
     const question = occurrenceId
-        ? occurrence?.question && { ...occurrence.question, createdAt: new Date(occurrence.question.createdAt) }
+        ? occurrence?.question && {
+              ...occurrence.question,
+              createdAt: new Date(occurrence.question.createdAt),
+          }
         : generated.question;
     const { submit } = useQuestionAttempt();
     const setOutcome = useExecutionStore((state) => state.setOutcome);
@@ -60,43 +75,71 @@ export default function SolvingScreen() {
     useEffect(() => {
         if (!occurrenceId || !hydrated || !userId) return;
         let active = true;
-        getOccurrence(occurrenceId).then(async (record) => {
-            if (!active) return;
-            if (!record || record.alarmId !== alarmId || record.userId !== userId) throw new Error('Invalid solving occurrence.');
-            if (record.state === 'result_saved' || record.state === 'completed') {
-                if (!record.result || record.resultViewedAt) {
-                    router.replace('/');
+        getOccurrence(occurrenceId)
+            .then(async (record) => {
+                if (!active) return;
+                if (!record || record.alarmId !== alarmId || record.userId !== userId)
+                    throw new Error('Invalid solving occurrence.');
+                if (record.state === 'result_saved' || record.state === 'completed') {
+                    if (!record.result || record.resultViewedAt) {
+                        router.replace('/');
+                        return;
+                    }
+                    if (record.state === 'result_saved') await completeOccurrence(occurrenceId);
+                    if (active) {
+                        setOutcome(restoreOutcome(record));
+                        router.replace({
+                            pathname: '/execution/completed',
+                            params: { occurrenceId },
+                        });
+                    }
                     return;
                 }
-                if (record.state === 'result_saved') await completeOccurrence(occurrenceId);
-                if (active) {
-                    setOutcome(restoreOutcome(record));
-                    router.replace({ pathname: '/execution/completed', params: { occurrenceId } });
+                if (
+                    !['solving', 'submitting', 'submitted'].includes(record.state) ||
+                    record.dismissed
+                )
+                    throw new Error('Invalid solving occurrence.');
+                setOccurrence(record);
+                scored.current = record.scored ?? null;
+                setSelected(record.selected ?? null);
+                if (record.startedAt) startedAt.current = record.startedAt;
+                if (record.submission) {
+                    const input = {
+                        ...record.submission,
+                        solvedAt: new Date(record.submission.solvedAt),
+                    };
+                    pendingRef.current = input;
+                    setPending(input);
+                    setSubmitFailed(true);
                 }
-                return;
-            }
-            if (!['solving', 'submitting', 'submitted'].includes(record.state) || record.dismissed) throw new Error('Invalid solving occurrence.');
-            setOccurrence(record);
-            scored.current = record.scored ?? null;
-            setSelected(record.selected ?? null);
-            if (record.startedAt) startedAt.current = record.startedAt;
-            if (record.submission) {
-                const input = { ...record.submission, solvedAt: new Date(record.submission.solvedAt) };
-                pendingRef.current = input;
-                setPending(input);
-                setSubmitFailed(true);
-            }
-        }).catch((error: unknown) => { console.error(error); if (active) setOccurrenceError(true); });
-        return () => { active = false; };
+            })
+            .catch((error: unknown) => {
+                console.error(error);
+                if (active) setOccurrenceError(true);
+            });
+        return () => {
+            active = false;
+        };
     }, [occurrenceId, hydrated, alarmId, userId, setOutcome]);
 
     useEffect(() => {
         if (!occurrenceId || !occurrence || occurrence.question || !generated.question) return;
         let active = true;
         saveQuestion(occurrenceId, generated.question, generated.preparationId)
-            .then((record) => { if (active) { setOccurrence(record); startedAt.current = record.startedAt ?? Date.now(); } })
-            .catch((error: unknown) => { console.error(error); if (active) setOccurrenceError(true); });
-        return () => { active = false; };
+            .then((record) => {
+                if (active) {
+                    setOccurrence(record);
+                    startedAt.current = record.startedAt ?? Date.now();
+                }
+            })
+            .catch((error: unknown) => {
+                console.error(error);
+                if (active) setOccurrenceError(true);
+            });
+        return () => {
+            active = false;
+        };
     }, [occurrenceId, occurrence, generated.question]);
 
     useEffect(() => {
@@ -117,15 +160,28 @@ export default function SolvingScreen() {
             let score = scored.current;
             if (!score) {
                 const attempt = await submit.mutateAsync(input);
-                if (!attempt.correctAnswer || !attempt.explanation) throw new Error('Invalid scored attempt.');
-                score = { isCorrect: attempt.isCorrect, correctAnswer: attempt.correctAnswer, explanation: attempt.explanation };
+                if (!attempt.correctAnswer || !attempt.explanation)
+                    throw new Error('Invalid scored attempt.');
+                score = {
+                    isCorrect: attempt.isCorrect,
+                    correctAnswer: attempt.correctAnswer,
+                    explanation: attempt.explanation,
+                };
                 if (occurrenceId) await saveScore(occurrenceId, score);
                 scored.current = score;
             }
-            const result: ExecutionResult = input.giveUp ? 'giveup' : score.isCorrect ? 'correct' : 'wrong';
+            const result: ExecutionResult = input.giveUp
+                ? 'giveup'
+                : score.isCorrect
+                  ? 'correct'
+                  : 'wrong';
             const outcome = {
                 alarmId,
-                question: { ...question, answer: score.correctAnswer, explanation: score.explanation },
+                question: {
+                    ...question,
+                    answer: score.correctAnswer,
+                    explanation: score.explanation,
+                },
                 result,
                 submittedAnswer: input.submittedAnswer,
                 solveTime: input.solveTime,
@@ -139,7 +195,10 @@ export default function SolvingScreen() {
                 await completeOccurrence(occurrenceId);
             }
             setOutcome(outcome);
-            router.replace({ pathname: '/execution/completed', params: occurrenceId ? { occurrenceId } : {} });
+            router.replace({
+                pathname: '/execution/completed',
+                params: occurrenceId ? { occurrenceId } : {},
+            });
         } catch {
             setSubmitFailed(true);
         } finally {
@@ -163,16 +222,23 @@ export default function SolvingScreen() {
             submittedAnswer: answer,
             ...(answer === null ? { giveUp: true } : {}),
             solvedAt: new Date(),
-            solveTime: Math.min(86_400, Math.max(1, Math.round((Date.now() - startedAt.current) / 1000))),
+            solveTime: Math.min(
+                86_400,
+                Math.max(1, Math.round((Date.now() - startedAt.current) / 1000)),
+            ),
         };
         pendingRef.current = input;
         setPending(input);
         try {
             if (occurrenceId) {
                 if (!input.requestId) throw new Error('Missing submission request ID.');
-                setOccurrence(await saveSubmission(occurrenceId, {
-                    ...input, requestId: input.requestId, solvedAt: input.solvedAt.toISOString(),
-                }));
+                setOccurrence(
+                    await saveSubmission(occurrenceId, {
+                        ...input,
+                        requestId: input.requestId,
+                        solvedAt: input.solvedAt.toISOString(),
+                    }),
+                );
             }
             void finish(input);
         } catch (error) {
@@ -186,7 +252,8 @@ export default function SolvingScreen() {
     const retryQuestion = async () => {
         try {
             if (occurrenceId && generated.isError) {
-                if (!occurrence || retriedGeneration.current === occurrence.generationRequestId) return;
+                if (!occurrence || retriedGeneration.current === occurrence.generationRequestId)
+                    return;
                 retriedGeneration.current = occurrence.generationRequestId;
                 setOccurrence(await replaceGenerationRequest(occurrenceId, randomUUID()));
             } else {
@@ -201,7 +268,10 @@ export default function SolvingScreen() {
 
     const selectAnswer = async (selection: string) => {
         if (selectionSaving.current) return;
-        if (!occurrenceId) { setSelected(selection); return; }
+        if (!occurrenceId) {
+            setSelected(selection);
+            return;
+        }
         selectionSaving.current = true;
         setSavingSelection(true);
         try {
@@ -220,7 +290,9 @@ export default function SolvingScreen() {
     if (occurrenceError) {
         return (
             <SafeAreaView className='flex-1 bg-background items-center justify-center gap-4 p-4'>
-                <Text className='text-danger'>풀이 상태를 저장하거나 복구하지 못했어요. 앱을 다시 열어 주세요.</Text>
+                <Text className='text-danger'>
+                    풀이 상태를 저장하거나 복구하지 못했어요. 앱을 다시 열어 주세요.
+                </Text>
             </SafeAreaView>
         );
     }

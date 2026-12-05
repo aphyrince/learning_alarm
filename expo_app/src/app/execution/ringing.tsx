@@ -8,7 +8,13 @@ import { acknowledgeAlarmStop, stopRinging } from '@/features/alarm/notification
 import { usesNativeAlarm } from '../../../modules/alarm-module/src';
 import { getAlarmModule } from '../../../modules/alarm-module/src';
 import { randomUUID } from 'expo-crypto';
-import { beginSolving, dismissOccurrence, getOccurrence, replaceGenerationRequest, saveStopped } from '@/features/execution/occurrences';
+import {
+    beginSolving,
+    dismissOccurrence,
+    getOccurrence,
+    replaceGenerationRequest,
+    saveStopped,
+} from '@/features/execution/occurrences';
 import { queueQuestionPreparation } from '@/features/question/api/recommendations';
 import { ApiError } from '@/lib/api/request';
 import { useAlarmStore } from '@/features/alarm/hooks/useAlarmStore';
@@ -17,10 +23,15 @@ import ConFirmButton from '@/features/user/components/ConFirmButton';
 
 export default function RingingScreen() {
     usePreventBack();
-    const { alarmId, occurrenceId, triggeredAt, nativeStop, nativeFailure, nativeAudioError } = useLocalSearchParams<{
-        alarmId: string; occurrenceId?: string; triggeredAt?: string;
-        nativeStop?: string; nativeFailure?: string; nativeAudioError?: string;
-    }>();
+    const { alarmId, occurrenceId, triggeredAt, nativeStop, nativeFailure, nativeAudioError } =
+        useLocalSearchParams<{
+            alarmId: string;
+            occurrenceId?: string;
+            triggeredAt?: string;
+            nativeStop?: string;
+            nativeFailure?: string;
+            nativeAudioError?: string;
+        }>();
     const hydrated = useAlarmStoreHydrated();
     const { alarms, isReady } = useAlarms();
     const alarm = alarms.find((item) => item.id === alarmId);
@@ -43,7 +54,8 @@ export default function RingingScreen() {
         setFailed(false);
 
         try {
-            if (usesNativeAlarm() && !occurrenceId) throw new Error('Alarm occurrence is unavailable.');
+            if (usesNativeAlarm() && !occurrenceId)
+                throw new Error('Alarm occurrence is unavailable.');
             if (occurrenceId) {
                 if (!alarm || !occurrenceId) throw new Error('Alarm occurrence is unavailable.');
                 const native = usesNativeAlarm() ? getAlarmModule() : undefined;
@@ -53,14 +65,18 @@ export default function RingingScreen() {
                     else await stopRinging(alarm, alarmId);
                     const time = Number(triggeredAt);
                     record = await saveStopped(
-                        occurrenceId, alarm, Number.isFinite(time) && time > 0 ? time : Date.now(),
-                        randomUUID(), randomUUID(),
+                        occurrenceId,
+                        alarm,
+                        Number.isFinite(time) && time > 0 ? time : Date.now(),
+                        randomUUID(),
+                        randomUUID(),
                     );
                 }
                 if (record.alarmId !== alarmId || record.userId !== alarm.userId) {
                     throw new Error('Alarm occurrence does not belong to this user.');
                 }
-                if (alarm.repeatDays.length === 0) useAlarmStore.getState().disableFiredOneShot(alarm.userId, alarm.id);
+                if (alarm.repeatDays.length === 0)
+                    useAlarmStore.getState().disableFiredOneShot(alarm.userId, alarm.id);
                 if (record.dismissed || record.state === 'completed') {
                     await native?.acknowledgeOccurrence(occurrenceId);
                     router.replace('/');
@@ -69,8 +85,11 @@ export default function RingingScreen() {
                 if (record.state === 'stopped') {
                     try {
                         const prepared = await queueQuestionPreparation({
-                            alarmId, requestId: record.generationRequestId, studyPrompt: record.studyPrompt,
-                            difficulty: record.difficulty, challengePercent: record.challengePercent,
+                            alarmId,
+                            requestId: record.generationRequestId,
+                            studyPrompt: record.studyPrompt,
+                            difficulty: record.difficulty,
+                            challengePercent: record.challengePercent,
                         });
                         if (prepared.status === 'failed' || prepared.status === 'cancelled') {
                             await replaceGenerationRequest(occurrenceId, randomUUID());
@@ -88,16 +107,23 @@ export default function RingingScreen() {
                     await beginSolving(occurrenceId);
                 }
                 await native?.acknowledgeOccurrence(occurrenceId);
-                router.replace({ pathname: '/execution/solving', params: { alarmId, occurrenceId } });
+                router.replace({
+                    pathname: '/execution/solving',
+                    params: { alarmId, occurrenceId },
+                });
                 return;
             }
             await stopRinging(alarm, alarmId);
             if (!alarm) throw new Error('Alarm is unavailable.');
-            if (alarm.repeatDays.length === 0) useAlarmStore.getState().disableFiredOneShot(alarm.userId, alarm.id);
+            if (alarm.repeatDays.length === 0)
+                useAlarmStore.getState().disableFiredOneShot(alarm.userId, alarm.id);
             try {
                 const prepared = await queueQuestionPreparation({
-                    alarmId, requestId: fallbackRequestId.current, studyPrompt: alarm.studyPrompt,
-                    difficulty: alarm.difficulty, challengePercent: alarm.challengePercent ?? 0,
+                    alarmId,
+                    requestId: fallbackRequestId.current,
+                    studyPrompt: alarm.studyPrompt,
+                    difficulty: alarm.difficulty,
+                    challengePercent: alarm.challengePercent ?? 0,
                 });
                 if (prepared.status === 'failed' || prepared.status === 'cancelled') {
                     fallbackRequestId.current = randomUUID();
@@ -145,7 +171,9 @@ export default function RingingScreen() {
                     <Text className='text-danger text-center'>알람 소리를 시작하지 못했어요.</Text>
                 ) : null}
                 {nativeAudioError === '1' ? (
-                    <Text className='text-danger text-center'>알람 소리를 다시 시작하고 있어요.</Text>
+                    <Text className='text-danger text-center'>
+                        알람 소리를 다시 시작하고 있어요.
+                    </Text>
                 ) : null}
                 {failed ? (
                     <Text className='text-danger text-center'>
