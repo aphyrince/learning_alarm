@@ -12,15 +12,25 @@ import {
     type GeneratedQuestion,
 } from './schemas.js';
 import { validateQuestion, validateReview, type ValidationFailure } from './output-validation.js';
-import {
-    createReviewPrompts,
-    isPassingReview,
-    type QuestionReview,
-} from './validation.js';
+import { createReviewPrompts, isPassingReview, type QuestionReview } from './validation.js';
 
 export type GenerationDiagnostic =
-    | { type: 'validation_failure'; provider: ProviderName; role: 'generator' | 'validator'; failure: ValidationFailure }
-    | { type: 'provider_response'; provider: ProviderName; role: 'generator' | 'validator'; finishReason?: string; contentTypes?: string[]; inputTokens?: number; outputTokens?: number; thinkingTokens?: number };
+    | {
+          type: 'validation_failure';
+          provider: ProviderName;
+          role: 'generator' | 'validator';
+          failure: ValidationFailure;
+      }
+    | {
+          type: 'provider_response';
+          provider: ProviderName;
+          role: 'generator' | 'validator';
+          finishReason?: string;
+          contentTypes?: string[];
+          inputTokens?: number;
+          outputTokens?: number;
+          thinkingTokens?: number;
+      };
 
 export interface ProviderUsageRecord {
     provider: ProviderName;
@@ -156,12 +166,17 @@ export class QuestionGenerationPipeline {
         if (options.validators.length !== 2) {
             throw new Error('Exactly two question validators are required.');
         }
-        const names = [options.generator.name, ...options.validators.map((validator) => validator.name)];
+        const names = [
+            options.generator.name,
+            ...options.validators.map((validator) => validator.name),
+        ];
         if (!names.every((name) => name === 'mock') && new Set(names).size !== names.length) {
             throw new Error('Generator and validators must use distinct providers.');
         }
-        if (![1, 2].includes(options.maxGenerationAttempts ?? 2) ||
-            ![1, 2].includes(options.maxProviderAttempts ?? 2)) {
+        if (
+            ![1, 2].includes(options.maxGenerationAttempts ?? 2) ||
+            ![1, 2].includes(options.maxProviderAttempts ?? 2)
+        ) {
             throw new Error('Invalid generation or provider attempt limit.');
         }
         this.limiter = new ProviderCallLimiter(
@@ -229,9 +244,17 @@ export class QuestionGenerationPipeline {
                         });
                     }
                     if (controller.signal.aborted) {
-                        throw new HttpError(504, 'GENERATION_TIMEOUT', 'Question generation timed out.');
+                        throw new HttpError(
+                            504,
+                            'GENERATION_TIMEOUT',
+                            'Question generation timed out.',
+                        );
                     }
-                    if (error instanceof ProviderError && error.retryable && attempt + 1 < maxProviderAttempts) {
+                    if (
+                        error instanceof ProviderError &&
+                        error.retryable &&
+                        attempt + 1 < maxProviderAttempts
+                    ) {
                         const delayMs = error.retryAfterMs ?? 150 + Math.floor(Math.random() * 200);
                         if (delayMs > 5_000) {
                             throw new HttpError(
@@ -270,8 +293,10 @@ export class QuestionGenerationPipeline {
                 const questionResult = validateQuestion(generated.content, input);
                 if (!questionResult.success) {
                     this.options.onDiagnostic?.({
-                        type: 'validation_failure', provider: this.options.generator.name,
-                        role: 'generator', failure: questionResult.failure,
+                        type: 'validation_failure',
+                        provider: this.options.generator.name,
+                        role: 'generator',
+                        failure: questionResult.failure,
                     });
                     feedback = ['invalid_question_or_request_mismatch'];
                     if (round === maxGenerationAttempts) break;
@@ -288,10 +313,16 @@ export class QuestionGenerationPipeline {
                         const review = validateReview(result.content);
                         if (!review.success) {
                             this.options.onDiagnostic?.({
-                                type: 'validation_failure', provider: provider.name,
-                                role: 'validator', failure: review.failure,
+                                type: 'validation_failure',
+                                provider: provider.name,
+                                role: 'validator',
+                                failure: review.failure,
                             });
-                            throw new HttpError(502, 'INVALID_VALIDATION_RESULT', 'A validator returned an invalid result.');
+                            throw new HttpError(
+                                502,
+                                'INVALID_VALIDATION_RESULT',
+                                'A validator returned an invalid result.',
+                            );
                         }
                         return review.value;
                     }),

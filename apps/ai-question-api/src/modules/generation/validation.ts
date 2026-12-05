@@ -47,7 +47,9 @@ export function createReviewPrompts(
         userPrompt: JSON.stringify({
             requestedStudyPrompt: input.studyPrompt,
             requestedDifficulty: input.difficulty,
-            ...(input.customDifficulty === undefined ? {} : { requestedCustomDifficulty: input.customDifficulty }),
+            ...(input.customDifficulty === undefined
+                ? {}
+                : { requestedCustomDifficulty: input.customDifficulty }),
             candidate: question,
         }),
     };

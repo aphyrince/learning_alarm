@@ -7,9 +7,7 @@ async function start() {
     const config = loadConfig();
     const app = buildApp({
         logLevel: config.LOG_LEVEL,
-        ...(config.AI_SERVICE_TOKEN === undefined
-            ? {}
-            : { serviceToken: config.AI_SERVICE_TOKEN }),
+        ...(config.AI_SERVICE_TOKEN === undefined ? {} : { serviceToken: config.AI_SERVICE_TOKEN }),
         recommendationService: createRecommendationAnalysisService(config),
         generationService: createQuestionGenerationService(config, (event) => {
             app.log.info({ diagnostic: event }, 'Question generation diagnostic');

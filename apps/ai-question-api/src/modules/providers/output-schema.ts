@@ -7,7 +7,10 @@ function compatibleSchema(value: unknown): unknown {
     if (value === null || typeof value !== 'object') return value;
     return Object.fromEntries(
         Object.entries(value)
-            .filter(([key]) => !['$schema', 'minLength', 'maxLength', 'minItems', 'maxItems'].includes(key))
+            .filter(
+                ([key]) =>
+                    !['$schema', 'minLength', 'maxLength', 'minItems', 'maxItems'].includes(key),
+            )
             .map(([key, child]) => [key, compatibleSchema(child)]),
     );
 }

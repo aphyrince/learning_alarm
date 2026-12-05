@@ -2,7 +2,10 @@ import Fastify, { type FastifyServerOptions } from 'fastify';
 import { ZodError } from 'zod';
 import { HttpError } from './lib/http-error.js';
 import { generationRoutes } from './modules/generation/routes.js';
-import { createUnavailableGenerationService, type GenerationService } from './modules/generation/service.js';
+import {
+    createUnavailableGenerationService,
+    type GenerationService,
+} from './modules/generation/service.js';
 import { openApiDocument } from './openapi.js';
 import type { RecommendationAnalysisService } from './modules/generation/recommendation.js';
 
@@ -29,12 +32,10 @@ const redactedLogger = {
 
 export function buildApp(options: BuildAppOptions = {}) {
     const app = Fastify({
-        logger:
-            options.logger ??
-            {
-                ...redactedLogger,
-                level: options.logLevel ?? 'info',
-            },
+        logger: options.logger ?? {
+            ...redactedLogger,
+            level: options.logLevel ?? 'info',
+        },
         pluginTimeout: 15000,
     });
 
@@ -64,9 +65,7 @@ export function buildApp(options: BuildAppOptions = {}) {
         }
 
         const requestedStatusCode =
-            error instanceof Error &&
-            'statusCode' in error &&
-            typeof error.statusCode === 'number'
+            error instanceof Error && 'statusCode' in error && typeof error.statusCode === 'number'
                 ? error.statusCode
                 : undefined;
         const statusCode =
@@ -81,7 +80,8 @@ export function buildApp(options: BuildAppOptions = {}) {
         }
 
         const code = statusCode === 404 ? 'NOT_FOUND' : 'REQUEST_REJECTED';
-        const message = statusCode === 404 ? 'Resource not found.' : 'Request could not be completed.';
+        const message =
+            statusCode === 404 ? 'Resource not found.' : 'Request could not be completed.';
 
         return reply.code(statusCode).send({
             error: {
@@ -110,7 +110,9 @@ export function buildApp(options: BuildAppOptions = {}) {
     app.register(generationRoutes, {
         ...(options.serviceToken === undefined ? {} : { serviceToken: options.serviceToken }),
         service: options.generationService ?? createUnavailableGenerationService(),
-        ...(options.recommendationService === undefined ? {} : { recommendationService: options.recommendationService }),
+        ...(options.recommendationService === undefined
+            ? {}
+            : { recommendationService: options.recommendationService }),
     });
 
     return app;

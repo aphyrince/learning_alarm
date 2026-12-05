@@ -20,9 +20,7 @@ const defaultReview = {
     reasonCodes: [],
 };
 
-export function createMockProvider(
-    result?: ProviderResult,
-): QuestionProvider {
+export function createMockProvider(result?: ProviderResult): QuestionProvider {
     const defaultResult: ProviderResult = {
         content: JSON.stringify(defaultQuestion),
         usage: { inputTokens: 0, outputTokens: 0 },

@@ -40,9 +40,7 @@ const configSchema = z
         }
         if (
             config.AI_PROVIDER_MODE === 'live' &&
-            (!config.OPENAI_API_KEY ||
-                !config.ANTHROPIC_API_KEY ||
-                !config.GOOGLE_AI_API_KEY)
+            (!config.OPENAI_API_KEY || !config.ANTHROPIC_API_KEY || !config.GOOGLE_AI_API_KEY)
         ) {
             context.addIssue({
                 code: 'custom',

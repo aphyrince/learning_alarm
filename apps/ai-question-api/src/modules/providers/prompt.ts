@@ -13,7 +13,9 @@ export function userPrompt(input: GenerateQuestionRequest, feedback: string[] = 
     return JSON.stringify({
         studyPrompt: input.studyPrompt,
         difficulty: input.difficulty,
-        ...(input.customDifficulty === undefined ? {} : { customDifficulty: input.customDifficulty }),
+        ...(input.customDifficulty === undefined
+            ? {}
+            : { customDifficulty: input.customDifficulty }),
         ...(feedback.length === 0 ? {} : { validationFeedback: feedback }),
     });
 }

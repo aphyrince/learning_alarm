@@ -7,7 +7,15 @@ import { questionOutputSchema, reviewOutputSchema } from './output-schema.js';
 
 const responseSchema = z.object({
     content: z.array(z.object({ type: z.string(), text: z.string().optional() })),
-    stop_reason: z.enum(['end_turn', 'max_tokens', 'stop_sequence', 'tool_use', 'pause_turn', 'refusal', 'model_context_window_exceeded']),
+    stop_reason: z.enum([
+        'end_turn',
+        'max_tokens',
+        'stop_sequence',
+        'tool_use',
+        'pause_turn',
+        'refusal',
+        'model_context_window_exceeded',
+    ]),
     usage: z
         .object({
             input_tokens: z.number().int().nonnegative().optional(),
@@ -60,13 +68,25 @@ export function createAnthropicProvider(options: ProviderOptions): QuestionProvi
         const metadata = {
             finishReason: parsed.data.stop_reason,
             contentTypes: parsed.data.content.map((block) =>
-                block.type === 'text' ? 'text' : block.type === 'thinking' ? 'thinking' : 'other'),
+                block.type === 'text' ? 'text' : block.type === 'thinking' ? 'thinking' : 'other',
+            ),
         };
         if (parsed.data.stop_reason !== 'end_turn') {
-            throw new ProviderError('anthropic', 'incomplete_response', false, undefined, undefined, { ...metadata, usage });
+            throw new ProviderError(
+                'anthropic',
+                'incomplete_response',
+                false,
+                undefined,
+                undefined,
+                { ...metadata, usage },
+            );
         }
         const content = parsed.data.content.find((block) => block.type === 'text')?.text;
-        if (!content) throw new ProviderError('anthropic', 'empty_response', false, undefined, undefined, { ...metadata, usage });
+        if (!content)
+            throw new ProviderError('anthropic', 'empty_response', false, undefined, undefined, {
+                ...metadata,
+                usage,
+            });
         return {
             content,
             usage,
@@ -79,7 +99,12 @@ export function createAnthropicProvider(options: ProviderOptions): QuestionProvi
             return complete(prompt, userContent, signal, reviewOutputSchema);
         },
         generate(input, signal, feedback) {
-            return complete(systemPrompt, userPrompt(input, feedback), signal, questionOutputSchema);
+            return complete(
+                systemPrompt,
+                userPrompt(input, feedback),
+                signal,
+                questionOutputSchema,
+            );
         },
     };
 }

@@ -38,7 +38,11 @@ export class ProviderError extends Error {
         readonly retryable: boolean,
         readonly statusCode?: number,
         readonly retryAfterMs?: number,
-        readonly diagnostics?: { finishReason: string; contentTypes: string[]; usage?: ProviderUsage },
+        readonly diagnostics?: {
+            finishReason: string;
+            contentTypes: string[];
+            usage?: ProviderUsage;
+        },
     ) {
         super(`Provider ${provider} request failed.`);
         this.name = 'ProviderError';

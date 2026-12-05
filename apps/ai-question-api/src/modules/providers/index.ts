@@ -12,11 +12,7 @@ export { createOpenAIProvider } from './openai.js';
 
 export function createProviders(config: ProviderConfig): QuestionProvider[] {
     if (config.AI_PROVIDER_MODE === 'mock') return [createMockProvider()];
-    if (
-        !config.OPENAI_API_KEY ||
-        !config.ANTHROPIC_API_KEY ||
-        !config.GOOGLE_AI_API_KEY
-    ) {
+    if (!config.OPENAI_API_KEY || !config.ANTHROPIC_API_KEY || !config.GOOGLE_AI_API_KEY) {
         throw new Error('Live provider mode requires OpenAI, Anthropic, and Gemini API keys.');
     }
     const providers: QuestionProvider[] = [];

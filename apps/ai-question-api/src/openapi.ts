@@ -6,8 +6,7 @@ import {
 import { questionReviewSchema } from './modules/generation/validation.js';
 import { matchRequestSchema, tagRequestSchema } from './modules/generation/recommendation.js';
 
-const schema = (value: z.ZodType) =>
-    z.toJSONSchema(value, { target: 'openapi-3.0' });
+const schema = (value: z.ZodType) => z.toJSONSchema(value, { target: 'openapi-3.0' });
 
 export const openApiDocument = {
     openapi: '3.0.3',
@@ -74,14 +73,32 @@ export const openApiDocument = {
                 security: [{ serviceToken: [] }],
                 requestBody: {
                     required: true,
-                    content: { 'application/json': { schema: { $ref: '#/components/schemas/RecommendationTagsRequest' } } },
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/RecommendationTagsRequest' },
+                        },
+                    },
                 },
                 responses: {
-                    '200': { description: 'One to five topic tags.', content: { 'application/json': {
-                        schema: { type: 'object', required: ['tags'], properties: {
-                            tags: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 5 },
-                        } },
-                    } } },
+                    '200': {
+                        description: 'One to five topic tags.',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    required: ['tags'],
+                                    properties: {
+                                        tags: {
+                                            type: 'array',
+                                            items: { type: 'string' },
+                                            minItems: 1,
+                                            maxItems: 5,
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
                     '400': { description: 'Invalid input.' },
                     '401': { description: 'Invalid service token.' },
                     '502': { description: 'Invalid analysis response.' },
@@ -94,12 +111,25 @@ export const openApiDocument = {
                 security: [{ serviceToken: [] }],
                 requestBody: {
                     required: true,
-                    content: { 'application/json': { schema: { $ref: '#/components/schemas/RecommendationMatchRequest' } } },
+                    content: {
+                        'application/json': {
+                            schema: { $ref: '#/components/schemas/RecommendationMatchRequest' },
+                        },
+                    },
                 },
                 responses: {
-                    '200': { description: 'Selected candidate UUID, or an empty string when none fits.', content: {
-                        'application/json': { schema: { type: 'object', required: ['questionId'], properties: { questionId: { type: 'string' } } } },
-                    } },
+                    '200': {
+                        description: 'Selected candidate UUID, or an empty string when none fits.',
+                        content: {
+                            'application/json': {
+                                schema: {
+                                    type: 'object',
+                                    required: ['questionId'],
+                                    properties: { questionId: { type: 'string' } },
+                                },
+                            },
+                        },
+                    },
                     '400': { description: 'Invalid input.' },
                     '401': { description: 'Invalid service token.' },
                     '502': { description: 'Invalid analysis response.' },
@@ -120,7 +150,8 @@ export const openApiDocument = {
                 },
                 responses: {
                     '200': {
-                        description: 'Structured question passed both independent validator reviews.',
+                        description:
+                            'Structured question passed both independent validator reviews.',
                         content: {
                             'application/json': {
                                 schema: { $ref: '#/components/schemas/GenerationResponse' },
@@ -131,7 +162,10 @@ export const openApiDocument = {
                     '401': { description: 'Missing or invalid service token.' },
                     '422': { description: 'Question failed independent validation.' },
                     '502': { description: 'Provider or validation response was invalid.' },
-                    '503': { description: 'Provider unavailable or service authentication is not configured.' },
+                    '503': {
+                        description:
+                            'Provider unavailable or service authentication is not configured.',
+                    },
                     '504': { description: 'Generation deadline exceeded.' },
                 },
             },

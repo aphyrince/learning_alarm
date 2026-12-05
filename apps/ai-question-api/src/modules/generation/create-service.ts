@@ -10,9 +10,7 @@ export function createQuestionGenerationService(
     const providers = createProviders(config);
     const generatorName =
         config.AI_PROVIDER_MODE === 'mock' ? 'mock' : config.QUESTION_GENERATOR_PROVIDER;
-    const generator = providers.find(
-        (provider) => provider.name === generatorName,
-    );
+    const generator = providers.find((provider) => provider.name === generatorName);
     if (!generator) {
         throw new Error('Configured question generator is unavailable.');
     }

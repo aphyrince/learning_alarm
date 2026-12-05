@@ -10,9 +10,7 @@ export async function requestProviderJson(
     let response: Response;
     try {
         const timeoutSignal = AbortSignal.timeout(timeoutMs);
-        const signal = init.signal
-            ? AbortSignal.any([init.signal, timeoutSignal])
-            : timeoutSignal;
+        const signal = init.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
         response = await fetchImpl(url, { ...init, signal });
     } catch (error) {
         if (

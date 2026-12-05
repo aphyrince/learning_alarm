@@ -21,10 +21,7 @@ export const generatedQuestionShapeSchema = z
         topic: z.string().trim().min(1).max(100),
         prompt: z.string().trim().min(1).max(50),
         question: z.string().trim().min(1).max(8_000),
-        selections: z
-            .array(z.string().trim().min(1).max(1_000))
-            .min(2)
-            .max(8),
+        selections: z.array(z.string().trim().min(1).max(1_000)).min(2).max(8),
         answer: z.string().trim().min(1).max(1_000),
         explanation: z.string().trim().min(1).max(8_000),
         difficulty: difficultySchema,
