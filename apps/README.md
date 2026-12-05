@@ -70,6 +70,8 @@ requires keys for all three model providers.
 | `LOG_LEVEL` | No | `info` | Pino level: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, or `silent`. |
 | `DATABASE_URL` | App API: Yes | None | PostgreSQL connection URL. Use Neon pooled endpoint and `sslmode=require` in deployed environments. |
 | `DATABASE_MAX_CONNECTIONS` | App API: No | `1` | Per-instance PostgreSQL pool size, integer 1–5. Keep low for serverless deployments. |
+| `MOCK_COIN_PURCHASES` | App API: No | `disabled` | Set to `enabled` only on a trusted local development server with a loopback PostgreSQL URL. Credits are fictitious and recorded in the ledger; no store payment occurs. Forbidden outside development and with non-loopback DB URLs. |
+| `LOCAL_QUESTION_WORKER` | App API: No | `disabled` | Set to `enabled` to process local queued generation jobs automatically. Requires development mode, a loopback DB, and `AI_SERVICE_TOKEN`; never enabled for serverless deployments. |
 | `DATABASE_IDLE_TIMEOUT_MS` | App API: No | `10000` | Close idle pool connections after this many milliseconds, integer 1000–60000. |
 | `DATABASE_CONNECT_TIMEOUT_MS` | App API: No | `10000` | Connection timeout in milliseconds, integer 500–30000. |
 | `ALARM_PENALTY_COINS` | App API: No | `100` | Fixed allowed alarm-problem penalty, integer 1–1,000,000. |
@@ -231,9 +233,12 @@ Expo Go and a successful config parse do not validate native purchase flows.
    `restorePurchases` only from a user action; restore must not create a new credit.
    Transfers, anonymous IDs and unsupported stores require manual review.
 
-The current login and charge screens do not yet implement these steps. The existing
-charge screen uses legacy placeholder prices and its payment request remains
-disabled; it must not be used for real purchases. No Apple, Google, Naver, RevenueCat,
+The current login and charge screens do not yet implement these steps. The legacy
+charge screen can optionally issue fictitious local credits when `MOCK_COIN_PURCHASES=enabled`.
+It is disabled by default and must never be used for real purchases. Any authenticated
+account on a mock-enabled server can request test credits, so do not expose that server
+to untrusted users or connect it to real user data. Restart App API after changing the
+setting. No Apple, Google, Naver, RevenueCat,
 App Store or Play sandbox credentials were configured or tested here. RevenueCat
 Test Store events are currently held for review rather than credited.
 
@@ -357,7 +362,8 @@ the question and job success atomically. The internal worker endpoint is
 `POST /internal/v1/question-generation-jobs/process`; it processes one job per call and
 requires the same `x-service-token`. The Vercel Cron GET route is protected by the
 separate `CRON_SECRET` and configured for production once per minute. Local development
-can invoke the worker endpoint manually. Uncertain AI failures become terminal instead
+can invoke the worker endpoint manually or set `LOCAL_QUESTION_WORKER=enabled` after
+configuring the same `AI_SERVICE_TOKEN` on both servers. Uncertain AI failures become terminal instead
 of retrying the same job, to avoid duplicate billable generations.
 
 ### Question recommendations

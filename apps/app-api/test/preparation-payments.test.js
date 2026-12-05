@@ -5,6 +5,10 @@ import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { createPreparationPayments } from '../dist/modules/recommendations/preparation-payments.js';
+import { createCoinRepository } from '../dist/modules/coins/repository.js';
+import { createCoinService } from '../dist/modules/coins/service.js';
+import { createNoticeRepository, createNoticeService } from '../dist/modules/notices/notices.js';
+import { buildApp } from '../dist/app.js';
 
 async function setup(t, balance) {
     const client = new PGlite();
@@ -17,11 +21,52 @@ async function setup(t, balance) {
     const userId = randomUUID();
     await client.query('insert into users (id, name, normalized_name) values ($1, $2, $3)', [userId, 'Test', 'test']);
     await client.query('insert into coin_accounts (user_id, balance) values ($1, $2)', [userId, balance]);
-    return { client, userId, payments: createPreparationPayments(drizzle(client)) };
+    const db = drizzle(client);
+    return { client, userId, payments: createPreparationPayments(db), coinRepository: createCoinRepository(db) };
 }
 
 const request = () => ({ localAlarmId: randomUUID(), requestId: randomUUID(), requestHash: 'a'.repeat(64) });
 const balance = async (client) => Number((await client.query('select balance from coin_accounts')).rows[0].balance);
+
+test('development mock purchases are atomic, idempotent and reject a changed product', async (t) => {
+    const { client, userId, coinRepository } = await setup(t, 0);
+    const service = createCoinService(coinRepository, 100, true);
+    const input = { requestId: randomUUID(), productId: 'coin_50' };
+    const first = await service.createPayment(userId, input);
+    const replay = await service.createPayment(userId, input);
+    assert.equal(first.balance, 50);
+    assert.equal(replay.balance, 50);
+    assert.equal(first.transaction.id, replay.transaction.id);
+    assert.equal(first.payment.amount, 0);
+    assert.equal(await balance(client), 50);
+    await assert.rejects(service.createPayment(userId, { ...input, productId: 'coin_100' }), { code: 'IDEMPOTENCY_CONFLICT' });
+    assert.equal((await client.query('select count(*)::int as count from coin_transactions')).rows[0].count, 1);
+    assert.equal((await client.query('select count(*)::int as count from payments')).rows[0].count, 1);
+    await assert.rejects(createCoinService(coinRepository, 100).createPayment(userId, input), { code: 'PAYMENT_PROVIDER_UNAVAILABLE' });
+});
+
+test('authenticated notices list excludes deleted entries and supports detail and pagination', async (t) => {
+    const { client, userId } = await setup(t, 0);
+    const pinned = randomUUID();
+    const deleted = randomUUID();
+    await client.query('insert into notices (id, title, content, is_pinned) values ($1, $2, $3, true)', [pinned, 'Pinned', 'Content']);
+    await client.query('insert into notices (id, title, content, deleted_at) values ($1, $2, $3, now())', [deleted, 'Deleted', 'Content']);
+    const service = createNoticeService(createNoticeRepository(drizzle(client)));
+    const app = buildApp({
+        logger: false,
+        authService: { async authenticate() { return { userId, role: 'user' }; } },
+        userService: { async getById() { return null; }, async deleteAccount() {} },
+        noticeService: service,
+    });
+    t.after(() => app.close());
+    const headers = { authorization: 'Bearer test-token' };
+    const list = await app.inject({ method: 'GET', url: '/notices?limit=1&skip=0', headers });
+    assert.equal(list.statusCode, 200);
+    assert.deepEqual(list.json().map((item) => item.id), [pinned]);
+    assert.equal((await app.inject({ method: 'GET', url: `/notices/${pinned}`, headers })).statusCode, 200);
+    assert.equal((await app.inject({ method: 'GET', url: `/notices/${deleted}`, headers })).statusCode, 404);
+    assert.equal((await app.inject({ method: 'GET', url: '/notices?limit=0', headers })).statusCode, 400);
+});
 
 test('prepayment is atomic, idempotent and refunds its original price snapshot on failure', async (t) => {
     const { client, userId, payments } = await setup(t, 2);

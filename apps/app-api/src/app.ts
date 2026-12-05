@@ -28,6 +28,7 @@ import { recommendationRoutes } from './modules/recommendations/routes.js';
 import type { RecommendationService } from './modules/recommendations/service.js';
 import { questionPriceAdminRoutes, type createQuestionPriceService } from './modules/recommendations/price-admin.js';
 import { preparationRoutes, type PreparationService } from './modules/recommendations/preparations.js';
+import { noticeRoutes, type createNoticeService } from './modules/notices/notices.js';
 
 interface BuildAppOptions {
     logger?: FastifyServerOptions['logger'];
@@ -44,6 +45,7 @@ interface BuildAppOptions {
     recommendationService?: RecommendationService;
     questionPriceService?: ReturnType<typeof createQuestionPriceService>;
     preparationService?: PreparationService;
+    noticeService?: ReturnType<typeof createNoticeService>;
     serviceToken?: string;
     cronSecret?: string;
     revenueCatWebhook?: { authorization: string; service: RevenueCatWebhookService };
@@ -187,6 +189,7 @@ export function buildApp(options: BuildAppOptions = {}) {
         const recommendationService = options.recommendationService;
         const questionPriceService = options.questionPriceService;
         const preparationService = options.preparationService;
+        const noticeService = options.noticeService;
         const productService = options.productService;
         const refundAdminService = options.refundAdminService;
         const productAdminService = options.productAdminService;
@@ -196,6 +199,10 @@ export function buildApp(options: BuildAppOptions = {}) {
             protectedApp.addHook('onRequest', createAuthenticateHook(authService));
             protectedApp.register(userRoutes, { prefix: '/v1', service: userService });
             protectedApp.register(userRoutes, { service: userService });
+            if (noticeService) {
+                protectedApp.register(noticeRoutes, { prefix: '/v1', service: noticeService });
+                protectedApp.register(noticeRoutes, { service: noticeService });
+            }
             if (socialService) {
                 protectedApp.register(socialAccountRoutes, { prefix: '/v1', service: socialService });
             }

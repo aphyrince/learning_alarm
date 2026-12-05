@@ -32,10 +32,26 @@ const configSchema = z
         NAVER_CLIENT_ID: z.string().trim().min(1).optional(),
         NAVER_CLIENT_SECRET: z.string().trim().min(1).optional(),
         REVENUECAT_MODE: z.enum(['disabled', 'sandbox']).default('disabled'),
+        MOCK_COIN_PURCHASES: z.enum(['disabled', 'enabled']).default('disabled'),
+        LOCAL_QUESTION_WORKER: z.enum(['disabled', 'enabled']).default('disabled'),
         REVENUECAT_WEBHOOK_AUTH: z.string().min(32).optional(),
         REVENUECAT_APP_IDS: z.string().trim().min(1).optional(),
     })
     .superRefine((config, context) => {
+        if (config.MOCK_COIN_PURCHASES === 'enabled') {
+            const host = URL.canParse(config.DATABASE_URL)
+                ? new URL(config.DATABASE_URL).hostname.replace(/^\[|\]$/g, '') : '';
+            if (config.NODE_ENV !== 'development' || !['localhost', '127.0.0.1', '::1'].includes(host)) {
+                context.addIssue({ code: 'custom', path: ['MOCK_COIN_PURCHASES'], message: 'Mock purchases require development mode and a loopback database.' });
+            }
+        }
+        if (config.LOCAL_QUESTION_WORKER === 'enabled') {
+            const host = URL.canParse(config.DATABASE_URL)
+                ? new URL(config.DATABASE_URL).hostname.replace(/^\[|\]$/g, '') : '';
+            if (config.NODE_ENV !== 'development' || !['localhost', '127.0.0.1', '::1'].includes(host) || !config.AI_SERVICE_TOKEN) {
+                context.addIssue({ code: 'custom', path: ['LOCAL_QUESTION_WORKER'], message: 'Local worker requires development mode, a loopback database and AI service token.' });
+            }
+        }
         if (config.NODE_ENV === 'production' && !config.AI_SERVICE_TOKEN) {
             context.addIssue({
                 code: 'custom',

@@ -13,6 +13,7 @@ const coinProductSchema = z.object({
     productId: z.string().min(1),
     coins: z.number().int().positive(),
     price: z.number().int().nonnegative(),
+    purchaseMode: z.enum(['mock', 'disabled']),
 });
 
 const coinTransactionSchema = z.object({

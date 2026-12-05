@@ -12,6 +12,7 @@ export default function CoinChargeScreen() {
     const { balance, products, purchase } = useCoin();
     const [selected, setSelected] = useState<string | null>(null);
     const [done, setDone] = useState(false);
+    const mockEnabled = products.data?.some((product) => product.purchaseMode === 'mock') ?? false;
     // 결제가 실패해 다시 누르더라도 같은 요청으로 처리되도록 상품별로 유지한다.
     const requestId = useRef<{ productId: string; id: string } | null>(null);
 
@@ -22,7 +23,7 @@ export default function CoinChargeScreen() {
     };
 
     const handlePurchase = async () => {
-        if (!selected || purchase.isPending) return;
+        if (!selected || purchase.isPending || !mockEnabled) return;
         if (requestId.current?.productId !== selected) {
             requestId.current = { productId: selected, id: randomUUID() };
         }
@@ -55,20 +56,22 @@ export default function CoinChargeScreen() {
                     >
                         <Text className='flex-1 text-foreground text-xl'>코인 {product.coins}개</Text>
                         <Text className='text-foreground text-xl'>
-                            {product.price.toLocaleString('ko-KR')}원
+                            {product.purchaseMode === 'mock' ? '테스트 충전' : '충전 불가'}
                         </Text>
                     </TouchableOpacity>
                 ))}
             </ScrollView>
 
             <Text className='text-foreground-secondary'>
-                현재는 테스트 결제만 지원하며 실제 금액은 청구되지 않습니다.
+                {mockEnabled
+                    ? '개발용 테스트 충전입니다. 실제 금액은 청구되지 않습니다.'
+                    : '현재 코인 충전을 사용할 수 없습니다.'}
             </Text>
             {purchase.isError && <Text className='text-danger'>충전에 실패했습니다.</Text>}
             {done && <Text className='text-success'>충전이 완료되었습니다.</Text>}
             <ConFirmButton
                 isPending={purchase.isPending}
-                disabled={!selected}
+                disabled={!selected || !mockEnabled}
                 text='결제하기'
                 onPress={handlePurchase}
             />

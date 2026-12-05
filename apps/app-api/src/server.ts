@@ -23,6 +23,7 @@ import { createCoinService } from './modules/coins/service.js';
 import { createAiQuestionClient } from './modules/generation-jobs/ai-client.js';
 import { createGenerationJobRepository } from './modules/generation-jobs/repository.js';
 import { createGenerationJobService } from './modules/generation-jobs/service.js';
+import { startLocalWorker } from './modules/generation-jobs/local-worker.js';
 import { createRevenueCatRepository } from './modules/payments/repository.js';
 import { createRevenueCatService } from './modules/payments/service.js';
 import { createProductRepository, createProductService } from './modules/payments/products.js';
@@ -34,6 +35,7 @@ import { createRecommendationService } from './modules/recommendations/service.j
 import { createQuestionPriceRepository, createQuestionPriceService } from './modules/recommendations/price-admin.js';
 import { createPreparationPayments } from './modules/recommendations/preparation-payments.js';
 import { createPreparationService } from './modules/recommendations/preparations.js';
+import { createNoticeRepository, createNoticeService } from './modules/notices/notices.js';
 
 async function start() {
     const config = loadConfig();
@@ -79,6 +81,15 @@ async function start() {
     const questionRepository = createQuestionRepository(database.db);
     const coinRepository = createCoinRepository(database.db);
     const generationJobRepository = createGenerationJobRepository(database.db);
+    const generationJobService = createGenerationJobService({
+        repository: generationJobRepository,
+        aiClient: createAiQuestionClient({
+            baseUrl: config.AI_QUESTION_API_URL,
+            ...(config.AI_SERVICE_TOKEN === undefined ? {} : { serviceToken: config.AI_SERVICE_TOKEN }),
+            timeoutMs: config.AI_QUESTION_API_TIMEOUT_MS,
+        }),
+        jobTtlHours: config.QUESTION_GENERATION_JOB_TTL_HOURS,
+    });
     let revenueCatWebhook: { authorization: string; service: ReturnType<typeof createRevenueCatService> } | undefined;
     if (config.REVENUECAT_MODE === 'sandbox') {
         if (!config.REVENUECAT_WEBHOOK_AUTH || !config.REVENUECAT_APP_IDS) {
@@ -110,42 +121,41 @@ async function start() {
         ...(revenueCatWebhook === undefined ? {} : { revenueCatWebhook }),
         emailService,
         userService: createUserService(userRepository),
+        noticeService: createNoticeService(createNoticeRepository(database.db)),
         alarmService: createAlarmService(alarmRepository),
         questionService: createQuestionService(
             questionRepository,
             undefined,
             config.QUESTION_CORRECT_REWARD_COINS,
         ),
-        coinService: createCoinService(coinRepository, config.ALARM_PENALTY_COINS),
+        coinService: createCoinService(coinRepository, config.ALARM_PENALTY_COINS, config.MOCK_COIN_PURCHASES === 'enabled'),
         productService: createProductService(createProductRepository(database.db), config.REVENUECAT_MODE === 'sandbox'),
         refundAdminService: createRefundAdminService(createRefundAdminRepository(database.db)),
         productAdminService: createProductAdminService(createProductAdminRepository(database.db)),
         questionPriceService: createQuestionPriceService(createQuestionPriceRepository(database.db)),
         preparationService: createPreparationService(createPreparationPayments(database.db), recommendationService),
-        generationJobService: createGenerationJobService({
-            repository: generationJobRepository,
-            aiClient: createAiQuestionClient({
-                baseUrl: config.AI_QUESTION_API_URL,
-                ...(config.AI_SERVICE_TOKEN === undefined
-                    ? {}
-                    : { serviceToken: config.AI_SERVICE_TOKEN }),
-                timeoutMs: config.AI_QUESTION_API_TIMEOUT_MS,
-            }),
-            jobTtlHours: config.QUESTION_GENERATION_JOB_TTL_HOURS,
-        }),
+        generationJobService,
         recommendationService,
         ...(config.AI_SERVICE_TOKEN === undefined
             ? {}
             : { serviceToken: config.AI_SERVICE_TOKEN }),
         ...(config.CRON_SECRET === undefined ? {} : { cronSecret: config.CRON_SECRET }),
     });
+    let stopLocalWorker: (() => Promise<void>) | undefined;
     app.addHook('onClose', async () => {
+        await stopLocalWorker?.();
         await database.pool.end();
     });
 
     try {
         await database.checkConnection();
         await app.listen({ host: config.HOST, port: config.PORT });
+        if (config.LOCAL_QUESTION_WORKER === 'enabled') {
+            stopLocalWorker = startLocalWorker(
+                () => generationJobService.processNext(),
+                (error) => app.log.error({ errorType: error instanceof Error ? error.name : 'UnknownError' }, 'Local question worker failed.'),
+            );
+        }
     } catch (error) {
         app.log.error(
             { errorType: error instanceof Error ? error.name : 'UnknownError' },

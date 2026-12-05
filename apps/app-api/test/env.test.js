@@ -25,8 +25,26 @@ test('App API config provides safe development defaults', () => {
             SOCIAL_AUTH_MODE: 'disabled',
             EMAIL_DELIVERY_MODE: 'disabled',
             REVENUECAT_MODE: 'disabled',
+            MOCK_COIN_PURCHASES: 'disabled',
+            LOCAL_QUESTION_WORKER: 'disabled',
         },
     );
+});
+
+test('mock coin purchases require explicit development mode and a loopback database', () => {
+    const config = { DATABASE_URL: 'postgresql://test:test@localhost:5432/test', MOCK_COIN_PURCHASES: 'enabled' };
+    assert.doesNotThrow(() => loadConfig(config));
+    assert.throws(() => loadConfig({ ...config, NODE_ENV: 'test' }), /MOCK_COIN_PURCHASES/);
+    assert.throws(() => loadConfig({ ...config, DATABASE_URL: 'postgresql://test:test@remote.example/test' }), /MOCK_COIN_PURCHASES/);
+});
+
+test('local question worker requires a local development database and service token', () => {
+    const config = { DATABASE_URL: 'postgresql://test:test@localhost:5432/test', LOCAL_QUESTION_WORKER: 'enabled' };
+    assert.throws(() => loadConfig(config), /LOCAL_QUESTION_WORKER/);
+    const valid = { ...config, AI_SERVICE_TOKEN: 'a'.repeat(32) };
+    assert.doesNotThrow(() => loadConfig(valid));
+    assert.throws(() => loadConfig({ ...valid, NODE_ENV: 'test' }), /LOCAL_QUESTION_WORKER/);
+    assert.throws(() => loadConfig({ ...valid, DATABASE_URL: 'postgresql://test:test@remote.example/test' }), /LOCAL_QUESTION_WORKER/);
 });
 
 test('RevenueCat sandbox requires explicit webhook and application configuration', () => {

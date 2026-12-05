@@ -1,5 +1,6 @@
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { Platform } from 'react-native';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import type { EventSubscription } from 'expo-modules-core';
 
 export interface NativeAlarm {
@@ -45,7 +46,7 @@ interface AlarmModule {
 const module = requireOptionalNativeModule<AlarmModule>('AlarmModule');
 
 export function usesNativeAlarm(): boolean {
-    if (!module) return false;
+    if (!module && Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return false;
     return Platform.OS === 'android' ||
         (Platform.OS === 'ios' && Number.parseInt(String(Platform.Version), 10) >= 26);
 }

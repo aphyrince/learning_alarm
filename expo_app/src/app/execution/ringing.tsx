@@ -8,9 +8,10 @@ import { acknowledgeAlarmStop, stopRinging } from '@/features/alarm/notification
 import { usesNativeAlarm } from '../../../modules/alarm-module/src';
 import { getAlarmModule } from '../../../modules/alarm-module/src';
 import { randomUUID } from 'expo-crypto';
-import { beginSolving, dismissOccurrence, getOccurrence, saveStopped } from '@/features/execution/occurrences';
-import { getBalance } from '@/features/coin/api/balance';
-import { PENALTY_COINS } from '@/features/execution/hooks/useExecutionStore';
+import { beginSolving, dismissOccurrence, getOccurrence, replaceGenerationRequest, saveStopped } from '@/features/execution/occurrences';
+import { queueQuestionPreparation } from '@/features/question/api/recommendations';
+import { ApiError } from '@/lib/api/request';
+import { useAlarmStore } from '@/features/alarm/hooks/useAlarmStore';
 import { usePreventBack } from '@/features/execution/hooks/usePreventBack';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 
@@ -21,11 +22,12 @@ export default function RingingScreen() {
         nativeStop?: string; nativeFailure?: string; nativeAudioError?: string;
     }>();
     const hydrated = useAlarmStoreHydrated();
-    const { alarms, update, isReady } = useAlarms();
+    const { alarms, isReady } = useAlarms();
     const alarm = alarms.find((item) => item.id === alarmId);
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
     const processing = useRef(false);
+    const fallbackRequestId = useRef(randomUUID());
 
     // 화면이 떠 있는 동안 계속 진동한다.
     useEffect(() => {
@@ -58,19 +60,30 @@ export default function RingingScreen() {
                 if (record.alarmId !== alarmId || record.userId !== alarm.userId) {
                     throw new Error('Alarm occurrence does not belong to this user.');
                 }
-                if (alarm.repeatDays.length === 0) update(alarm.id, { isEnabled: false });
+                if (alarm.repeatDays.length === 0) useAlarmStore.getState().disableFiredOneShot(alarm.userId, alarm.id);
                 if (record.dismissed || record.state === 'completed') {
                     await native?.acknowledgeOccurrence(occurrenceId);
                     router.replace('/');
                     return;
                 }
                 if (record.state === 'stopped') {
-                    const balance = await getBalance();
-                    if (balance < PENALTY_COINS) {
-                        await dismissOccurrence(occurrenceId);
-                        await native?.acknowledgeOccurrence(occurrenceId);
-                        router.replace('/');
-                        return;
+                    try {
+                        const prepared = await queueQuestionPreparation({
+                            alarmId, requestId: record.generationRequestId, studyPrompt: record.studyPrompt,
+                            difficulty: record.difficulty, challengePercent: record.challengePercent,
+                        });
+                        if (prepared.status === 'failed' || prepared.status === 'cancelled') {
+                            await replaceGenerationRequest(occurrenceId, randomUUID());
+                            throw new Error('Question preparation failed.');
+                        }
+                    } catch (error) {
+                        if (error instanceof ApiError && error.code === 'INSUFFICIENT_BALANCE') {
+                            await dismissOccurrence(occurrenceId);
+                            await native?.acknowledgeOccurrence(occurrenceId);
+                            router.replace('/');
+                            return;
+                        }
+                        throw error;
                     }
                     await beginSolving(occurrenceId);
                 }
@@ -79,13 +92,29 @@ export default function RingingScreen() {
                 return;
             }
             await stopRinging(alarm, alarmId);
-            if (alarm && alarm.repeatDays.length === 0) update(alarm.id, { isEnabled: false });
-            const balance = await getBalance();
+            if (!alarm) throw new Error('Alarm is unavailable.');
+            if (alarm.repeatDays.length === 0) useAlarmStore.getState().disableFiredOneShot(alarm.userId, alarm.id);
+            try {
+                const prepared = await queueQuestionPreparation({
+                    alarmId, requestId: fallbackRequestId.current, studyPrompt: alarm.studyPrompt,
+                    difficulty: alarm.difficulty, challengePercent: alarm.challengePercent ?? 0,
+                });
+                if (prepared.status === 'failed' || prepared.status === 'cancelled') {
+                    fallbackRequestId.current = randomUUID();
+                    throw new Error('Question preparation failed.');
+                }
+            } catch (error) {
+                if (error instanceof ApiError && error.code === 'INSUFFICIENT_BALANCE') {
+                    await acknowledgeAlarmStop(alarmId);
+                    router.replace('/');
+                    return;
+                }
+                throw error;
+            }
             await acknowledgeAlarmStop(alarmId);
-            // 잔액이 부족하면 문제 없이 알람만 끈다.
-            if (balance < PENALTY_COINS) router.replace('/');
-            else router.replace({ pathname: '/execution/solving', params: { alarmId } });
-        } catch {
+            router.replace({ pathname: '/execution/solving', params: { alarmId } });
+        } catch (error) {
+            console.error('Alarm stop or question preparation failed.', error);
             setFailed(true);
             setBusy(false);
             processing.current = false;

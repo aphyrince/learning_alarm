@@ -1,5 +1,5 @@
 export class ApiError extends Error {
-    constructor(readonly status: number) {
+    constructor(readonly status: number, readonly code?: string) {
         super(`API 요청 실패: ${status}`);
         this.name = 'ApiError';
     }
@@ -23,7 +23,20 @@ export async function request(path: string, options: RequestInit): Promise<Respo
     const response = await fetch(`${apiUrl.replace(/\/+$/, '')}${path}`, options);
 
     if (!response.ok) {
-        throw new ApiError(response.status);
+        let code: string | undefined;
+        if (response.headers.get('content-type')?.includes('application/json')) {
+            try {
+                const body: unknown = await response.json();
+                if (body && typeof body === 'object' && 'error' in body &&
+                    body.error && typeof body.error === 'object' && 'code' in body.error &&
+                    typeof body.error.code === 'string') {
+                    code = body.error.code;
+                }
+            } catch (error) {
+                if (!(error instanceof SyntaxError)) throw error;
+            }
+        }
+        throw new ApiError(response.status, code);
     }
 
     return response;

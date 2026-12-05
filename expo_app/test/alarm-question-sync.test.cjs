@@ -73,6 +73,12 @@ test('alarm changes enqueue stable, per-alarm preparation sync work and persist 
     assert.equal(edited.action, 'prepare');
     assert.notEqual(edited.requestId, created.requestId);
     assert.equal(edited.alarm.studyPrompt, '한국사');
+    store.getState().retryQuestionSync('user', alarm.id, created.requestId);
+    assert.equal(store.getState().pendingQuestionSyncByUser.user[alarm.id].requestId, edited.requestId);
+    store.getState().retryQuestionSync('user', alarm.id, edited.requestId);
+    const retry = store.getState().pendingQuestionSyncByUser.user[alarm.id];
+    assert.notEqual(retry.requestId, edited.requestId);
+    assert.equal(retry.alarm.studyPrompt, '한국사');
 
     store.getState().toggleAlarm('user', alarm.id);
     const disabled = store.getState().pendingQuestionSyncByUser.user[alarm.id];

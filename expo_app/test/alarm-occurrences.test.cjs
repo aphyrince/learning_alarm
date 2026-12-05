@@ -100,6 +100,24 @@ test('lost submission response reuses the saved payload and key after restart', 
     await app.completeOccurrence(first);
 });
 
+test('paid preparation remains attached to a submission after restart', async () => {
+    const disk = storage();
+    let app = restart(disk);
+    await app.saveStopped(first, alarm, 100, generation, submission);
+    await app.replaceGenerationRequest(first, second);
+    assert.equal((await app.getOccurrence(first)).generationRequestId, second);
+    await app.beginSolving(first);
+    await app.saveQuestion(first, question, first);
+    await app.saveSubmission(first, {
+        questionId: 'question', submittedAnswer: 'a', solvedAt: '2025-01-01T00:01:00.000Z',
+        solveTime: 30, requestId: submission, preparationId: first,
+    });
+    app = restart(disk);
+    const saved = await app.getOccurrence(first);
+    assert.equal(saved.preparationId, first);
+    assert.equal(saved.submission.preparationId, first);
+});
+
 test('submitted and result-saved stages recover without resubmitting', async () => {
     const disk = storage();
     let app = restart(disk);

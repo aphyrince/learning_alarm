@@ -7,7 +7,7 @@ const products = [
     { productId: 'coin_100', coins: 100, price: 1100 },
 ] as const;
 
-export function createCoinService(repository: CoinRepository, alarmPenaltyCoins: number) {
+export function createCoinService(repository: CoinRepository, alarmPenaltyCoins: number, mockPurchases = false) {
     return {
         async getAccount(userId: string) {
             const account = await repository.getAccount(userId);
@@ -24,7 +24,7 @@ export function createCoinService(repository: CoinRepository, alarmPenaltyCoins:
         },
 
         getProducts() {
-            return products;
+            return products.map((product) => ({ ...product, purchaseMode: mockPurchases ? 'mock' as const : 'disabled' as const }));
         },
 
         async spend(userId: string, input: SpendCoinsInput) {
@@ -48,12 +48,19 @@ export function createCoinService(repository: CoinRepository, alarmPenaltyCoins:
             return result;
         },
 
-        async createPayment(_input: { requestId: string; productId: 'coin_50' | 'coin_100' }): Promise<never> {
-            throw new HttpError(
-                503,
-                'PAYMENT_PROVIDER_UNAVAILABLE',
-                'Payments are unavailable until a payment provider is configured.',
-            );
+        async createPayment(userId: string, input: { requestId: string; productId: 'coin_50' | 'coin_100' }) {
+            if (!mockPurchases) {
+                throw new HttpError(503, 'PAYMENT_PROVIDER_UNAVAILABLE', 'Payments are unavailable until a payment provider is configured.');
+            }
+            const product = products.find((item) => item.productId === input.productId);
+            if (!product) throw new HttpError(400, 'INVALID_PRODUCT', 'Unknown product.');
+            const result = await repository.mockPurchase(userId, {
+                requestId: input.requestId.toLowerCase(), productId: product.productId, coins: product.coins,
+            });
+            if (result.status === 'account_not_found') throw new HttpError(404, 'COIN_ACCOUNT_NOT_FOUND', 'Coin account not found.');
+            if (result.status === 'idempotency_conflict') throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Request ID was already used with different data.');
+            if (result.status === 'balance_limit') throw new HttpError(409, 'COIN_BALANCE_LIMIT', 'Coin balance limit reached.');
+            return result;
         },
     };
 }

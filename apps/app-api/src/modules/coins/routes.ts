@@ -10,6 +10,7 @@ import {
     coinUserQuerySchema,
     createPaymentBodySchema,
     paymentResponseSchema,
+    purchaseResponseSchema,
     spendCoinsBodySchema,
 } from './schemas.js';
 
@@ -64,6 +65,6 @@ export const coinRoutes: FastifyPluginAsync<CoinRouteOptions> = async (app, { se
 
     app.post('/payments', async (request) => {
         if (!request.userId) throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
-        return service.createPayment(createPaymentBodySchema.parse(request.body));
+        return purchaseResponseSchema.parse(await service.createPayment(request.userId, createPaymentBodySchema.parse(request.body)));
     });
 };

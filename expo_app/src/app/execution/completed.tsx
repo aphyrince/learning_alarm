@@ -65,7 +65,7 @@ export default function CompletedScreen() {
                 </Text>
                 <View className='bg-surface p-4 rounded-2xl gap-2'>
                     <InfoRow label='풀이 시간' value={formatSolveTime(solveTime)} />
-                    <InfoRow label='차감 코인' value={deducted > 0 ? `-${deducted}` : '없음'} />
+                    <InfoRow label='추가 차감 코인' value={deducted > 0 ? `-${deducted}` : '없음'} />
                     <InfoRow
                         label='남은 코인'
                         value={balance.data !== undefined ? String(balance.data) : '-'}

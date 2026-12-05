@@ -16,6 +16,7 @@ interface AlarmState {
     disableFiredOneShot: (userId: string, id: string) => void;
     removeAlarm: (userId: string, id: string) => void;
     clearQuestionSync: (userId: string, alarmId: string, requestId: string) => void;
+    retryQuestionSync: (userId: string, alarmId: string, requestId: string) => void;
     enqueueQuestionPreparation: (userId: string, alarmId: string) => void;
 }
 
@@ -150,6 +151,19 @@ export const useAlarmStore = create<AlarmState>()(
                         },
                     };
                 });
+            },
+            retryQuestionSync: (userId, alarmId, requestId) => {
+                const pending = get().pendingQuestionSyncByUser[userId]?.[alarmId];
+                if (!pending || pending.requestId !== requestId) return;
+                set((state) => ({
+                    pendingQuestionSyncByUser: {
+                        ...state.pendingQuestionSyncByUser,
+                        [userId]: {
+                            ...state.pendingQuestionSyncByUser[userId],
+                            [alarmId]: { ...pending, requestId: randomUUID() },
+                        },
+                    },
+                }));
             },
             enqueueQuestionPreparation: (userId, alarmId) => {
                 const alarm = get().alarmsByUser[userId]?.find((item) => item.id === alarmId);

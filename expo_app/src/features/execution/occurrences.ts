@@ -11,6 +11,7 @@ const questionSchema = z.object({
 const submissionSchema = z.object({
     questionId: z.string(), submittedAnswer: z.string().nullable(), giveUp: z.boolean().optional(),
     solvedAt: z.string(), solveTime: z.number(), requestId: z.string(),
+    preparationId: z.string().uuid().optional(),
 });
 const scoredSchema = z.object({
     isCorrect: z.boolean(), correctAnswer: z.string().min(1), explanation: z.string().min(1),
@@ -180,7 +181,7 @@ export function saveSubmission(occurrenceId: string, submission: SavedSubmission
 export function replaceGenerationRequest(occurrenceId: string, requestId: string): Promise<ExecutionOccurrence> {
     return updateOccurrence(occurrenceId, (previous) => {
         const current = requireActive(previous);
-        if (current.state !== 'solving' || current.question) throw new Error('Occurrence already has a question.');
+        if (!['stopped', 'solving'].includes(current.state) || current.question) throw new Error('Occurrence already has a question.');
         return { ...current, generationRequestId: requestId, updatedAt: Date.now() };
     });
 }

@@ -52,6 +52,7 @@ export const coinProductResponseSchema = z.object({
     productId: z.enum(['coin_50', 'coin_100']),
     coins: z.number().int().positive(),
     price: z.number().int().nonnegative(),
+    purchaseMode: z.enum(['mock', 'disabled']),
 });
 
 export const paymentResponseSchema = z.object({
@@ -62,6 +63,12 @@ export const paymentResponseSchema = z.object({
     status: z.enum(['pending', 'succeeded', 'failed', 'refunded']),
     transactionId: z.string(),
     createdAt: z.date(),
+});
+
+export const purchaseResponseSchema = z.object({
+    balance: z.number().int().nonnegative(),
+    transaction: coinTransactionResponseSchema,
+    payment: paymentResponseSchema,
 });
 
 export type SpendCoinsInput = z.infer<typeof spendCoinsBodySchema>;

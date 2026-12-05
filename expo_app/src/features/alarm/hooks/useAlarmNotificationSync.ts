@@ -15,6 +15,8 @@ import {
 } from '../notifications/scheduler';
 import type Alarm from '../types/Alarm';
 import { cancelQuestionPreparation, queueQuestionPreparation } from '@/features/question/api/recommendations';
+import { ApiError } from '@/lib/api/request';
+import { readSession, withSessionLock } from '@/features/user/api/session/session';
 
 const noAlarms: Alarm[] = [];
 
@@ -29,6 +31,7 @@ export function useAlarmNotificationSync() {
     const notificationsEnabled = useSettingStore((state) => state.notificationsEnabled);
     const reconciledUser = useRef<string | null>(null);
     const warned = useRef(new Set<string>());
+    const failedAtResume = useRef(new Map<string, number>());
     const queue = useRef<Promise<void>>(Promise.resolve());
     const [resume, setResume] = useState(0);
 
@@ -66,20 +69,36 @@ export function useAlarmNotificationSync() {
                 if (!active) return;
                 const current = useAlarmStore.getState().pendingQuestionSyncByUser[userId]?.[alarmId];
                 if (!userId || current?.requestId !== pending.requestId) continue;
+                const failureKey = `${userId}:${alarmId}`;
+                if (failedAtResume.current.get(failureKey) === resume) continue;
                 try {
                     if (pending.action === 'cancel') {
                         await cancelQuestionPreparation(alarmId, pending.reason);
                     } else if (pending.alarm) {
-                        await cancelQuestionPreparation(alarmId, 'settings_changed');
-                        await queueQuestionPreparation({
+                        const input = {
                             alarmId,
                             requestId: pending.requestId,
                             studyPrompt: pending.alarm.studyPrompt,
                             difficulty: pending.alarm.difficulty,
                             challengePercent: pending.alarm.challengePercent ?? 0,
-                        });
+                        };
+                        let prepared;
+                        try {
+                            prepared = await queueQuestionPreparation(input);
+                        } catch (error) {
+                            if (!(error instanceof ApiError && error.code === 'PREPARATION_EXISTS')) throw error;
+                            if (!active || useAlarmStore.getState().pendingQuestionSyncByUser[userId]?.[alarmId]?.requestId !== pending.requestId) continue;
+                            await cancelQuestionPreparation(alarmId, 'settings_changed');
+                            prepared = await queueQuestionPreparation(input);
+                        }
+                        if (prepared.status === 'failed' || prepared.status === 'cancelled') {
+                            failedAtResume.current.set(failureKey, resume);
+                            useAlarmStore.getState().retryQuestionSync(userId, alarmId, pending.requestId);
+                            throw new Error('Question preparation failed.');
+                        }
                     }
                     useAlarmStore.getState().clearQuestionSync(userId, alarmId, pending.requestId);
+                    failedAtResume.current.delete(failureKey);
                     warned.current.delete(`preparation:${alarmId}`);
                 } catch (error) {
                     console.error('Alarm question preparation sync failed.', error);
@@ -89,7 +108,14 @@ export function useAlarmNotificationSync() {
                     }
                 }
             }
-            if (!userId || !notificationsEnabled) {
+            if (!notificationsEnabled) {
+                reconciledUser.current = null;
+                await cancelAllAlarmNotifications();
+                return;
+            }
+            if (!userId) {
+                if (await withSessionLock(readSession)) return;
+                if (!active) return;
                 reconciledUser.current = null;
                 await cancelAllAlarmNotifications();
                 return;

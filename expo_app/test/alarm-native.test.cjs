@@ -101,7 +101,7 @@ test('native alarm capability requires both a supported platform and the linked 
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText;
 
-    const loadModule = (nativeModule, os, version) => {
+    const loadModule = (nativeModule, os, version, environment = 'storeClient') => {
         const module = { exports: {} };
         vm.runInNewContext(code, {
             module,
@@ -111,6 +111,10 @@ test('native alarm capability requires both a supported platform and the linked 
                     return { requireOptionalNativeModule: () => nativeModule };
                 }
                 if (name === 'react-native') return { Platform: { OS: os, Version: version } };
+                if (name === 'expo-constants') return {
+                    __esModule: true, default: { executionEnvironment: environment },
+                    ExecutionEnvironment: { StoreClient: 'storeClient' },
+                };
                 throw new Error(`Unexpected dependency ${name}`);
             },
         });
@@ -122,6 +126,8 @@ test('native alarm capability requires both a supported platform and the linked 
     assert.equal(loadModule(null, 'ios', 26).usesNativeAlarm(), false);
     assert.equal(loadModule({}, 'ios', 25).usesNativeAlarm(), false);
     assert.equal(loadModule({}, 'ios', 26).usesNativeAlarm(), true);
+    assert.equal(loadModule(null, 'ios', 26, 'standalone').usesNativeAlarm(), true);
+    assert.throws(() => loadModule(null, 'android', 35, 'standalone').getAlarmModule(), /Development Build/);
 });
 
 test('removing disabled alarms is independent of permission to schedule new alarms', async () => {
@@ -170,6 +176,11 @@ test('permission denial still reconciles deleted Android alarms in the sync hook
             },
             '../../../../modules/alarm-module/src': { usesNativeAlarm: () => true, getAlarmModule: () => native },
             '@/features/user/hooks/useUser': { useUser: () => ({ data: { id: 'user' }, isPending: false }) },
+            '@/lib/api/request': { ApiError: class ApiError extends Error {} },
+            '@/features/user/api/session/session': {
+                readSession: async () => null,
+                withSessionLock: async (operation) => operation(),
+            },
             '@/features/settings/hooks/useSettingStore': { useSettingStore: (selector) => selector({ notificationsEnabled: true }) },
             './useAlarmStore': {
                 useAlarmStore,
@@ -199,6 +210,110 @@ test('permission denial still reconciles deleted Android alarms in the sync hook
         module.exports.useAlarmNotificationSync();
         await new Promise((resolve) => setImmediate(resolve));
         assert.deepEqual(calls, [['cancel', ['a']]]);
+    }
+});
+
+test('preparation sync reuses requests, replaces conflicts and retains terminal failures for retry', async () => {
+    const source = fs.readFileSync(path.join(__dirname, '../src/features/alarm/hooks/useAlarmNotificationSync.ts'), 'utf8');
+    const code = ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    for (const scenario of ['reuse', 'conflict', 'failed']) {
+        const calls = [];
+        class ApiError extends Error {
+            constructor(code) { super(code); this.code = code; }
+        }
+        const pending = { requestId: 'request', action: 'prepare', alarm };
+        const state = {
+            alarmsByUser: { user: [alarm] },
+            pendingQuestionSyncByUser: { user: { a: pending } },
+            clearQuestionSync: () => calls.push('clear'),
+            retryQuestionSync: () => calls.push('retry'),
+        };
+        const useAlarmStore = (selector) => selector(state);
+        useAlarmStore.getState = () => state;
+        let attempts = 0;
+        const dependencies = {
+            react: { useEffect: (fn) => { fn(); }, useRef: (value) => ({ current: value }), useState: (value) => [value, () => {}] },
+            'react-native': {
+                Alert: { alert() {} }, AppState: { addEventListener: () => ({ remove() {} }) },
+                Linking: {}, Platform: { OS: 'ios' },
+            },
+            '../../../../modules/alarm-module/src': { usesNativeAlarm: () => false },
+            '@/features/user/hooks/useUser': { useUser: () => ({ data: { id: 'user' }, isPending: false }) },
+            '@/features/settings/hooks/useSettingStore': { useSettingStore: (selector) => selector({ notificationsEnabled: true }) },
+            './useAlarmStore': { useAlarmStore, selectPendingQuestionSync: (item, userId) => item.pendingQuestionSyncByUser[userId] },
+            './useAlarmStoreHydrated': { useAlarmStoreHydrated: () => true },
+            '@/lib/api/request': { ApiError },
+            '@/features/user/api/session/session': { readSession: async () => null, withSessionLock: async (fn) => fn() },
+            '@/features/question/api/recommendations': {
+                queueQuestionPreparation: async () => {
+                    calls.push('prepare');
+                    if (scenario === 'conflict' && attempts++ === 0) throw new ApiError('PREPARATION_EXISTS');
+                    return { status: scenario === 'failed' ? 'failed' : 'pending' };
+                },
+                cancelQuestionPreparation: async () => calls.push('cancel'),
+            },
+            '../notifications/scheduler': {
+                setupNotifications: async () => {}, ensureNotificationPermission: async () => false,
+            },
+        };
+        const module = { exports: {} };
+        vm.runInNewContext(code, {
+            module, exports: module.exports, console: { error() {} },
+            require: (name) => {
+                if (!(name in dependencies)) throw new Error(`Unexpected dependency ${name}`);
+                return dependencies[name];
+            },
+        });
+        module.exports.useAlarmNotificationSync();
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(calls, scenario === 'conflict'
+            ? ['prepare', 'cancel', 'prepare', 'clear']
+            : scenario === 'failed' ? ['prepare', 'retry'] : ['prepare', 'clear']);
+    }
+});
+
+test('a failed user lookup preserves reservations while a saved session exists', async () => {
+    const source = fs.readFileSync(path.join(__dirname, '../src/features/alarm/hooks/useAlarmNotificationSync.ts'), 'utf8');
+    const code = ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    for (const hasSession of [true, false]) {
+        const calls = [];
+        const state = { alarmsByUser: {}, pendingQuestionSyncByUser: {} };
+        const useAlarmStore = (selector) => selector(state);
+        useAlarmStore.getState = () => state;
+        const dependencies = {
+            react: { useEffect: (fn) => { fn(); }, useRef: (value) => ({ current: value }), useState: (value) => [value, () => {}] },
+            'react-native': { Alert: { alert() {} }, AppState: { addEventListener: () => ({ remove() {} }) }, Linking: {}, Platform: { OS: 'ios' } },
+            '../../../../modules/alarm-module/src': { usesNativeAlarm: () => false },
+            '@/features/user/hooks/useUser': { useUser: () => ({ data: undefined, isPending: false }) },
+            '@/features/settings/hooks/useSettingStore': { useSettingStore: (selector) => selector({ notificationsEnabled: true }) },
+            './useAlarmStore': { useAlarmStore, selectPendingQuestionSync: () => ({}) },
+            './useAlarmStoreHydrated': { useAlarmStoreHydrated: () => true },
+            '@/lib/api/request': { ApiError: class ApiError extends Error {} },
+            '@/features/user/api/session/session': {
+                readSession: async () => hasSession ? { userId: 'user' } : null,
+                withSessionLock: async (operation) => operation(),
+            },
+            '@/features/question/api/recommendations': {},
+            '../notifications/scheduler': {
+                setupNotifications: async () => {},
+                cancelAllAlarmNotifications: async () => calls.push('cancel'),
+            },
+        };
+        const module = { exports: {} };
+        vm.runInNewContext(code, {
+            module, exports: module.exports, console,
+            require: (name) => {
+                if (!(name in dependencies)) throw new Error(`Unexpected dependency ${name}`);
+                return dependencies[name];
+            },
+        });
+        module.exports.useAlarmNotificationSync();
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(calls, hasSession ? [] : ['cancel']);
     }
 });
 

@@ -5,10 +5,8 @@ import { randomUUID } from 'expo-crypto';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAlarms } from '@/features/alarm/hooks/useAlarms';
 import { useAlarmStoreHydrated } from '@/features/alarm/hooks/useAlarmStoreHydrated';
-import { useSpendCoin } from '@/features/coin/hooks/useSpendCoin';
 import {
     type ExecutionResult,
-    PENALTY_COINS,
     useExecutionStore,
 } from '@/features/execution/hooks/useExecutionStore';
 import { usePreventBack } from '@/features/execution/hooks/usePreventBack';
@@ -18,7 +16,6 @@ import { useQuestionAttempt } from '@/features/question/hooks/useQuestionAttempt
 import type { AttemptInput } from '@/features/question/api/attempts';
 import SelectionRow from '@/features/question/components/SelectionRow';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
-import { ApiError } from '@/lib/api/request';
 import { useAlarmStore } from '@/features/alarm/hooks/useAlarmStore';
 import {
     completeOccurrence, getOccurrence, replaceGenerationRequest, saveQuestion, saveSelection, saveScore,
@@ -47,7 +44,6 @@ export default function SolvingScreen() {
         ? occurrence?.question && { ...occurrence.question, createdAt: new Date(occurrence.question.createdAt) }
         : generated.question;
     const { submit } = useQuestionAttempt();
-    const spend = useSpendCoin();
     const setOutcome = useExecutionStore((state) => state.setOutcome);
 
     const [selected, setSelected] = useState<string | null>(null);
@@ -109,6 +105,11 @@ export default function SolvingScreen() {
 
     const finish = async (input: AttemptInput) => {
         if (!question || processingRef.current) return;
+        if (!input.preparationId) {
+            console.error('The saved submission has no paid preparation.');
+            setOccurrenceError(true);
+            return;
+        }
         processingRef.current = true;
         setProcessing(true);
         setSubmitFailed(false);
@@ -122,33 +123,16 @@ export default function SolvingScreen() {
                 scored.current = score;
             }
             const result: ExecutionResult = input.giveUp ? 'giveup' : score.isCorrect ? 'correct' : 'wrong';
-            let deducted = 0;
-            if (result !== 'correct' && !occurrence?.preparationId) {
-                try {
-                    await spend.mutateAsync({
-                        amount: PENALTY_COINS,
-                        description: result === 'wrong' ? '알람 문제 오답' : '알람 문제 포기',
-                        requestId: input.requestId ?? requestId.current,
-                    });
-                    deducted = PENALTY_COINS;
-                } catch (error) {
-                    // 409는 잔액 부족 등으로 차감할 수 없는 경우이므로 그대로 진행한다.
-                    if (!(error instanceof ApiError && error.status === 409)) {
-                        throw error;
-                    }
-                }
-            }
-
             const outcome = {
                 alarmId,
                 question: { ...question, answer: score.correctAnswer, explanation: score.explanation },
                 result,
                 submittedAnswer: input.submittedAnswer,
                 solveTime: input.solveTime,
-                deducted,
+                deducted: 0,
             };
-            if (occurrence?.preparationId) {
-                useAlarmStore.getState().enqueueQuestionPreparation(occurrence.userId, alarmId);
+            if (input.preparationId && userId) {
+                useAlarmStore.getState().enqueueQuestionPreparation(userId, alarmId);
             }
             if (occurrenceId) {
                 await saveResult(occurrenceId, outcome);
@@ -166,10 +150,16 @@ export default function SolvingScreen() {
 
     const start = async (answer: string | null) => {
         if (!question || pendingRef.current) return;
+        const preparationId = occurrenceId ? occurrence?.preparationId : generated.preparationId;
+        if (!preparationId) {
+            console.error('The question has no paid preparation.');
+            setOccurrenceError(true);
+            return;
+        }
         const input: AttemptInput = {
             requestId: occurrence?.submissionRequestId ?? requestId.current,
             questionId: question.id,
-            ...(occurrence?.preparationId ? { preparationId: occurrence.preparationId } : {}),
+            preparationId,
             submittedAnswer: answer,
             ...(answer === null ? { giveUp: true } : {}),
             solvedAt: new Date(),
@@ -261,7 +251,7 @@ export default function SolvingScreen() {
                 </Text>
                 <Text className='text-foreground text-2xl font-semibold'>{question.question}</Text>
                 <Text className='text-danger text-sm'>
-                    오답이거나 포기하면 코인 {PENALTY_COINS}개가 차감돼요.
+                    정답이면 예약된 페널티 코인을 돌려드려요.
                 </Text>
                 <View className='gap-3'>
                     {question.selections.map((selection) => (

@@ -391,10 +391,28 @@ export const openApiDocument = {
         '/v1/coin-products': {
             get: {
                 tags: ['Coins'],
-                summary: 'List legacy placeholder coin products',
+                summary: 'List legacy coin products and whether development mock purchase is available',
                 deprecated: true,
                 security: bearer,
                 responses: { '200': jsonResponse('Coin products.') },
+            },
+            '/v1/notices': {
+                get: {
+                    tags: ['Notices'], summary: 'List active notices in pinned and recent order',
+                    security: bearer,
+                    parameters: [
+                        { in: 'query', name: 'limit', schema: { type: 'integer', minimum: 1, maximum: 100 } },
+                        { in: 'query', name: 'skip', schema: { type: 'integer', minimum: 0, maximum: 100000 } },
+                    ],
+                    responses: { '200': jsonResponse('Notice list.'), '400': errorResponse },
+                },
+            },
+            '/v1/notices/{id}': {
+                get: {
+                    tags: ['Notices'], summary: 'Get an active notice', security: bearer,
+                    parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string', format: 'uuid' } }],
+                    responses: { '200': jsonResponse('Notice.'), '404': errorResponse },
+                },
             },
         },
         '/v1/admin/question-request-price': {
@@ -505,10 +523,11 @@ export const openApiDocument = {
             },
             post: {
                 tags: ['Coins'],
-                summary: 'Create a payment (unavailable until a provider is configured)',
+                summary: 'Create a development-only mock payment when explicitly enabled',
+                description: 'Disabled by default. Mock mode requires development environment and a loopback database; no real store payment occurs.',
                 security: bearer,
                 requestBody: requestBody('CreatePaymentRequest'),
-                responses: { '503': errorResponse },
+                responses: { '200': jsonResponse('Mock credit or idempotent replay.'), '409': errorResponse, '503': errorResponse },
             },
         },
         '/v1/question-recommendations': {

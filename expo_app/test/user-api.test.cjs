@@ -159,6 +159,15 @@ test('signup and login use server contracts and authenticated user lookup', asyn
     );
 });
 
+test('server error code is available for distinguishing insufficient balance', async () => {
+    const api = createApi();
+    api.setFetch(async () => new Response(JSON.stringify({
+        error: { code: 'INSUFFICIENT_BALANCE', message: 'Insufficient balance.' },
+    }), { status: 409, headers: { 'content-type': 'application/json' } }));
+    await assert.rejects(api.login('test', 'password1'),
+        (error) => error.status === 409 && error.code === 'INSUFFICIENT_BALANCE');
+});
+
 test('logout sends token and clears storage only after success or 401', async () => {
     const api = createApi();
     api.setFetch(async () => loginResponse());
