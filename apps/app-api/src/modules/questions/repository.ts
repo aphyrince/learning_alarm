@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, notExists, or } from 'drizzle-orm';
 import type { AppDatabase } from '../../db/client.js';
 import {
     coinAccounts,
@@ -74,6 +74,22 @@ export function createQuestionRepository(db: AppDatabase) {
                     and(
                         isNull(questions.deletedAt),
                         or(isNull(questions.ownerUserId), eq(questions.ownerUserId, userId)),
+                        // 준비만 되고 아직 풀지 않은 문제는 미리 노출하지 않는다.
+                        notExists(
+                            db
+                                .select({ id: questionPreparations.id })
+                                .from(questionPreparations)
+                                .innerJoin(
+                                    questionRecommendations,
+                                    eq(questionPreparations.recommendationId, questionRecommendations.id),
+                                )
+                                .where(
+                                    and(
+                                        eq(questionRecommendations.questionId, questions.id),
+                                        inArray(questionPreparations.status, ['pending', 'ready', 'in_progress']),
+                                    ),
+                                ),
+                        ),
                     ),
                 )
                 .orderBy(desc(questions.createdAt), desc(questions.id))

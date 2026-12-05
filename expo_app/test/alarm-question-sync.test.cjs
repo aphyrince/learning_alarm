@@ -12,6 +12,20 @@ const compiled = ts.transpileModule(source, {
 let sequence = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++sequence).padStart(12, '0')}`;
 
+// 상대 경로로 불러오는 순수 유틸은 실제 소스를 컴파일해 쓴다.
+function loadUtil(name) {
+    const file = fs.readFileSync(path.join(__dirname, `../src/features/alarm/utils/${name}.ts`), 'utf8');
+    const output = ts.transpileModule(file, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+    }).outputText;
+    const module = { exports: {} };
+    vm.runInNewContext(output, {
+        module, exports: module.exports,
+        require: (dependency) => loadUtil(dependency.replace('./', '')),
+    });
+    return module.exports;
+}
+
 function loadStore() {
     let state;
     let persistOptions;
@@ -37,6 +51,7 @@ function loadStore() {
             if (name === 'zustand') return { create };
             if (name === 'zustand/middleware') return { persist };
             if (name === '@/lib/storage/deviceStorage') return { __esModule: true, default: {} };
+            if (name.startsWith('../utils/')) return loadUtil(name.replace('../utils/', ''));
             throw new Error(`Unexpected dependency ${name}`);
         },
     });

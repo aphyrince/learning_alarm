@@ -8,4 +8,8 @@ export default interface Alarm {
     studyPrompt: string; // 학습 분야 프롬프트
     difficulty: string; // 문제 난이도
     challengePercent?: number;
+    prepareTiming?: PrepareTiming; // 문제 준비 시점. 없으면 'after_solve'
+    prepareHoursBefore?: number; // 'before_alarm'일 때 알람 몇 시간 전에 준비할지 (1 이상)
 }
+
+export type PrepareTiming = 'after_solve' | 'before_alarm' | 'none';

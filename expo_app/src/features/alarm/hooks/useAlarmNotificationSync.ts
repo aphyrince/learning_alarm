@@ -58,6 +58,15 @@ export function useAlarmNotificationSync() {
         setupNotifications().catch(console.error);
     }, []);
 
+    // 'before_alarm' 알람의 문제 준비 시각이 되면 요청한다. 앱이 꺼져 있으면 알람이 울릴 때 준비한다.
+    useEffect(() => {
+        if (!hydrated || !userId) return;
+        const enqueueDue = () => useAlarmStore.getState().enqueueDuePreparations(userId);
+        enqueueDue();
+        const timer = setInterval(enqueueDue, 60 * 1000);
+        return () => clearInterval(timer);
+    }, [hydrated, userId, alarms, resume]);
+
     useEffect(() => {
         // 저장소나 사용자 정보를 읽기 전에 동기화하면 예약된 알림이 모두 지워진다.
         if (!hydrated || isPending) return;
@@ -71,6 +80,7 @@ export function useAlarmNotificationSync() {
                 if (!userId || current?.requestId !== pending.requestId) continue;
                 const failureKey = `${userId}:${alarmId}`;
                 if (failedAtResume.current.get(failureKey) === resume) continue;
+                let retried = false;
                 try {
                     if (pending.action === 'cancel') {
                         await cancelQuestionPreparation(alarmId, pending.reason);
@@ -93,7 +103,8 @@ export function useAlarmNotificationSync() {
                         }
                         if (prepared.status === 'failed' || prepared.status === 'cancelled') {
                             failedAtResume.current.set(failureKey, resume);
-                            useAlarmStore.getState().retryQuestionSync(userId, alarmId, pending.requestId);
+                            retried = true;
+                            useAlarmStore.getState().retryQuestionSync(userId, alarmId, pending.requestId, 'error');
                             throw new Error('Question preparation failed.');
                         }
                     }
@@ -102,6 +113,13 @@ export function useAlarmNotificationSync() {
                     warned.current.delete(`preparation:${alarmId}`);
                 } catch (error) {
                     console.error('Alarm question preparation sync failed.', error);
+                    if (pending.action === 'prepare') failedAtResume.current.set(failureKey, resume);
+                    if (!retried && pending.action === 'prepare') {
+                        useAlarmStore.getState().failQuestionSync(
+                            userId, alarmId, pending.requestId,
+                            error instanceof ApiError && error.code === 'INSUFFICIENT_BALANCE' ? 'balance' : 'error',
+                        );
+                    }
                     if (!warned.current.has(`preparation:${alarmId}`)) {
                         warned.current.add(`preparation:${alarmId}`);
                         Alert.alert('문제 준비 대기', '알람은 저장됐지만 문제 준비에 실패했어요. 코인 잔액과 네트워크를 확인해 주세요.');

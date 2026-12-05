@@ -76,6 +76,27 @@ test('preparation charges once, returns its ready question and correct submissio
     assert.deepEqual(ledger.rows.map((row) => [Number(row.amount), row.type]), [[-2, 'spend'], [1, 'refund']]);
 });
 
+test('questions scheduled for delivery stay out of the question list until they are solved', async (t) => {
+    const { userId, service, attempts } = await setup(t, 6);
+    const ids = async () => (await attempts.list(userId, 50, 0)).map((question) => question.id);
+    assert.equal((await ids()).length, 2);
+
+    const prepared = await service.create(userId, request());
+    const preparedQuestionId = prepared.recommendation.question.id;
+    assert.equal((await ids()).includes(preparedQuestionId), false);
+    assert.equal((await ids()).length, 1);
+
+    const detail = await service.get(userId, prepared.localAlarmId);
+    assert.equal(detail.requestPrice, 1);
+    assert.equal(detail.penalty, 1);
+
+    await attempts.createAttempt(userId, {
+        requestId: randomUUID(), preparationId: prepared.preparationId, questionId: preparedQuestionId,
+        submittedAnswer: 'FIFO', solveTime: 10,
+    });
+    assert.equal((await ids()).includes(preparedQuestionId), true);
+});
+
 test('wrong and give-up attempts keep prepaid penalty without a second debit', async (t) => {
     const { client, userId, questionId, service, attempts } = await setup(t, 6);
     const first = await service.create(userId, request());

@@ -14,10 +14,32 @@ const preparationResponseSchema = z.object({
     preparationId: z.uuid(),
     status: z.enum(['pending', 'ready', 'failed', 'cancelled']),
     failureCode: z.string().optional(),
+    requestPrice: z.number().int().optional(),
+    penalty: z.number().int().optional(),
     recommendation: responseSchema.optional(),
 });
 
+export const preparationKeys = {
+    all: ['question-preparation'] as const,
+    detail: (userId: string, alarmId: string) => ['question-preparation', userId, alarmId] as const,
+};
+
+export type QuestionPreparation = z.infer<typeof preparationResponseSchema>;
+
+function invalidatePreparations() {
+    void queryClient.invalidateQueries({ queryKey: coinKeys.all });
+    void queryClient.invalidateQueries({ queryKey: preparationKeys.all });
+}
+
 export class RecommendationFailed extends Error {}
+
+// 열린 준비가 없으면 서버가 빈 응답을 주므로 null을 돌려준다.
+export async function getQuestionPreparation(alarmId: string): Promise<QuestionPreparation | null> {
+    const response = await authorizedRequest(`/v1/question-preparations/${alarmId}`);
+    const text = await response.text();
+    if (text === '' || text === 'null') return null;
+    return preparationResponseSchema.parse(JSON.parse(text));
+}
 
 export async function queueQuestionPreparation(input: {
     alarmId: string;
@@ -35,7 +57,7 @@ export async function queueQuestionPreparation(input: {
         });
         return preparationResponseSchema.parse(await response.json());
     } finally {
-        void queryClient.invalidateQueries({ queryKey: coinKeys.all });
+        invalidatePreparations();
     }
 }
 
@@ -44,7 +66,7 @@ export async function cancelQuestionPreparation(alarmId: string, reason: 'delete
         const response = await authorizedRequest(`/v1/question-preparations/${alarmId}?reason=${reason}`, { method: 'DELETE' });
         return z.object({ cancelled: z.boolean(), refunded: z.enum(['all', 'penalty']).optional() }).parse(await response.json());
     } finally {
-        void queryClient.invalidateQueries({ queryKey: coinKeys.all });
+                invalidatePreparations();
     }
 }
 
@@ -66,7 +88,7 @@ export async function requestRecommendation(input: {
     try {
         response = await request();
     } finally {
-        void queryClient.invalidateQueries({ queryKey: coinKeys.all });
+        invalidatePreparations();
     }
     let prepared = preparationResponseSchema.parse(await response.json());
     if (prepared.status === 'failed' || prepared.status === 'cancelled') {

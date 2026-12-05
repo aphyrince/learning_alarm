@@ -159,6 +159,7 @@ test('permission denial still reconciles deleted Android alarms in the sync hook
         const storeState = {
             alarmsByUser: { user: [alarm] },
             pendingQuestionSyncByUser: { user: {} },
+            enqueueDuePreparations: () => {},
         };
         const useAlarmStore = (selector) => selector(storeState);
         useAlarmStore.getState = () => storeState;
@@ -202,6 +203,7 @@ test('permission denial still reconciles deleted Android alarms in the sync hook
         const module = { exports: {} };
         vm.runInNewContext(code, {
             module, exports: module.exports, console,
+            setInterval: () => 0, clearInterval() {},
             require: (name) => {
                 if (!(name in dependencies)) throw new Error(`Unexpected dependency ${name}`);
                 return dependencies[name];
@@ -229,6 +231,8 @@ test('preparation sync reuses requests, replaces conflicts and retains terminal 
             pendingQuestionSyncByUser: { user: { a: pending } },
             clearQuestionSync: () => calls.push('clear'),
             retryQuestionSync: () => calls.push('retry'),
+            failQuestionSync: () => calls.push('fail'),
+            enqueueDuePreparations: () => {},
         };
         const useAlarmStore = (selector) => selector(state);
         useAlarmStore.getState = () => state;
@@ -261,6 +265,7 @@ test('preparation sync reuses requests, replaces conflicts and retains terminal 
         const module = { exports: {} };
         vm.runInNewContext(code, {
             module, exports: module.exports, console: { error() {} },
+            setInterval: () => 0, clearInterval() {},
             require: (name) => {
                 if (!(name in dependencies)) throw new Error(`Unexpected dependency ${name}`);
                 return dependencies[name];

@@ -15,6 +15,8 @@ const preparationSchema = z.object({
     localAlarmId: z.uuid(),
     status: z.enum(['pending', 'ready', 'failed', 'cancelled']),
     failureCode: z.string().optional(),
+    requestPrice: z.number().int().optional(),
+    penalty: z.number().int().optional(),
     recommendation: recommendationResponseSchema.optional(),
 });
 const createPreparationResponseSchema = preparationSchema.extend({ created: z.boolean() });
@@ -88,6 +90,7 @@ export function createPreparationService(
             if (!preparation.recommendationId) {
                 return preparationSchema.parse({
                     preparationId: preparation.id, localAlarmId, status: 'pending',
+                    requestPrice: preparation.requestPrice, penalty: preparation.penalty,
                 });
             }
             const recommendation = await recommendations.get(userId, preparation.recommendationId);
@@ -95,6 +98,7 @@ export function createPreparationService(
                 await payments.fail(userId, preparation.id);
                 return preparationSchema.parse({
                     preparationId: preparation.id, localAlarmId, status: 'failed',
+                    requestPrice: preparation.requestPrice, penalty: preparation.penalty,
                     recommendation,
                 });
             }
@@ -102,6 +106,7 @@ export function createPreparationService(
             await payments.attach(userId, preparation.id, recommendation.recommendationId, status);
             return preparationSchema.parse({
                 preparationId: preparation.id, localAlarmId, status, recommendation,
+                requestPrice: preparation.requestPrice, penalty: preparation.penalty,
             });
         },
         async cancel(userId: string, localAlarmId: string, reason: 'deleted' | 'disabled' | 'settings_changed') {
