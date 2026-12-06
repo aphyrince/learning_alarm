@@ -10,14 +10,14 @@ interface Props {
 export default function ThemedSwitch({ value, onValueChange }: Props) {
     const primary = useUnstableNativeVariable('--color-primary');
     const border = useUnstableNativeVariable('--color-border');
-    const thumb = useUnstableNativeVariable('--color-primary-foreground');
+    const surface = useUnstableNativeVariable('--color-surface');
 
     return (
         <Switch
             value={value}
             onValueChange={onValueChange}
             trackColor={{ false: border, true: primary }}
-            thumbColor={thumb}
+            thumbColor={surface}
             ios_backgroundColor={border}
         />
     );

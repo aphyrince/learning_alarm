@@ -5,10 +5,10 @@ const lightColors = {
     '--color-secondary': '#f2bed1',
     '--color-surface': '#f8e8ee',
 
-    '--color-background': '#f9f5f6',
+    '--color-background': '#e7d7dc',
     '--color-foreground': '#181818',
     '--color-primary-foreground': '#181818',
-    '--color-foreground-secondary': '#475569',
+    '--color-foreground-secondary': '#87929e',
 
     '--color-border': '#ead9df',
 
