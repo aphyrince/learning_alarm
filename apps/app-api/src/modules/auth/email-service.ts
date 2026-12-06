@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { HttpError } from '../../lib/http-error.js';
 import { hashPassword, verifyPassword } from '../../lib/password.js';
 import type { AuthRepository } from './repository.js';
@@ -7,8 +7,26 @@ import type { EmailRepository } from './email-repository.js';
 
 const dummyHash = hashPassword('constant-time-invalid-password-change');
 
+export const emailVerificationPolicy = {
+    codeLength: 6,
+    codeTtlSeconds: 10 * 60,
+    resendCooldownSeconds: 60,
+    maxAttempts: 5,
+    attemptWindowSeconds: 10 * 60,
+} as const;
+
 function hash(value: string) {
     return createHash('sha256').update(value).digest('hex');
+}
+
+function codeHash(userId: string, code: string) {
+    return hash(`verify-code:${userId}:${code}`);
+}
+
+function newCode() {
+    return randomInt(0, 10 ** emailVerificationPolicy.codeLength)
+        .toString()
+        .padStart(emailVerificationPolicy.codeLength, '0');
 }
 
 export function createEmailService(options: {
@@ -25,6 +43,35 @@ export function createEmailService(options: {
         ) {
             throw new HttpError(429, 'RATE_LIMITED', 'Too many authentication attempts.');
         }
+    }
+
+    async function insertVerificationCode(userId: string, email: string) {
+        // The code is stored only as a user-bound hash; a duplicate hash retries with a new code.
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const code = newCode();
+            let inserted: boolean;
+            try {
+                inserted = await options.repository.insertToken({
+                    userId,
+                    email,
+                    purpose: 'verify',
+                    tokenHash: codeHash(userId, code),
+                    expiresAt: new Date(
+                        now().getTime() + emailVerificationPolicy.codeTtlSeconds * 1000,
+                    ),
+                });
+            } catch {
+                continue;
+            }
+            if (!inserted)
+                throw new HttpError(
+                    409,
+                    'EMAIL_CHANGED',
+                    'Account email changed; retry the request.',
+                );
+            return code;
+        }
+        throw new HttpError(503, 'EMAIL_DELIVERY_UNAVAILABLE', 'Email delivery is unavailable.');
     }
 
     async function send(
@@ -52,8 +99,14 @@ export function createEmailService(options: {
         });
         if (!inserted)
             throw new HttpError(409, 'EMAIL_CHANGED', 'Account email changed; retry the request.');
+        const code = purpose === 'verify' ? await insertVerificationCode(userId, email) : undefined;
         try {
-            await options.provider.send({ to: email, purpose, token });
+            await options.provider.send({
+                to: email,
+                purpose,
+                token,
+                ...(code === undefined ? {} : { code }),
+            });
         } catch {
             throw new HttpError(
                 503,
@@ -69,7 +122,60 @@ export function createEmailService(options: {
             const user = await options.repository.findUser(userId);
             if (!user || !user.email)
                 throw new HttpError(409, 'EMAIL_REQUIRED', 'An email address is required.');
-            if (!user.emailVerifiedAt) await send(user.id, user.email, 'verify');
+            if (user.emailVerifiedAt) return;
+            if (!options.provider) {
+                throw new HttpError(
+                    503,
+                    'EMAIL_DELIVERY_UNAVAILABLE',
+                    'Email delivery is unavailable.',
+                );
+            }
+            if (
+                !(await options.authRepository.consumeRateLimit(
+                    hash(`email-resend-cooldown:${user.id}`),
+                    1,
+                    emailVerificationPolicy.resendCooldownSeconds * 1000,
+                    now(),
+                ))
+            ) {
+                throw new HttpError(429, 'RESEND_COOLDOWN', 'Wait before requesting another code.');
+            }
+            await send(user.id, user.email, 'verify');
+        },
+        async status(userId: string) {
+            const user = await options.repository.findUser(userId);
+            if (!user) throw new HttpError(404, 'USER_NOT_FOUND', 'User not found.');
+            return {
+                email: user.email,
+                verified: user.emailVerifiedAt != null,
+                deliveryAvailable: options.provider !== undefined,
+            };
+        },
+        async verifyCode(userId: string, code: string, ip: string) {
+            await limit(`email-verify-code-ip:${ip}`);
+            if (
+                !(await options.authRepository.consumeRateLimit(
+                    hash(`email-verify-code:${userId}`),
+                    emailVerificationPolicy.maxAttempts,
+                    emailVerificationPolicy.attemptWindowSeconds * 1000,
+                    now(),
+                ))
+            ) {
+                throw new HttpError(
+                    429,
+                    'TOO_MANY_CODE_ATTEMPTS',
+                    'Too many incorrect codes. Try again later.',
+                );
+            }
+            if (
+                !(await options.repository.consumeToken({
+                    tokenHash: codeHash(userId, code),
+                    purpose: 'verify',
+                    now: now(),
+                }))
+            ) {
+                throw new HttpError(400, 'INVALID_EMAIL_CODE', 'Invalid or expired email code.');
+            }
         },
         async verify(token: string, ip: string) {
             await limit(`email-verify:${ip}`);

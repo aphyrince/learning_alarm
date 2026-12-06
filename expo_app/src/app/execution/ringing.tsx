@@ -89,6 +89,7 @@ export default function RingingScreen() {
                             requestId: record.generationRequestId,
                             studyPrompt: record.studyPrompt,
                             difficulty: record.difficulty,
+                            customDifficulty: record.customDifficulty,
                             challengePercent: record.challengePercent,
                         });
                         if (prepared.status === 'failed' || prepared.status === 'cancelled') {
@@ -123,6 +124,7 @@ export default function RingingScreen() {
                     requestId: fallbackRequestId.current,
                     studyPrompt: alarm.studyPrompt,
                     difficulty: alarm.difficulty,
+                    customDifficulty: alarm.customDifficulty,
                     challengePercent: alarm.challengePercent ?? 0,
                 });
                 if (prepared.status === 'failed' || prepared.status === 'cancelled') {

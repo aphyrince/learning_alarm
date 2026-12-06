@@ -21,6 +21,16 @@ const preparationSchema = z.object({
 });
 const createPreparationResponseSchema = preparationSchema.extend({ created: z.boolean() });
 
+const hashOf = (input: Pick<z.infer<typeof preparationRequestSchema>, 'studyPrompt' | 'difficulty' | 'customDifficulty' | 'challengePercent'>) =>
+    createHash('sha256')
+        .update(JSON.stringify({
+            studyPrompt: input.studyPrompt,
+            difficulty: input.difficulty,
+            customDifficulty: input.customDifficulty ?? null,
+            challengePercent: input.challengePercent,
+        }))
+        .digest('hex');
+
 export function createPreparationService(
     payments: ReturnType<typeof createPreparationPayments>,
     recommendations: RecommendationService,
@@ -28,14 +38,7 @@ export function createPreparationService(
     return {
         async create(userId: string, input: z.infer<typeof preparationRequestSchema>) {
             const { localAlarmId, ...recommendationInput } = input;
-            const requestHash = createHash('sha256')
-                .update(JSON.stringify({
-                    studyPrompt: recommendationInput.studyPrompt,
-                    difficulty: recommendationInput.difficulty,
-                    customDifficulty: recommendationInput.customDifficulty ?? null,
-                    challengePercent: recommendationInput.challengePercent,
-                }))
-                .digest('hex');
+            const requestHash = hashOf(recommendationInput);
             const reserved = await payments.reserve(userId, {
                 localAlarmId,
                 requestId: recommendationInput.requestId,
@@ -110,14 +113,26 @@ export function createPreparationService(
             });
         },
         async cancel(userId: string, localAlarmId: string, reason: 'deleted' | 'disabled' | 'settings_changed') {
+            // 알람을 지우거나 설정을 바꾸면 보류해 둔 문제도 더 이상 쓸 수 없다.
+            if (reason !== 'disabled') await payments.discardHeld(userId, localAlarmId);
             const preparation = await payments.findOpen(userId, localAlarmId);
             if (!preparation) return { cancelled: false };
             if (preparation.status === 'pending' && reason !== 'settings_changed') {
                 await payments.fail(userId, preparation.id);
                 return { cancelled: true, refunded: 'all' as const };
             }
+            if (preparation.status === 'ready' && reason === 'disabled') {
+                await payments.hold(userId, preparation.id);
+                return { cancelled: true, refunded: 'penalty' as const, held: true };
+            }
             await payments.refund(userId, preparation.id, 'penalty');
             return { cancelled: true, refunded: 'penalty' as const };
+        },
+        // 같은 설정이면 보류했던 문제를 준비 비용 없이 다시 쓴다.
+        async resume(userId: string, input: z.infer<typeof preparationRequestSchema>) {
+            const resumed = await payments.resume(userId, input.localAlarmId, hashOf(input));
+            if (!resumed) return { resumed: false as const };
+            return { resumed: true as const, preparation: await this.get(userId, input.localAlarmId) };
         },
     };
 }
@@ -129,6 +144,10 @@ export const preparationRoutes: FastifyPluginAsync<{ service: PreparationService
         if (!request.userId) throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
         const result = await service.create(request.userId, preparationRequestSchema.parse(request.body));
         return reply.code(result.created ? 201 : 200).send(result);
+    });
+    app.post('/question-preparations/resume', async (request) => {
+        if (!request.userId) throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+        return service.resume(request.userId, preparationRequestSchema.parse(request.body));
     });
     app.get('/question-preparations/:localAlarmId', async (request) => {
         if (!request.userId) throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');

@@ -28,7 +28,8 @@ const occurrenceSchema = z.object({
         'completed', 'insufficient_coins', 'cancelled',
     ]),
     dismissed: z.boolean(), updatedAt: z.number(),
-    studyPrompt: z.string(), difficulty: z.string(), challengePercent: z.number(),
+    studyPrompt: z.string(), difficulty: z.string(), customDifficulty: z.string().optional(),
+    challengePercent: z.number(),
     generationRequestId: z.string().uuid(), submissionRequestId: z.string().uuid(),
     preparationId: z.string().uuid().optional(),
     startedAt: z.number().optional(), completedAt: z.number().optional(),
@@ -99,6 +100,7 @@ function saveOccurrence(
             occurrenceId, alarmId: alarm.id, userId: alarm.userId, triggeredAt,
             state, dismissed: false, updatedAt: Date.now(),
             studyPrompt: alarm.studyPrompt, difficulty: alarm.difficulty,
+            ...(alarm.customDifficulty ? { customDifficulty: alarm.customDifficulty } : {}),
             challengePercent: alarm.challengePercent ?? 0, generationRequestId, submissionRequestId,
         };
     });

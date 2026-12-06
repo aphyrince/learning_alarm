@@ -5,6 +5,8 @@ import InputCard from '@/features/user/components/InputCard';
 import { useState } from 'react';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 import { useSignup } from '@/features/user/hooks/useSignup';
+import { useLogin } from '@/features/user/hooks/useLogin';
+import { getFeatures } from '@/features/config/api/features';
 import { router } from 'expo-router';
 import { z } from 'zod';
 import { ApiError } from '@/lib/api/request';
@@ -17,6 +19,7 @@ export default function SignupScreen() {
 
     const [errorMessage, setErrorMessage] = useState('');
     const { mutateAsync, isPending } = useSignup();
+    const { mutateAsync: loginMutate, isPending: loginPending } = useLogin();
 
     const handleSignup = async () => {
         setErrorMessage('');
@@ -40,14 +43,25 @@ export default function SignupScreen() {
         }
         try {
             await mutateAsync({ name: trimmedName, password, ...(trimmedEmail ? { email: trimmedEmail } : {}) });
-
-            router.replace('/user/login');
         } catch (error) {
             console.error(error);
             setErrorMessage(error instanceof ApiError && error.status === 409
                 ? '이미 사용 중인 이름 또는 이메일입니다.'
                 : '회원가입에 실패했습니다. 입력 내용과 서버 연결을 확인해 주세요.');
+            return;
         }
+
+        // 서버가 인증 메일을 보낼 수 있을 때만 이메일 인증 화면으로 이어진다.
+        if (trimmedEmail && (await getFeatures()).emailVerification.enabled) {
+            try {
+                await loginMutate({ name: trimmedName, password });
+                router.replace('/user/verify-email?auto=1');
+                return;
+            } catch (error) {
+                console.error(error);
+            }
+        }
+        router.replace('/user/login');
     };
 
     return (
@@ -80,7 +94,7 @@ export default function SignupScreen() {
                     placeholder='비밀번호 확인'
                     secure
                 />
-                <ConFirmButton isPending={isPending} onPress={handleSignup} text='회원가입' />
+                <ConFirmButton isPending={isPending || loginPending} onPress={handleSignup} text='회원가입' />
             </View>
             {errorMessage ? <Text className='text-danger'>{errorMessage}</Text> : null}
         </PageLayout>

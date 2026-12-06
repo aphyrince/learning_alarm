@@ -4,11 +4,14 @@ import { randomUUID } from 'expo-crypto';
 import PageHeader from '@/shared/PageHeader';
 import PageLayout from '@/shared/PageLayout';
 import BalanceCard from '@/features/coin/components/BalanceCard';
+import StoreChargeScreen from '@/features/coin/components/StoreChargeScreen';
+import { usesStorePurchase } from '@/features/coin/purchase/purchaseLogic';
+import { useFeatures } from '@/features/config/hooks/useFeatures';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 import { useCoin } from '@/features/coin/hooks/useCoin';
 import cn from '@/lib/utils/cn';
 
-export default function CoinChargeScreen() {
+function MockChargeScreen() {
     const { balance, products, purchase } = useCoin();
     const [selected, setSelected] = useState<string | null>(null);
     const [done, setDone] = useState(false);
@@ -77,4 +80,20 @@ export default function CoinChargeScreen() {
             />
         </PageLayout>
     );
+}
+
+// 서버가 스토어 결제 모드(sandbox/live)일 때만 스토어 결제 화면을 쓰고,
+// 그 외에는 기존 테스트 충전 화면을 그대로 쓴다.
+export default function CoinChargeScreen() {
+    const { features, isLoading } = useFeatures();
+
+    if (isLoading) {
+        return (
+            <PageLayout>
+                <PageHeader text='코인 충전' />
+                <Text className='text-foreground-secondary'>불러오는 중...</Text>
+            </PageLayout>
+        );
+    }
+    return usesStorePurchase(features.purchases.mode) ? <StoreChargeScreen /> : <MockChargeScreen />;
 }

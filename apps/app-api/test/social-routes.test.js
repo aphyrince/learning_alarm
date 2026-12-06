@@ -124,3 +124,20 @@ test('social login consumes a bound challenge and issues an ordinary bearer sess
     const revoked = await app.inject({ method: 'GET', url: '/v1/users/me/accounts', headers: authorization });
     assert.equal(revoked.statusCode, 401);
 });
+
+test('Naver callback relay forwards only code, state and error to the fixed app scheme', async (t) => {
+    const app = buildApp({
+        logger: false,
+        authService: createAuthService({}),
+        socialService: { async challenge() {}, async login() {} },
+        userService: { async getById() {}, async deleteAccount() {} },
+    });
+    t.after(() => app.close());
+    const response = await app.inject({
+        method: 'GET', url: '/v1/auth/social/naver/callback?code=abc&state=xyz&evil=https://x.test',
+    });
+    assert.equal(response.statusCode, 302);
+    assert.equal(response.headers.location, 'learningalarmapp://naver-auth?code=abc&state=xyz');
+    const denied = await app.inject({ method: 'GET', url: '/v1/auth/social/naver/callback?error=access_denied' });
+    assert.equal(denied.headers.location, 'learningalarmapp://naver-auth?error=access_denied');
+});

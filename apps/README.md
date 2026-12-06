@@ -16,9 +16,12 @@ methods without deleting users. Apply migrations before deploying the correspond
 App API code. Migration `0004_nosy_titania.sql` adds the product, event, refund-review,
 and administrator audit schema and permits a payment price to be unknown (`null`).
 Existing payment responses retain their previous shape when a price is known; older
-clients need updating before receiving an unknown price. RevenueCat sandbox processing
-is implemented but remains disabled by default; it has not been validated with a
-deployed PostgreSQL database, concurrent connections, or actual store transactions.
+clients need updating before receiving an unknown price. Direct App Store / Google Play
+purchase verification is implemented but remains disabled by default; it has not been
+validated with a deployed PostgreSQL database, concurrent connections, or actual store
+transactions. Migration `0010_store_payments.sql` renames the former third-party event
+storage to `store_events` and `payments.store_account_ref` without deleting rows; apply
+it before deploying the corresponding code.
 Neither migration has been applied to a deployed PostgreSQL database in this workspace.
 Social login and account linking are available when explicitly enabled. Their
 providers and challenge flow have only been tested with mock or locally signed
@@ -77,14 +80,21 @@ requires keys for all three model providers.
 | `ALARM_PENALTY_COINS` | App API: No | `100` | Fixed allowed alarm-problem penalty, integer 1–1,000,000. |
 | `QUESTION_CORRECT_REWARD_COINS` | App API: No | `0` | Correct-answer reward, integer 0–1,000,000. Zero disables coin credits pending policy approval. |
 | `SOCIAL_AUTH_MODE` | App API: No | `disabled` | `disabled`, `mock`, or `live`; mock is forbidden in production. |
-| `EMAIL_DELIVERY_MODE` | App API: No | `disabled` | `disabled` or `mock`; mock is forbidden in production. No live email adapter exists yet. |
+| `SOCIAL_AUTH_PROVIDERS` | App API: No | all three | Comma list of `apple`, `google`, `naver` enabled in live mode; credentials are required only for listed providers. |
+| `EMAIL_DELIVERY_MODE` | App API: No | `disabled` | `disabled`, `mock` (logs codes to the server console; forbidden in production) or `resend` (real mail through the Resend HTTP API). |
+| `EMAIL_PROVIDER_API_KEY` | App API: `resend` | None | Resend API key; server secret. |
+| `EMAIL_FROM` | App API: `resend` | None | Sender address on a Resend-verified domain, e.g. `Learning Alarm <noreply@example.com>`. |
 | `APPLE_CLIENT_IDS` | App API: Live social | None | Comma-separated Apple bundle/service client IDs accepted as ID token audiences. |
 | `GOOGLE_CLIENT_IDS` | App API: Live social | None | Comma-separated Google OAuth client IDs accepted as ID token audiences. |
 | `NAVER_CLIENT_ID` | App API: Live social | None | Naver application client ID. |
 | `NAVER_CLIENT_SECRET` | App API: Live social | None | Naver server-only client secret. |
-| `REVENUECAT_MODE` | App API: No | `disabled` | `disabled` or `sandbox`; sandbox is forbidden when `NODE_ENV=production`. |
-| `REVENUECAT_WEBHOOK_AUTH` | App API: Sandbox | None | Full Authorization header configured in RevenueCat, at least 32 characters; server secret. |
-| `REVENUECAT_APP_IDS` | App API: Sandbox | None | Comma-separated RevenueCat app IDs allowed to generate sandbox credits. |
+| `STORE_PURCHASE_MODE` | App API: No | `disabled` | `disabled` (mock/disabled coin purchases), `sandbox` (credits only Apple Sandbox / Google test purchases; forbidden when `NODE_ENV=production`) or `live` (credits only real purchases). Requires at least one store below. |
+| `APPLE_IAP_BUNDLE_ID` | App API: Apple store | None | iOS bundle ID; purchases and notifications for other bundle IDs are rejected. |
+| `APPLE_IAP_APP_ID` | App API: No | None | Numeric App Store app ID; when set, notifications for other apps are ignored. |
+| `GOOGLE_PLAY_PACKAGE_NAME` | App API: Google store | None | Android package name. Set together with the service account. |
+| `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | App API: Google store | None | Service account key JSON (one line) with Play Console access; server secret, never logged. |
+| `GOOGLE_PLAY_RTDN_AUDIENCE` | App API: No | None | Pub/Sub push endpoint URL (OIDC audience) for Google refund notifications. Set together with the next value. |
+| `GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT` | App API: No | None | Service account email the push subscription uses to sign its OIDC token. |
 | `AI_SERVICE_TOKEN` | Both APIs: Production | None | Shared server-to-server bearer secret, at least 32 characters. Set the same value in both deployments; never expose to Expo. |
 | `CRON_SECRET` | App API: Production | None | Separate Vercel Cron bearer secret, at least 32 characters. Vercel sends it as `Authorization: Bearer ...`. |
 | `AI_QUESTION_API_URL` | App API: No | `http://127.0.0.1:3002` | AI Question API base URL used by the App API worker. |
@@ -146,21 +156,127 @@ available, so the existing aggregate token budget includes them. Provider diagno
 contain only completion metadata, token counts, and sanitized validation issue paths
 and codes; they do not contain raw prompts or responses.
 
-### RevenueCat sandbox (in progress)
+### Feature switches (social login, email verification, purchases)
 
-The webhook endpoint is not registered unless `REVENUECAT_MODE=sandbox` is explicitly
-set in a non-production environment. It cannot be enabled with `NODE_ENV=production`,
-including Vercel deployments using that value. Use a separate sandbox database; never
-point a sandbox instance at production data. Configure a separate, high-entropy Authorization header in RevenueCat and the
-same complete header value in `REVENUECAT_WEBHOOK_AUTH`; configure the RevenueCat app
-IDs in `REVENUECAT_APP_IDS`. Only `SANDBOX` Apple and Google consumable transactions
-can credit coins. `TEST_STORE`, production, subscription, transfer, unidentified,
-and ambiguous events are recorded for review, not credited. Configure RevenueCat's
-restore behavior to keep purchases with the original App User ID. A logged-in user's
-UUID must be the App User ID; anonymous identities cannot receive credits.
+All three are **off by default** and are switched on by editing `apps/app-api/.env` and
+restarting the App API; no code change is needed. The public, unauthenticated
+`GET /v1/features` reports the resulting state (never secrets) and the Expo app reads
+it to decide what to show; if the endpoint is unreachable the app treats everything as off.
+
+| Feature | Off (default) | Development | Real |
+|---|---|---|---|
+| Social login | `SOCIAL_AUTH_MODE=disabled`: no social buttons, social routes are not registered | `mock`: the login screen shows "개발용 … 로그인" buttons using the fixed `development-*` credentials | `live` + `APPLE_CLIENT_IDS`, `GOOGLE_CLIENT_IDS`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` (use `SOCIAL_AUTH_PROVIDERS` to enable only some) |
+| Email verification | `EMAIL_DELIVERY_MODE=disabled`: signup works with no verification and the app never shows the code screen | `mock`: the six-digit code is printed to the server console as `[mock-email] … code=…` | `resend` + `EMAIL_PROVIDER_API_KEY` + `EMAIL_FROM` |
+| Purchases | `STORE_PURCHASE_MODE=disabled`: current behavior; `MOCK_COIN_PURCHASES=enabled` keeps the "테스트 충전" flow | `sandbox` + `APPLE_IAP_BUNDLE_ID` and/or the Google Play settings | `live` + the same store settings |
+
+`GET /v1/features` returns `socialAuth.{mode, providers, naverClientId}`,
+`emailVerification.{enabled, codeLength, resendCooldownSeconds, codeTtlSeconds, maxAttempts}`
+and `purchases.{mode, stores}` (`mode` is `disabled`, `mock`, `sandbox` or `live`; a store
+mode takes precedence over `MOCK_COIN_PURCHASES`; `stores` tells which of iOS/Android are configured).
+
+**Email verification.** When delivery is enabled and a user signs up with an email, the
+app signs in and opens the code screen, which asks the server to send a numeric code
+(`POST /v1/auth/email/resend`, authenticated; 60 s resend cooldown, 429 `RESEND_COOLDOWN`).
+The user submits it to `POST /v1/auth/email/verify-code` (`{ "code": "123456" }`). The code
+is valid for 10 minutes, stored only as a user-bound SHA-256 hash in `email_tokens`, is
+single-use, and a user gets 5 wrong attempts per 10 minutes (429 `TOO_MANY_CODE_ATTEMPTS`);
+an invalid or expired code returns 400 `INVALID_EMAIL_CODE`. `GET /v1/auth/email/status`
+returns `{ email, verified, deliveryAvailable }`. **An unverified account can still log in
+and use the app**; verification only gates password reset by email (reset requires a
+verified email) and can be completed later from the profile screen. The legacy link-token
+endpoint `POST /v1/auth/email/verify` still works; each verification message carries both.
+With delivery disabled signup behaves exactly as before and `/auth/email/resend` returns 503.
+
+**Social login (Expo).** Set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and
+`EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` (public OAuth client IDs; they must also appear in
+the server's `GOOGLE_CLIENT_IDS`). Naver's client ID comes from `GET /v1/features`; Naver
+only accepts https callbacks, so register `https://<api-host>/v1/auth/social/naver/callback`
+as its callback URL — the server relays `code`/`state` to the app scheme
+`learningalarmapp://naver-auth`. Apple needs no extra client setting (the bundle ID must be in
+`APPLE_CLIENT_IDS`). Google's iOS client requires its reversed client ID as an additional URL
+scheme in the native build (and the Android client the package-name scheme); this must be
+added in the app config once the credentials exist, followed by a development-build rebuild.
+
+### Store purchases (App Store / Google Play, verified directly by the server)
+
+No third-party purchase service is used. The Expo app buys a consumable through the
+store (`expo-iap`) and sends the proof to the server, which verifies it with the store and
+credits coins exactly once.
+
+1. `GET /v1/store-coin-products` (authenticated; 503 while `STORE_PURCHASE_MODE=disabled`)
+   lists active catalog products with their Apple and Google product IDs, without prices —
+   the app shows the store's own localized price.
+2. The app starts the purchase tagging the account: iOS `appAccountToken` = the server user
+   ID (a UUID), Android `obfuscatedAccountId` = the server user ID. The server rejects
+   transactions whose tag does not match the signed-in user (403 `STORE_ACCOUNT_MISMATCH`).
+3. `POST /v1/payments/store` with `{ requestId, platform: "ios" | "android", productId,
+   transaction }`, where `productId` is the store product ID and `transaction` is the
+   StoreKit 2 signed transaction JWS (iOS) or the Google `purchaseToken` (Android).
+   - **Apple** is verified offline with `node:crypto`: ES256 signature of the `x5c` leaf, chain
+     to the pinned Apple Root CA - G3, Apple's marker OIDs, certificate validity at signing
+     time, bundle ID, product ID, `Consumable` type and revocation date. `Xcode` and local
+     StoreKit environments are rejected.
+   - **Google** is verified with the Play Developer API `purchases.products.get` through the
+     service account (token cached), checking the purchase state (pending → 409
+     `PURCHASE_PENDING`, canceled → 409 `PURCHASE_NOT_VALID`), order ID and purchase type
+     (license-tester purchases count as sandbox; promo/rewarded purchases are rejected). After
+     crediting, the server consumes the purchase (`finalized: true`); the app also finishes it
+     and ignores an "already consumed" error.
+   - The environment must match the mode (`sandbox` → Apple Sandbox / Google test purchase,
+     `live` → production only; otherwise 409 `STORE_ENVIRONMENT_MISMATCH`).
+4. Crediting is one database transaction keyed by the store transaction ID (Apple
+   `transactionId`, Google `orderId`) under provider `store:<SANDBOX|PRODUCTION>:<APP_STORE|PLAY_STORE>`:
+   a replay returns the earlier result (`replayed: true`), the same transaction with another
+   account or product is 409 `STORE_TRANSACTION_CONFLICT`, an unknown product is 404
+   `STORE_PRODUCT_UNKNOWN`, and the 1,000,000,000 balance cap (409 `COIN_BALANCE_LIMIT`)
+   rejects the purchase without recording it, so the transaction stays unfinished in the
+   store. Only quantity-1 purchases are accepted. `requestId` is echoed for correlation.
+5. The app finishes the store transaction only after the server confirmed the credit, and on
+   opening the charge screen re-sends unfinished transactions (idempotent).
+
+**Refunds and revocations.**
+- Apple: set the App Store Server Notifications V2 URL to
+  `https://<api-host>/v1/store-notifications/apple`. The `signedPayload` and the nested
+  transaction are verified like a purchase JWS; `REFUND`, `REVOKE` and `REFUND_REVERSED` feed the
+  refund flow, other types are recorded as ignored.
+- Google: create a Pub/Sub push subscription on the Play real-time developer notification
+  topic that targets `https://<api-host>/v1/store-notifications/google` with OIDC
+  authentication (service account = `GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT`, audience =
+  `GOOGLE_PLAY_RTDN_AUDIENCE`). Voided one-time purchases are treated as refunds; partial
+  (quantity-based) refunds and other types are recorded for review/ignored. Without the
+  RTDN settings the route is not registered and Google refunds must be handled manually.
+- A refund is a full refund of the single-unit purchase: coins are recovered automatically
+  when the balance covers them, otherwise a pending review is created for an administrator
+  (`GET /v1/admin/refunds`, `POST /v1/admin/refunds/{id}` with a bounded amount and reason,
+  audited). A refund reversal restores recovered coins. A refund seen before the purchase
+  blocks the later credit. Notifications for the wrong environment, bundle or package are
+  recorded as `ignored`. Notification IDs are deduplicated; the same ID with different data is
+  409 `STORE_EVENT_CONFLICT`. General event-review and replay tooling is not implemented, so
+  inspect `store_events` rows with status `review`.
+
+**Store-side setup the developer must do.**
+- *App Store Connect:* accept the Paid Apps agreement and banking/tax info; create the app
+  with the bundle ID in `APPLE_IAP_BUNDLE_ID`; create three **consumable** in-app purchases;
+  set the Server Notifications V2 URL (Production and Sandbox) to the endpoint above;
+  enable the In-App Purchase capability (the `expo-iap` config plugin is already in `app.json`).
+  Test with a Sandbox Apple account or TestFlight, using `STORE_PURCHASE_MODE=sandbox`.
+- *Google Play Console:* upload a build to a testing track with the package name in
+  `GOOGLE_PLAY_PACKAGE_NAME`; create three managed (one-time) in-app products; create a
+  service account in Google Cloud, enable the Google Play Android Developer API, invite the
+  service account in Play Console (Users and permissions) with financial-data and order
+  management permissions, and put its JSON key in `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`; add
+  license testers; for refunds set up the RTDN Pub/Sub topic and push subscription above.
+- *Catalog:* an administrator registers each product with `PUT /v1/admin/coin-products/{code}`
+  using the exact Apple and Google product IDs (amounts 100, 500, 1000). No products are
+  seeded.
+
+Production purchases must not be enabled until the real-store paths below are verified.
+Real App Store / Google Play calls, real devices and a deployed PostgreSQL have **not**
+been exercised; the verifiers are covered only by locally signed JWS chains and fake Google
+HTTP responses.
 
 `GET /v1/store-coin-products` returns active, current database product metadata
-without prices. The application must obtain localized prices from the store. The old
+without prices. The old
 `/coin-products` and `/v1/coin-products` still return legacy placeholder products and
 prices for compatibility; do not use them to sell products. No products are seeded
 automatically. An authenticated administrator can create product versions using
@@ -168,37 +284,17 @@ automatically. An authenticated administrator can create product versions using
 flag, display order and an audit reason; the allowed amounts are 100, 500 and 1000
 respectively. `GET /v1/admin/coin-products` lists version history. Admin role assignment
 must be performed through a controlled database operation, never a public signup API.
-The Expo purchase flow is not yet implemented.
 
-Purchase events are keyed by both event ID and store transaction ID. Transactional
-ledger writes and duplicate handling are exercised against embedded PostgreSQL in
-tests, not against Neon or multiple PostgreSQL connections. Refunds are recovered
-in full only when the reported refund amount and currency match the original payment
-and the balance is sufficient. Multi-unit purchases are held for review rather than
-assuming the refunded quantity. Otherwise recovery is deferred for review; a refund
-before its purchase, a repeated refund after reversal, or other ambiguous event is
-also held. Administrators can list pending refund reviews using `GET /v1/admin/refunds`
-and approve a bounded recovery or reject it with a reason using
-`POST /v1/admin/refunds/{id}`. Decisions and outstanding amounts are audited.
-General event-review and replay tooling are not yet implemented, so inspect
-event records and do not enable even sandbox processing without an operational
-reconciliation procedure. Real store events and production processing remain unverified
-and production sales must not be enabled.
+Ledger writes and duplicate handling are exercised against embedded PostgreSQL in
+tests, not against Neon or multiple PostgreSQL connections.
 
-The test suite also contains an opt-in multi-connection PostgreSQL concurrency test.
-Use a **dedicated disposable test database**, never production. Set `TEST_DATABASE_URL`
-to its connection URL and `ALLOW_TEST_DATABASE_SCHEMA_CREATE=1` before `npm test`.
-The test creates a uniquely named schema, applies migrations to that schema, and drops
-only that schema afterward. It is skipped if either variable is absent. This test has
-not been run against Neon in this workspace.
-
-### Expo integration guide (not connected to the UI yet)
+### Expo integration guide (implemented; unverified on devices)
 
 The app uses Expo SDK 58 and React Native 0.88. The installed native packages are
-`expo-apple-authentication` ~58.0.3, `expo-auth-session` ~58.0.20 and
-`react-native-purchases` 11.x. RevenueCat's Expo guide recommends SDK 11 when using
-CocoaPods; SDK 12 uses Expo's experimental Swift Package Manager support. Apple
-Sign In capability and its config plugin are enabled. The existing EAS
+`expo-apple-authentication` ~58.0.3, `expo-auth-session` ~58.0.20 and `expo-iap` 6.x
+(store purchases; chosen over `react-native-iap` because it is an Expo module with a
+config plugin and needs no extra native peer such as `react-native-nitro-modules`). Apple
+Sign In capability and the `expo-iap` config plugin are enabled in `app.json`. The existing EAS
 `development` profile uses a development client; rebuild it after native changes.
 Expo Go and a successful config parse do not validate native purchase flows.
 
@@ -218,43 +314,42 @@ Expo Go and a successful config parse do not validate native purchase flows.
    already stored in SecureStore; the web session intentionally lives only in memory.
    Never use a provider token as the App API bearer token. For account linking use the
    authenticated link challenge and endpoint rather than matching email addresses.
-4. Configure separate RevenueCat projects, store products and app keys for sandbox
-   and production. Put only platform-specific **public SDK keys** in
-   `EXPO_PUBLIC_*`; the webhook authorization and all provider secrets stay on the
-   server. Set restore behavior to **Keep with original App User ID**.
-5. After App API login, initialize/synchronize RevenueCat with the authenticated
-   user's UUID before allowing purchase. Disable purchases while logging out or
-   switching accounts and verify the SDK identity after each change. Match
-   `/v1/store-coin-products` store IDs to RevenueCat offerings and display the
-   store-provided localized price, not the legacy fixed-price endpoint.
-6. A purchase callback is not proof of a coin credit. Show a pending state and
-   refresh the authenticated coin balance/payment history until the webhook has
-   processed or an error is surfaced. Handle user cancellation separately. Trigger
-   `restorePurchases` only from a user action; restore must not create a new credit.
-   Transfers, anonymous IDs and unsupported stores require manual review.
+4. Store purchases need no `EXPO_PUBLIC_*` keys: create the store products and the
+   server settings described in "Store purchases". Purchases require a development or
+   production build; the native module is loaded lazily so Expo Go and web only show an
+   explanatory message.
+5. The charge screen (sandbox/live) lists `/v1/store-coin-products`, shows the
+   store-provided localized price (never the legacy fixed-price endpoint), tags the purchase
+   with the server user ID and sends the Apple JWS / Google purchaseToken to
+   `POST /v1/payments/store` with a requestId derived from the transaction.
+6. The store transaction is finished (consumed/acknowledged) only after the server confirmed
+   the credit. Unfinished transactions are re-sent when the screen opens (idempotent).
+   Cancellation produces no error message; pending approvals are reported and are picked up
+   by the next recovery. Subscriptions are not supported.
 
-The current login and charge screens do not yet implement these steps. The legacy
+The login and charge screens implement these steps (see "Feature switches" above); none of
+them has been exercised against real providers or on a device. The legacy
 charge screen can optionally issue fictitious local credits when `MOCK_COIN_PURCHASES=enabled`.
 It is disabled by default and must never be used for real purchases. Any authenticated
 account on a mock-enabled server can request test credits, so do not expose that server
 to untrusted users or connect it to real user data. Restart App API after changing the
-setting. No Apple, Google, Naver, RevenueCat,
-App Store or Play sandbox credentials were configured or tested here. RevenueCat
-Test Store events are currently held for review rather than credited.
+setting. No Apple, Google, Naver, App Store or Play sandbox credentials were configured
+or tested here.
 
 References: [Expo Apple authentication](https://docs.expo.dev/versions/latest/sdk/apple-authentication/),
 [Expo OAuth](https://docs.expo.dev/guides/authentication/),
 [Expo Google authentication](https://docs.expo.dev/guides/google-authentication/),
-[RevenueCat Expo](https://www.revenuecat.com/docs/getting-started/installation/expo),
-[RevenueCat customer IDs](https://www.revenuecat.com/docs/customers/identifying-customers),
-and [purchase restoration](https://www.revenuecat.com/docs/getting-started/restoring-purchases).
+[expo-iap](https://hyochan.github.io/expo-iap/),
+[App Store Server Notifications](https://developer.apple.com/documentation/appstoreservernotifications),
+and [Google Play Developer API purchases.products](https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.products).
 
 ### Social authentication
 
 For isolated local development only, `SOCIAL_AUTH_MODE=mock` enables fixed test
 credentials `development-apple`, `development-google`, and `development-naver`.
 Never expose a mock-enabled server to untrusted users. The default is disabled.
-Live mode requires all four provider settings; real provider configuration and
+Live mode requires the settings of every provider listed in `SOCIAL_AUTH_PROVIDERS`
+(all three when unset); real provider configuration and
 end-to-end testing have not been performed.
 
 Start a login with `POST /v1/auth/social/{provider}/challenge`. For linking, use the
@@ -271,8 +366,10 @@ the last login method cannot be removed. Matching email never automatically link
 
 ### Email and password
 
-Authenticated users may request a verification token with
-`POST /v1/auth/email/resend`, then submit it to `POST /v1/auth/email/verify`.
+Authenticated users may request a six-digit verification code with
+`POST /v1/auth/email/resend` and submit it to `POST /v1/auth/email/verify-code`
+(see "Feature switches"); the older one-time link token is still accepted by
+`POST /v1/auth/email/verify`.
 `POST /v1/auth/password/reset/request` accepts an email and returns the same 202 for
 known and unknown addresses; only verified email accounts with a password are eligible.
 Complete a reset with `POST /v1/auth/password/reset`, or use the authenticated
@@ -280,8 +377,9 @@ Complete a reset with `POST /v1/auth/password/reset`, or use the authenticated
 The existing name/password login does not require verified email.
 
 The in-memory mock email provider is for isolated development and tests only and
-has no mailbox endpoint; tests can inspect its messages through dependency injection.
-Production rejects mock mode. No live delivery provider is implemented, so with
+has no mailbox endpoint; tests can inspect its messages through dependency injection,
+and `EMAIL_DELIVERY_MODE=mock` prints codes to the server console.
+Production rejects mock mode. Use `EMAIL_DELIVERY_MODE=resend` for real delivery; with
 delivery disabled the API returns 503 when email delivery is needed. Email tokens
 are stored hashed, expire, and are single-use; real PostgreSQL behavior has not been
 tested in this workspace.

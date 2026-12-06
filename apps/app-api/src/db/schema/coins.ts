@@ -92,7 +92,7 @@ export const payments = pgTable(
         storeProductId: varchar('store_product_id', { length: 255 }),
         store: varchar('store', { length: 32 }),
         currency: varchar('currency', { length: 3 }),
-        revenueCatAppUserId: varchar('revenuecat_app_user_id', { length: 255 }),
+        storeAccountRef: varchar('store_account_ref', { length: 255 }),
         environment: varchar('environment', { length: 32 }),
         purchasedAt: timestamp('purchased_at', { withTimezone: true }),
         status: paymentStatusEnum('status').notNull().default('pending'),

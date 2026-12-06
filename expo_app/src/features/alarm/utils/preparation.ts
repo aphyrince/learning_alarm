@@ -13,6 +13,17 @@ type PrepareSettings = Pick<Alarm, 'prepareTiming' | 'prepareHoursBefore'>;
 export const prepareTimingOf = (alarm: PrepareSettings): PrepareTiming =>
     alarm.prepareTiming ?? 'after_solve';
 
+// 문제 생성에 영향을 주는 설정. 이 값이 같아야 보류해 둔 문제를 다시 쓸 수 있다.
+export const settingsKeyOf = (
+    alarm: Pick<Alarm, 'studyPrompt' | 'difficulty' | 'customDifficulty' | 'challengePercent'>,
+): string =>
+    JSON.stringify([
+        alarm.studyPrompt,
+        alarm.difficulty,
+        alarm.difficulty === '커스텀' ? (alarm.customDifficulty ?? null) : null,
+        alarm.challengePercent ?? 0,
+    ]);
+
 export function prepareHoursOf(alarm: PrepareSettings): number {
     const hours = alarm.prepareHoursBefore ?? DEFAULT_PREPARE_HOURS;
     return Math.min(MAX_PREPARE_HOURS, Math.max(MIN_PREPARE_HOURS, Math.trunc(hours)));

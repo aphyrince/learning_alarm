@@ -1,0 +1,4 @@
+ALTER TABLE "question_preparations" DROP CONSTRAINT "question_preparations_status_valid";--> statement-breakpoint
+ALTER TABLE "question_preparations" DROP CONSTRAINT "question_preparations_ready_has_recommendation";--> statement-breakpoint
+ALTER TABLE "question_preparations" ADD CONSTRAINT "question_preparations_status_valid" CHECK ("question_preparations"."status" IN ('pending', 'ready', 'in_progress', 'settled', 'failed', 'cancelled', 'held'));--> statement-breakpoint
+ALTER TABLE "question_preparations" ADD CONSTRAINT "question_preparations_ready_has_recommendation" CHECK ("question_preparations"."status" NOT IN ('ready', 'in_progress', 'settled', 'held') OR "question_preparations"."recommendation_id" IS NOT NULL);

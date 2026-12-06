@@ -46,6 +46,7 @@ export async function queueQuestionPreparation(input: {
     requestId: string;
     studyPrompt: string;
     difficulty: string;
+    customDifficulty?: string | undefined;
     challengePercent: number;
 }) {
     const { alarmId, ...body } = input;
@@ -64,7 +65,33 @@ export async function queueQuestionPreparation(input: {
 export async function cancelQuestionPreparation(alarmId: string, reason: 'deleted' | 'disabled' | 'settings_changed' = 'deleted') {
     try {
         const response = await authorizedRequest(`/v1/question-preparations/${alarmId}?reason=${reason}`, { method: 'DELETE' });
-        return z.object({ cancelled: z.boolean(), refunded: z.enum(['all', 'penalty']).optional() }).parse(await response.json());
+                return z.object({
+                    cancelled: z.boolean(),
+                    refunded: z.enum(['all', 'penalty']).optional(),
+                    held: z.boolean().optional(),
+                }).parse(await response.json());
+    } finally {
+                invalidatePreparations();
+    }
+}
+
+// 알람을 끌 때 보류된 문제를 같은 설정으로 다시 켠 알람에서 이어 쓴다. 준비 비용은 다시 차감되지 않는다.
+export async function resumeQuestionPreparation(input: {
+    alarmId: string;
+    requestId: string;
+    studyPrompt: string;
+    difficulty: string;
+    customDifficulty?: string | undefined;
+    challengePercent: number;
+}) {
+    const { alarmId, ...body } = input;
+    try {
+                const response = await authorizedRequest('/v1/question-preparations/resume', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ localAlarmId: alarmId, ...body }),
+                });
+                return z.object({ resumed: z.boolean() }).passthrough().parse(await response.json());
     } finally {
                 invalidatePreparations();
     }
@@ -75,6 +102,7 @@ export async function requestRecommendation(input: {
     requestId: string;
     studyPrompt: string;
     difficulty: string;
+    customDifficulty?: string | undefined;
     challengePercent: number;
 }, signal: AbortSignal): Promise<{ question: Question; preparationId: string }> {
     const { alarmId, ...recommendationInput } = input;

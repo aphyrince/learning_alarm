@@ -70,9 +70,20 @@ test('native sync migrates old notifications and schedules only enabled alarms',
         ['sync', [{
             id: 'a', title: 'study', hour: 7, minute: 30, weekdays: [1, 3],
             enabled: true, state: 'scheduled', pendingStop: false,
+            soundType: 'alarm', soundVolume: 100, vibrationStrength: 100,
         }]],
         ['cancel', 'old:1'],
     ]);
+});
+
+test('native sync forwards the sound and vibration settings of each alarm', async () => {
+    const { scheduler, calls } = setup();
+    await scheduler.syncNotifications([{ ...alarm, soundType: 'ringtone', soundVolume: 40, vibrationStrength: 0 }]);
+    const [, payload] = calls[0];
+    assert.deepEqual(
+        [payload[0].soundType, payload[0].soundVolume, payload[0].vibrationStrength],
+        ['ringtone', 40, 0],
+    );
 });
 
 test('missing exact permission preserves existing fallback notifications', async () => {
@@ -189,6 +200,7 @@ test('permission denial still reconciles deleted Android alarms in the sync hook
                     state.pendingQuestionSyncByUser[userId] ?? {},
             },
             './useAlarmStoreHydrated': { useAlarmStoreHydrated: () => true },
+            '../utils/preparation': { settingsKeyOf: () => 'key' },
             '@/features/question/api/recommendations': {
                 cancelQuestionPreparation: async () => {},
                 queueQuestionPreparation: async () => {},
@@ -248,6 +260,7 @@ test('preparation sync reuses requests, replaces conflicts and retains terminal 
             '@/features/settings/hooks/useSettingStore': { useSettingStore: (selector) => selector({ notificationsEnabled: true }) },
             './useAlarmStore': { useAlarmStore, selectPendingQuestionSync: (item, userId) => item.pendingQuestionSyncByUser[userId] },
             './useAlarmStoreHydrated': { useAlarmStoreHydrated: () => true },
+            '../utils/preparation': { settingsKeyOf: () => 'key' },
             '@/lib/api/request': { ApiError },
             '@/features/user/api/session/session': { readSession: async () => null, withSessionLock: async (fn) => fn() },
             '@/features/question/api/recommendations': {
@@ -297,6 +310,7 @@ test('a failed user lookup preserves reservations while a saved session exists',
             '@/features/settings/hooks/useSettingStore': { useSettingStore: (selector) => selector({ notificationsEnabled: true }) },
             './useAlarmStore': { useAlarmStore, selectPendingQuestionSync: () => ({}) },
             './useAlarmStoreHydrated': { useAlarmStoreHydrated: () => true },
+            '../utils/preparation': { settingsKeyOf: () => 'key' },
             '@/lib/api/request': { ApiError: class ApiError extends Error {} },
             '@/features/user/api/session/session': {
                 readSession: async () => hasSession ? { userId: 'user' } : null,

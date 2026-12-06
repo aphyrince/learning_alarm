@@ -94,8 +94,8 @@ export const coinProductVersions = pgTable(
     ],
 );
 
-export const revenueCatEvents = pgTable(
-    'revenuecat_events',
+export const storeEvents = pgTable(
+    'store_events',
     {
         eventId: varchar('event_id', { length: 255 }).primaryKey(),
         eventType: varchar('event_type', { length: 100 }).notNull(),
@@ -110,10 +110,10 @@ export const revenueCatEvents = pgTable(
         updatedAt: updatedAt(),
     },
     (table) => [
-        index('revenuecat_events_status_created_idx').on(table.status, table.createdAt),
-        index('revenuecat_events_transaction_idx').on(table.store, table.transactionId),
+        index('store_events_status_created_idx').on(table.status, table.createdAt),
+        index('store_events_transaction_idx').on(table.store, table.transactionId),
         check(
-            'revenuecat_events_status_valid',
+            'store_events_status_valid',
             sql`${table.status} IN ('pending', 'processed', 'review', 'ignored')`,
         ),
     ],
@@ -129,7 +129,7 @@ export const refundReviews = pgTable(
             .references(() => payments.id, { onDelete: 'restrict' }),
         eventId: varchar('event_id', { length: 255 })
             .notNull()
-            .references(() => revenueCatEvents.eventId, { onDelete: 'restrict' }),
+            .references(() => storeEvents.eventId, { onDelete: 'restrict' }),
         refundCoins: bigint('refund_coins', { mode: 'number' }).notNull(),
         balanceAtRefund: bigint('balance_at_refund', { mode: 'number' }).notNull(),
         recoveredCoins: bigint('recovered_coins', { mode: 'number' }).notNull().default(0),

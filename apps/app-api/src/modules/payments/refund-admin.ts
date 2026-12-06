@@ -91,7 +91,7 @@ export function createRefundAdminRepository(db: AppDatabase) {
                             userId: target.userId,
                             amount: -input.amount,
                             type: 'refund',
-                            description: 'RevenueCat refund review',
+                            description: 'Store refund review',
                             idempotencyKey: `refund:${review.id}`,
                             sourceType: 'payment_refund',
                             sourceId: review.id,

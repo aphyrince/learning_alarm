@@ -1,5 +1,14 @@
 import { z } from 'zod';
 
+export type SocialProviderFlags = { apple: boolean; google: boolean; naver: boolean };
+
+// Unset means every provider; a list narrows live mode to the providers that have credentials.
+export function enabledSocialProviders(list: string | undefined): SocialProviderFlags {
+    if (list === undefined) return { apple: true, google: true, naver: true };
+    const names = new Set(list.split(',').map((name) => name.trim()));
+    return { apple: names.has('apple'), google: names.has('google'), naver: names.has('naver') };
+}
+
 const configSchema = z
     .object({
         NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -26,16 +35,34 @@ const configSchema = z
             .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
             .default('info'),
         SOCIAL_AUTH_MODE: z.enum(['disabled', 'mock', 'live']).default('disabled'),
-        EMAIL_DELIVERY_MODE: z.enum(['disabled', 'mock']).default('disabled'),
+        EMAIL_DELIVERY_MODE: z.enum(['disabled', 'mock', 'resend']).default('disabled'),
+        EMAIL_PROVIDER_API_KEY: z.string().trim().min(1).optional(),
+        EMAIL_FROM: z.string().trim().min(3).max(254).optional(),
+        SOCIAL_AUTH_PROVIDERS: z
+            .string()
+            .trim()
+            .min(1)
+            .refine(
+                (value) =>
+                    value
+                        .split(',')
+                        .every((name) => ['apple', 'google', 'naver'].includes(name.trim())),
+                'SOCIAL_AUTH_PROVIDERS must list apple, google and/or naver.',
+            )
+            .optional(),
         APPLE_CLIENT_IDS: z.string().trim().min(1).optional(),
         GOOGLE_CLIENT_IDS: z.string().trim().min(1).optional(),
         NAVER_CLIENT_ID: z.string().trim().min(1).optional(),
         NAVER_CLIENT_SECRET: z.string().trim().min(1).optional(),
-        REVENUECAT_MODE: z.enum(['disabled', 'sandbox']).default('disabled'),
+        STORE_PURCHASE_MODE: z.enum(['disabled', 'sandbox', 'live']).default('disabled'),
         MOCK_COIN_PURCHASES: z.enum(['disabled', 'enabled']).default('disabled'),
         LOCAL_QUESTION_WORKER: z.enum(['disabled', 'enabled']).default('disabled'),
-        REVENUECAT_WEBHOOK_AUTH: z.string().min(32).optional(),
-        REVENUECAT_APP_IDS: z.string().trim().min(1).optional(),
+        APPLE_IAP_BUNDLE_ID: z.string().trim().min(1).optional(),
+        APPLE_IAP_APP_ID: z.string().trim().regex(/^\d+$/).optional(),
+        GOOGLE_PLAY_PACKAGE_NAME: z.string().trim().min(1).optional(),
+        GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: z.string().trim().min(1).optional(),
+        GOOGLE_PLAY_RTDN_AUDIENCE: z.string().trim().url().optional(),
+        GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT: z.string().trim().min(3).optional(),
     })
     .superRefine((config, context) => {
         if (config.MOCK_COIN_PURCHASES === 'enabled') {
@@ -98,13 +125,28 @@ const configSchema = z
                 message: 'Mock email delivery is forbidden in production.',
             });
         }
+        if (config.EMAIL_DELIVERY_MODE === 'resend') {
+            for (const key of ['EMAIL_PROVIDER_API_KEY', 'EMAIL_FROM'] as const) {
+                if (!config[key])
+                    context.addIssue({
+                        code: 'custom',
+                        path: [key],
+                        message: 'Required for Resend email delivery.',
+                    });
+            }
+        }
         if (config.SOCIAL_AUTH_MODE === 'live') {
-            for (const key of [
-                'APPLE_CLIENT_IDS',
-                'GOOGLE_CLIENT_IDS',
-                'NAVER_CLIENT_ID',
-                'NAVER_CLIENT_SECRET',
-            ] as const) {
+            const enabled = enabledSocialProviders(config.SOCIAL_AUTH_PROVIDERS);
+            const required: (
+                | 'APPLE_CLIENT_IDS'
+                | 'GOOGLE_CLIENT_IDS'
+                | 'NAVER_CLIENT_ID'
+                | 'NAVER_CLIENT_SECRET'
+            )[] = [];
+            if (enabled.apple) required.push('APPLE_CLIENT_IDS');
+            if (enabled.google) required.push('GOOGLE_CLIENT_IDS');
+            if (enabled.naver) required.push('NAVER_CLIENT_ID', 'NAVER_CLIENT_SECRET');
+            for (const key of required) {
                 if (!config[key])
                     context.addIssue({
                         code: 'custom',
@@ -123,33 +165,80 @@ const configSchema = z
                 }
             }
         }
-        if (config.REVENUECAT_MODE === 'sandbox') {
-            if (config.NODE_ENV === 'production') {
+        if (config.STORE_PURCHASE_MODE !== 'disabled') {
+            if (config.STORE_PURCHASE_MODE === 'sandbox' && config.NODE_ENV === 'production') {
                 context.addIssue({
                     code: 'custom',
-                    path: ['REVENUECAT_MODE'],
-                    message: 'Sandbox credits are forbidden in production.',
+                    path: ['STORE_PURCHASE_MODE'],
+                    message: 'Sandbox store purchases are forbidden in production.',
                 });
             }
-            if (!config.REVENUECAT_WEBHOOK_AUTH || !config.REVENUECAT_WEBHOOK_AUTH.trim()) {
-                context.addIssue({
-                    code: 'custom',
-                    path: ['REVENUECAT_WEBHOOK_AUTH'],
-                    message: 'Required for RevenueCat sandbox webhooks.',
-                });
+            const googleParts = [
+                config.GOOGLE_PLAY_PACKAGE_NAME,
+                config.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON,
+            ];
+            const googleConfigured = googleParts.every(Boolean);
+            if (googleParts.some(Boolean) && !googleConfigured) {
+                for (const key of [
+                    'GOOGLE_PLAY_PACKAGE_NAME',
+                    'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON',
+                ] as const) {
+                    if (!config[key])
+                        context.addIssue({
+                            code: 'custom',
+                            path: [key],
+                            message: 'Required together for Google Play purchases.',
+                        });
+                }
             }
             if (
-                !config.REVENUECAT_APP_IDS ||
-                config.REVENUECAT_APP_IDS.split(',').some((id) => !id.trim())
+                config.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON &&
+                !isServiceAccountJson(config.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON)
             ) {
                 context.addIssue({
                     code: 'custom',
-                    path: ['REVENUECAT_APP_IDS'],
-                    message: 'A nonempty app ID list is required for RevenueCat sandbox webhooks.',
+                    path: ['GOOGLE_PLAY_SERVICE_ACCOUNT_JSON'],
+                    message: 'Must be a service account JSON with client_email and private_key.',
+                });
+            }
+            const rtdn = [
+                config.GOOGLE_PLAY_RTDN_AUDIENCE,
+                config.GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT,
+            ];
+            if (rtdn.some(Boolean) && (!rtdn.every(Boolean) || !googleConfigured)) {
+                context.addIssue({
+                    code: 'custom',
+                    path: ['GOOGLE_PLAY_RTDN_AUDIENCE'],
+                    message:
+                        'RTDN needs the audience, the push service account and the Google Play purchase settings.',
+                });
+            }
+            if (!config.APPLE_IAP_BUNDLE_ID && !googleConfigured) {
+                context.addIssue({
+                    code: 'custom',
+                    path: ['APPLE_IAP_BUNDLE_ID'],
+                    message:
+                        'Configure at least one store: APPLE_IAP_BUNDLE_ID or the Google Play settings.',
                 });
             }
         }
     });
+
+function isServiceAccountJson(value: string): boolean {
+    try {
+        const parsed: unknown = JSON.parse(value);
+        if (typeof parsed !== 'object' || parsed === null) return false;
+        const { client_email: email, private_key: key } = parsed as Record<string, unknown>;
+        return (
+            typeof email === 'string' &&
+            email.includes('@') &&
+            typeof key === 'string' &&
+            key.includes('PRIVATE KEY')
+        );
+    } catch {
+        return false;
+    }
+}
 
 export type AppConfig = z.infer<typeof configSchema>;
 

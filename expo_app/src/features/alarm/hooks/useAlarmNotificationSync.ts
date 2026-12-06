@@ -4,6 +4,7 @@ import { getAlarmModule, usesNativeAlarm } from '../../../../modules/alarm-modul
 import { useUser } from '@/features/user/hooks/useUser';
 import { useSettingStore } from '@/features/settings/hooks/useSettingStore';
 import { selectPendingQuestionSync, useAlarmStore } from './useAlarmStore';
+import { settingsKeyOf } from '../utils/preparation';
 import { useAlarmStoreHydrated } from './useAlarmStoreHydrated';
 import {
     cancelAllAlarmNotifications,
@@ -14,7 +15,7 @@ import {
     syncNotifications,
 } from '../notifications/scheduler';
 import type Alarm from '../types/Alarm';
-import { cancelQuestionPreparation, queueQuestionPreparation } from '@/features/question/api/recommendations';
+import { cancelQuestionPreparation, queueQuestionPreparation, resumeQuestionPreparation } from '@/features/question/api/recommendations';
 import { ApiError } from '@/lib/api/request';
 import { readSession, withSessionLock } from '@/features/user/api/session/session';
 
@@ -83,18 +84,27 @@ export function useAlarmNotificationSync() {
                 let retried = false;
                 try {
                     if (pending.action === 'cancel') {
-                        await cancelQuestionPreparation(alarmId, pending.reason);
+                        const cancelled = await cancelQuestionPreparation(alarmId, pending.reason);
+                        const alarm = useAlarmStore.getState().alarmsByUser[userId]?.find((item) => item.id === alarmId);
+                        if (cancelled.held && alarm && !alarm.isEnabled) {
+                            useAlarmStore.getState().markHeldPreparation(userId, alarmId, settingsKeyOf(alarm));
+                        }
                     } else if (pending.alarm) {
                         const input = {
                             alarmId,
                             requestId: pending.requestId,
                             studyPrompt: pending.alarm.studyPrompt,
                             difficulty: pending.alarm.difficulty,
+                            customDifficulty: pending.alarm.customDifficulty,
                             challengePercent: pending.alarm.challengePercent ?? 0,
                         };
-                        let prepared;
+                        let prepared: { status: string } | undefined;
+                        // 보류했던 문제를 쓰기로 했다면 먼저 이어 쓰고, 쓸 수 없을 때만 새로 준비한다.
+                        if (pending.action === 'resume' && (await resumeQuestionPreparation(input)).resumed) {
+                            prepared = { status: 'ready' };
+                        }
                         try {
-                            prepared = await queueQuestionPreparation(input);
+                            prepared ??= await queueQuestionPreparation(input);
                         } catch (error) {
                             if (!(error instanceof ApiError && error.code === 'PREPARATION_EXISTS')) throw error;
                             if (!active || useAlarmStore.getState().pendingQuestionSyncByUser[userId]?.[alarmId]?.requestId !== pending.requestId) continue;
@@ -113,8 +123,8 @@ export function useAlarmNotificationSync() {
                     warned.current.delete(`preparation:${alarmId}`);
                 } catch (error) {
                     console.error('Alarm question preparation sync failed.', error);
-                    if (pending.action === 'prepare') failedAtResume.current.set(failureKey, resume);
-                    if (!retried && pending.action === 'prepare') {
+                    if (pending.action !== 'cancel') failedAtResume.current.set(failureKey, resume);
+                    if (!retried && pending.action !== 'cancel') {
                         useAlarmStore.getState().failQuestionSync(
                             userId, alarmId, pending.requestId,
                             error instanceof ApiError && error.code === 'INSUFFICIENT_BALANCE' ? 'balance' : 'error',

@@ -114,8 +114,14 @@ class AlarmService : Service() {
   }
 
   private fun startSound() {
-    if (player != null || !resourcesStarted ||
-      AlarmStore.pendingOccurrences(this).none { it.optString("state") == "ringing" }) return
+    if (player != null || !resourcesStarted) return
+    val ringing = AlarmStore.pendingOccurrences(this).firstOrNull { it.optString("state") == "ringing" } ?: return
+    val volume = ringing.optInt("soundVolume", 100).coerceIn(0, 100)
+    // 소리 크기를 0으로 정한 알람은 진동만 사용한다.
+    if (volume == 0) {
+      AlarmStore.setAudioError(this, null)
+      return
+    }
     val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
       .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     val focusResult = if (Build.VERSION.SDK_INT >= 26) {
@@ -133,11 +139,15 @@ class AlarmService : Service() {
       soundFailed("Audio focus request failed")
       return
     }
-    val uris = listOfNotNull(
-      RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
-      RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-      RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-    ).distinct()
+    val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+    val notificationUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+    val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+    // 고른 소리를 먼저 시도하고, 재생할 수 없으면 나머지 기본음으로 대체한다.
+    val uris = when (ringing.optString("soundType", "alarm")) {
+      "notification" -> listOfNotNull(notificationUri, alarmUri, ringtoneUri)
+      "ringtone" -> listOfNotNull(ringtoneUri, alarmUri, notificationUri)
+      else -> listOfNotNull(alarmUri, notificationUri, ringtoneUri)
+    }.distinct()
     for (uri in uris) {
       val mediaPlayer = try {
         MediaPlayer()
@@ -150,6 +160,7 @@ class AlarmService : Service() {
           setAudioAttributes(attributes)
           setDataSource(this@AlarmService, uri)
           isLooping = true
+          setVolume(volume / 100f, volume / 100f)
           setOnErrorListener { failed, what, extra ->
             if (player === failed) {
               player = null
@@ -190,11 +201,22 @@ class AlarmService : Service() {
   }
 
   private fun startResources() {
-    val pattern = longArrayOf(0, 700, 500)
-    if (Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0))
-    else {
-      @Suppress("DEPRECATION")
-      vibrator.vibrate(pattern, 0)
+    val strength = AlarmStore.pendingOccurrences(this).firstOrNull { it.optString("state") == "ringing" }
+      ?.optInt("vibrationStrength", 100)?.coerceIn(0, 100) ?: 100
+    if (strength > 0) {
+      val pattern = longArrayOf(0, 700, 500)
+      if (Build.VERSION.SDK_INT >= 26) {
+        val effect = if (vibrator.hasAmplitudeControl()) {
+          val amplitude = (strength * 255 / 100).coerceAtLeast(1)
+          VibrationEffect.createWaveform(pattern, intArrayOf(0, amplitude, 0), 0)
+        } else {
+          VibrationEffect.createWaveform(pattern, 0)
+        }
+        vibrator.vibrate(effect)
+      } else {
+        @Suppress("DEPRECATION")
+        vibrator.vibrate(pattern, 0)
+      }
     }
     wakeLock = getSystemService(PowerManager::class.java)
       .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "learningalarm:ringing").also { it.acquire() }

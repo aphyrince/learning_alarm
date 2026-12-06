@@ -10,14 +10,16 @@ import {
 } from './modules/auth/social-routes.js';
 import {
     verifyEmailBody,
+    verifyEmailCodeBody,
     resetRequestBody,
     resetPasswordBody,
     changePasswordBody,
 } from './modules/auth/email-routes.js';
+import { featureConfigSchema } from './modules/config/features.js';
 import { createPaymentBodySchema, spendCoinsBodySchema } from './modules/coins/schemas.js';
 import { createGenerationJobBodySchema } from './modules/generation-jobs/schemas.js';
 import { storeProductSchema } from './modules/payments/products.js';
-import { revenueCatWebhookSchema } from './modules/payments/webhook.js';
+import { storePurchaseBodySchema } from './modules/payments/store-routes.js';
 import { productInputSchema } from './modules/payments/product-admin.js';
 import { decisionSchema } from './modules/payments/refund-admin.js';
 import { recommendationInputSchema } from './modules/recommendations/schemas.js';
@@ -131,11 +133,12 @@ export const openApiDocument = {
             bearerAuth: { type: 'http', scheme: 'bearer' },
             serviceToken: { type: 'apiKey', in: 'header', name: 'x-service-token' },
             cronBearer: { type: 'http', scheme: 'bearer' },
-            revenueCatAuthorization: { type: 'apiKey', in: 'header', name: 'Authorization' },
+            pubSubPush: { type: 'http', scheme: 'bearer' },
         },
         schemas: {
             StoreCoinProduct: schema(storeProductSchema),
-            RevenueCatWebhook: schema(revenueCatWebhookSchema),
+            StorePurchaseRequest: schema(storePurchaseBodySchema),
+            AppleNotificationRequest: schema(z.object({ signedPayload: z.string() })),
             AdminCoinProduct: schema(productInputSchema),
             RefundDecision: schema(decisionSchema),
             SignupRequest: schema(signupBodySchema),
@@ -145,6 +148,8 @@ export const openApiDocument = {
             SocialNaverRequest: schema(socialCodeBody),
             SocialLinkRequest: schema(socialLinkBody),
             VerifyEmailRequest: schema(verifyEmailBody),
+            VerifyEmailCodeRequest: schema(verifyEmailCodeBody),
+            FeatureConfig: schema(featureConfigSchema),
             PasswordResetRequest: schema(resetRequestBody),
             PasswordResetConfirm: schema(resetPasswordBody),
             PasswordChangeRequest: schema(changePasswordBody),
@@ -439,6 +444,43 @@ export const openApiDocument = {
                 },
             },
         },
+        '/v1/features': {
+            get: {
+                tags: ['Operations'],
+                summary:
+                    'Public feature flags: social login providers, email verification and purchase mode',
+                responses: { '200': jsonResponse('Feature configuration.', reference('FeatureConfig')) },
+            },
+        },
+        '/v1/auth/email/verify-code': {
+            post: {
+                tags: ['Authentication'],
+                summary: 'Verify the signed-in account email with the six-digit code',
+                security: bearer,
+                requestBody: requestBody('VerifyEmailCodeRequest'),
+                responses: {
+                    '204': emptyResponse,
+                    '400': errorResponse,
+                    '429': errorResponse,
+                },
+            },
+        },
+        '/v1/auth/social/naver/callback': {
+            get: {
+                tags: ['Authentication'],
+                summary:
+                    'Naver OAuth callback relay: redirects code and state to the app URL scheme',
+                responses: { '302': { description: 'Redirect to learningalarmapp://naver-auth.' } },
+            },
+        },
+        '/v1/auth/email/status': {
+            get: {
+                tags: ['Authentication'],
+                summary: 'Read whether the signed-in account email is verified',
+                security: bearer,
+                responses: { '200': jsonResponse('Email verification status.') },
+            },
+        },
         '/v1/coin-products': {
             get: {
                 tags: ['Coins'],
@@ -509,7 +551,7 @@ export const openApiDocument = {
         '/v1/store-coin-products': {
             get: {
                 tags: ['Coins'],
-                summary: 'List active sandbox store products without prices',
+                summary: 'List active store products without prices (store purchase sandbox or live mode)',
                 security: bearer,
                 responses: {
                     '200': jsonResponse('Product metadata; retrieve prices from the store.', {
@@ -584,18 +626,39 @@ export const openApiDocument = {
                 },
             },
         },
-        '/v1/webhooks/revenuecat': {
+        '/v1/payments/store': {
             post: {
                 tags: ['Coins'],
-                summary: 'Receive an authenticated RevenueCat sandbox webhook',
-                security: [{ revenueCatAuthorization: [] }],
-                requestBody: requestBody('RevenueCatWebhook'),
+                summary:
+                    'Verify an App Store (StoreKit 2 JWS) or Google Play (purchaseToken) purchase and credit coins once',
+                security: bearer,
+                requestBody: requestBody('StorePurchaseRequest'),
                 responses: {
-                    '200': jsonResponse('Event recorded or processed.'),
+                    '200': jsonResponse('Credited, or an idempotent replay of an earlier credit.'),
                     '400': errorResponse,
-                    '401': errorResponse,
+                    '403': errorResponse,
+                    '404': errorResponse,
                     '409': errorResponse,
+                    '503': errorResponse,
                 },
+            },
+        },
+        '/v1/store-notifications/apple': {
+            post: {
+                tags: ['Coins'],
+                summary:
+                    'App Store Server Notifications V2 receiver (authenticated by the Apple JWS signature)',
+                requestBody: requestBody('AppleNotificationRequest'),
+                responses: { '200': jsonResponse('Notification recorded.'), '400': errorResponse },
+            },
+        },
+        '/v1/store-notifications/google': {
+            post: {
+                tags: ['Coins'],
+                summary:
+                    'Google Play real-time developer notification (Pub/Sub push with a Google-signed OIDC bearer token)',
+                security: [{ pubSubPush: [] }],
+                responses: { '200': jsonResponse('Notification recorded.'), '401': errorResponse },
             },
         },
         '/v1/coin-account': {
@@ -676,6 +739,20 @@ export const openApiDocument = {
                     '400': errorResponse,
                     '409': errorResponse,
                     '503': errorResponse,
+                },
+            },
+        },
+        '/v1/question-preparations/resume': {
+            post: {
+                tags: ['Questions'],
+                summary: 'Reuse the question held when an alarm was disabled',
+                description:
+                    'Works only when the alarm settings are unchanged. No preparation price is charged; the wrong/give-up penalty is reserved again.',
+                security: bearer,
+                requestBody: requestBody('QuestionPreparationRequest'),
+                responses: {
+                    '200': jsonResponse('{ resumed: boolean, preparation?: ... }'),
+                    '409': errorResponse,
                 },
             },
         },

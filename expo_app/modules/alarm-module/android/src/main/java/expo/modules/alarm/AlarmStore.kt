@@ -108,15 +108,21 @@ internal object AlarmStore {
     val data = read(context)
     val old = data.optJSONObject(id)
     val title = input["title"] as? String ?: "학습 알람"
+    val soundType = (input["soundType"] as? String)?.takeIf { it in setOf("alarm", "notification", "ringtone") } ?: "alarm"
+    val soundVolume = ((input["soundVolume"] as? Number)?.toInt() ?: 100).coerceIn(0, 100)
+    val vibrationStrength = ((input["vibrationStrength"] as? Number)?.toInt() ?: 100).coerceIn(0, 100)
     val unchanged = old != null &&
       old.optInt("hour") == hour && old.optInt("minute") == minute &&
-      old.optString("title") == title && old.optJSONArray("weekdays")?.toString() == JSONArray(days).toString()
+      old.optString("title") == title && old.optJSONArray("weekdays")?.toString() == JSONArray(days).toString() &&
+      old.optString("soundType", "alarm") == soundType && old.optInt("soundVolume", 100) == soundVolume &&
+      old.optInt("vibrationStrength", 100) == vibrationStrength
     if (unchanged && ((old!!.optBoolean("enabled") && old.optBoolean("registered", true)) ||
         (!old.optBoolean("enabled") && (old.optString("state") in setOf("ringing", "failed") || old.optBoolean("pendingStop")))) return
     check(canSchedule(context)) { "Exact alarm permission is not granted" }
     val alarm = JSONObject()
       .put("id", id).put("title", title).put("hour", hour).put("minute", minute)
       .put("weekdays", JSONArray(days)).put("enabled", true)
+      .put("soundType", soundType).put("soundVolume", soundVolume).put("vibrationStrength", vibrationStrength)
       .put("state", old?.optString("state", "scheduled") ?: "scheduled")
       .put("pendingStop", old?.optBoolean("pendingStop", false) ?: false)
     if (old?.has("occurrenceId") == true) alarm.put("occurrenceId", old.getString("occurrenceId"))

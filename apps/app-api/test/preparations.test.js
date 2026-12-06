@@ -21,7 +21,8 @@ async function setup(t, balance = 2) {
     for (const migration of [
         '0000_faithful_blizzard', '0001_great_proudstar', '0002_strong_victor_mancha',
         '0003_sad_fat_cobra', '0004_nosy_titania', '0005_eminent_marten_broadcloak',
-        '0006_odd_madame_web', '0007_jazzy_jean_grey', '0008_dear_bloodaxe',
+        '0006_odd_madame_web', '0007_jazzy_jean_grey', '0008_dear_bloodaxe', '0009_held_preparations',
+        '0010_store_payments',
     ]) await client.exec(await readFile(new URL(`../drizzle/${migration}.sql`, import.meta.url), 'utf8'));
     const userId = randomUUID();
     await client.query('insert into users (id, name, normalized_name) values ($1, $2, $3)', [userId, 'Test', 'test']);
@@ -95,6 +96,67 @@ test('questions scheduled for delivery stay out of the question list until they 
         submittedAnswer: 'FIFO', solveTime: 10,
     });
     assert.equal((await ids()).includes(preparedQuestionId), true);
+});
+
+test('disabling an alarm holds its ready question and re-enabling reuses it without a second price', async (t) => {
+    const { client, userId, service, attempts } = await setup(t, 5);
+    const input = request();
+    const prepared = await service.create(userId, input);
+    assert.equal(await balance(client), 3);
+
+    const held = await service.cancel(userId, input.localAlarmId, 'disabled');
+    assert.deepEqual(held, { cancelled: true, refunded: 'penalty', held: true });
+    assert.equal(await balance(client), 4);
+    assert.equal((await client.query('select status from question_preparations')).rows[0].status, 'held');
+    assert.equal(await service.get(userId, input.localAlarmId), null);
+
+    const different = await service.resume(userId, { ...input, requestId: randomUUID(), studyPrompt: '큐' });
+    assert.equal(different.resumed, false);
+    assert.equal(await balance(client), 4);
+
+    const resumed = await service.resume(userId, { ...input, requestId: randomUUID() });
+    assert.equal(resumed.resumed, true);
+    assert.equal(resumed.preparation.preparationId, prepared.preparationId);
+    assert.equal(resumed.preparation.status, 'ready');
+    assert.equal(await balance(client), 3);
+    assert.equal((await service.resume(userId, { ...input, requestId: randomUUID() })).resumed, true);
+    assert.equal(await balance(client), 3);
+
+    const second = await attempts.createAttempt(userId, {
+        requestId: randomUUID(), preparationId: prepared.preparationId,
+        questionId: prepared.recommendation.question.id, submittedAnswer: 'LIFO', solveTime: 5,
+    });
+    assert.equal(second.status, 'created');
+    assert.equal(await balance(client), 4);
+});
+
+test('held questions are discarded by settings changes, deletion or a replacement preparation', async (t) => {
+    const { client, userId, service } = await setup(t, 8);
+    const input = request();
+    await service.create(userId, input);
+    await service.cancel(userId, input.localAlarmId, 'disabled');
+    await service.cancel(userId, input.localAlarmId, 'settings_changed');
+    assert.equal((await client.query('select status from question_preparations')).rows[0].status, 'cancelled');
+    assert.equal((await service.resume(userId, { ...input, requestId: randomUUID() })).resumed, false);
+
+    const again = request(input.localAlarmId);
+    await service.create(userId, again);
+    await service.cancel(userId, input.localAlarmId, 'disabled');
+    await service.create(userId, { ...again, requestId: randomUUID() });
+    const statuses = (await client.query('select status from question_preparations order by created_at, id')).rows.map((row) => row.status);
+    assert.equal(statuses.filter((status) => status === 'cancelled').length, 2);
+    assert.equal(statuses.includes('held'), false);
+    assert.equal(await balance(client), 4);
+});
+
+test('resuming a held question needs the penalty again and fails without balance', async (t) => {
+    const { client, userId, service } = await setup(t, 2);
+    const input = request();
+    await service.create(userId, input);
+    await service.cancel(userId, input.localAlarmId, 'disabled');
+    await client.query('update coin_accounts set balance = 0');
+    await assert.rejects(service.resume(userId, { ...input, requestId: randomUUID() }), { code: 'INSUFFICIENT_BALANCE' });
+    assert.equal((await client.query('select status from question_preparations')).rows[0].status, 'held');
 });
 
 test('wrong and give-up attempts keep prepaid penalty without a second debit', async (t) => {

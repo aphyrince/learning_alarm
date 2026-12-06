@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, Text, TouchableOpacity, View } from 'react-native';
 import { router } from 'expo-router';
 import PageLayout from '@/shared/PageLayout';
 import PageHeader from '@/shared/PageHeader';
@@ -10,12 +10,14 @@ import { useUser } from '@/features/user/hooks/useUser';
 import { useLogout } from '@/features/user/hooks/useLogout';
 import { useDeleteAccount } from '@/features/user/hooks/useDeleteAccount';
 import { useCoinBalance } from '@/features/coin/hooks/useCoin';
+import { useEmailStatus } from '@/features/user/hooks/useEmailVerification';
 
 export default function ProfileScreen() {
     const logout = useLogout();
     const deleteAccount = useDeleteAccount();
     const { data: user, isPending: userPending } = useUser();
     const { data: balance } = useCoinBalance();
+    const emailStatus = useEmailStatus(!!user?.email);
     const busy = logout.isPending || deleteAccount.isPending;
 
     // 렌더링 중에 이동하지 않고 effect에서 처리한다.
@@ -54,6 +56,21 @@ export default function ProfileScreen() {
                         </View>
                         <HorizonLine />
                         <InfoRow label='이메일' value={user.email ?? '-'} />
+                        {user.email && emailStatus.data?.deliveryAvailable && (
+                            <View className='flex flex-row items-center py-3'>
+                                <Text className='text-foreground-secondary w-24'>이메일 인증</Text>
+                                {emailStatus.data.verified ? (
+                                    <Text className='text-foreground flex-1 text-lg'>인증 완료</Text>
+                                ) : (
+                                    <TouchableOpacity
+                                        className='flex-1'
+                                        onPress={() => router.push('/user/verify-email')}
+                                    >
+                                        <Text className='text-primary text-lg'>미인증 · 인증하기</Text>
+                                    </TouchableOpacity>
+                                )}
+                            </View>
+                        )}
                         <InfoRow label='가입일' value={user.createdAt.toLocaleDateString('ko-KR')} />
                         <InfoRow label='보유 코인' value={balance === undefined ? '-' : `${balance}`} />
                         <HorizonLine />

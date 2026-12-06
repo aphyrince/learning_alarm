@@ -1,17 +1,25 @@
 import { buildApp } from './app.js';
-import { loadConfig } from './config/env.js';
+import { loadConfig, enabledSocialProviders } from './config/env.js';
+import { buildFeatureConfig } from './modules/config/features.js';
 import { createDatabase } from './db/client.js';
 import { createAuthRepository } from './modules/auth/repository.js';
 import { createAuthService } from './modules/auth/service.js';
 import { createSocialRepository } from './modules/auth/social-repository.js';
 import { createSocialService } from './modules/auth/social-service.js';
-import { createMockSocialProvider, type SocialIdentity } from './modules/auth/social-provider.js';
+import {
+    createDisabledSocialProvider,
+    createMockSocialProvider,
+    type SocialIdentity,
+} from './modules/auth/social-provider.js';
 import { createAppleProvider } from './modules/auth/apple-provider.js';
 import { createGoogleProvider } from './modules/auth/google-provider.js';
 import { createNaverProvider } from './modules/auth/naver-provider.js';
 import { createEmailRepository } from './modules/auth/email-repository.js';
 import { createEmailService } from './modules/auth/email-service.js';
-import { createMockEmailProvider } from './modules/auth/email-provider.js';
+import {
+    createMockEmailProvider,
+    createResendEmailProvider,
+} from './modules/auth/email-provider.js';
 import { createUserRepository } from './modules/users/repository.js';
 import { createUserService } from './modules/users/service.js';
 import { createAlarmRepository } from './modules/alarms/repository.js';
@@ -24,8 +32,7 @@ import { createAiQuestionClient } from './modules/generation-jobs/ai-client.js';
 import { createGenerationJobRepository } from './modules/generation-jobs/repository.js';
 import { createGenerationJobService } from './modules/generation-jobs/service.js';
 import { startLocalWorker } from './modules/generation-jobs/local-worker.js';
-import { createRevenueCatRepository } from './modules/payments/repository.js';
-import { createRevenueCatService } from './modules/payments/service.js';
+import { createStorePurchase } from './modules/payments/store-setup.js';
 import { createProductRepository, createProductService } from './modules/payments/products.js';
 import {
     createRefundAdminRepository,
@@ -56,8 +63,28 @@ async function start() {
         repository: createEmailRepository(database.db),
         authRepository,
         ...(config.EMAIL_DELIVERY_MODE === 'mock'
-            ? { provider: createMockEmailProvider(config.NODE_ENV) }
-            : {}),
+            ? {
+                  provider: createMockEmailProvider(config.NODE_ENV, (message) => {
+                      // Development-only capture; the production guard above forbids mock mode.
+                      console.info(
+                          `[mock-email] to=${message.to} purpose=${message.purpose} ${
+                              message.code === undefined
+                                  ? `token=${message.token}`
+                                  : `code=${message.code}`
+                          }`,
+                      );
+                  }),
+              }
+            : config.EMAIL_DELIVERY_MODE === 'resend' &&
+                config.EMAIL_PROVIDER_API_KEY &&
+                config.EMAIL_FROM
+              ? {
+                    provider: createResendEmailProvider({
+                        apiKey: config.EMAIL_PROVIDER_API_KEY,
+                        from: config.EMAIL_FROM,
+                    }),
+                }
+              : {}),
     });
     const mockIdentities = new Map<string, SocialIdentity>([
         [
@@ -74,6 +101,7 @@ async function start() {
         ],
     ]);
     let socialService: ReturnType<typeof createSocialService> | undefined;
+    const socialProviderFlags = enabledSocialProviders(config.SOCIAL_AUTH_PROVIDERS);
     if (config.SOCIAL_AUTH_MODE === 'mock') {
         const mock = createMockSocialProvider(config.NODE_ENV, mockIdentities);
         socialService = createSocialService({
@@ -85,7 +113,13 @@ async function start() {
     } else if (config.SOCIAL_AUTH_MODE === 'live') {
         const { APPLE_CLIENT_IDS, GOOGLE_CLIENT_IDS, NAVER_CLIENT_ID, NAVER_CLIENT_SECRET } =
             config;
-        if (!APPLE_CLIENT_IDS || !GOOGLE_CLIENT_IDS || !NAVER_CLIENT_ID || !NAVER_CLIENT_SECRET) {
+        const ids = (list: string) => list.split(',').map((id) => id.trim());
+        const disabled = createDisabledSocialProvider();
+        if (
+            (socialProviderFlags.apple && !APPLE_CLIENT_IDS) ||
+            (socialProviderFlags.google && !GOOGLE_CLIENT_IDS) ||
+            (socialProviderFlags.naver && (!NAVER_CLIENT_ID || !NAVER_CLIENT_SECRET))
+        ) {
             throw new Error('Social authentication configuration is incomplete.');
         }
         socialService = createSocialService({
@@ -93,12 +127,21 @@ async function start() {
             authRepository,
             authService,
             providers: {
-                apple: createAppleProvider(APPLE_CLIENT_IDS.split(',').map((id) => id.trim())),
-                google: createGoogleProvider(GOOGLE_CLIENT_IDS.split(',').map((id) => id.trim())),
-                naver: createNaverProvider({
-                    clientId: NAVER_CLIENT_ID,
-                    clientSecret: NAVER_CLIENT_SECRET,
-                }),
+                apple:
+                    socialProviderFlags.apple && APPLE_CLIENT_IDS
+                        ? createAppleProvider(ids(APPLE_CLIENT_IDS))
+                        : disabled,
+                google:
+                    socialProviderFlags.google && GOOGLE_CLIENT_IDS
+                        ? createGoogleProvider(ids(GOOGLE_CLIENT_IDS))
+                        : disabled,
+                naver:
+                    socialProviderFlags.naver && NAVER_CLIENT_ID && NAVER_CLIENT_SECRET
+                        ? createNaverProvider({
+                              clientId: NAVER_CLIENT_ID,
+                              clientSecret: NAVER_CLIENT_SECRET,
+                          })
+                        : disabled,
             },
         });
     }
@@ -118,21 +161,7 @@ async function start() {
         }),
         jobTtlHours: config.QUESTION_GENERATION_JOB_TTL_HOURS,
     });
-    let revenueCatWebhook:
-        | { authorization: string; service: ReturnType<typeof createRevenueCatService> }
-        | undefined;
-    if (config.REVENUECAT_MODE === 'sandbox') {
-        if (!config.REVENUECAT_WEBHOOK_AUTH || !config.REVENUECAT_APP_IDS) {
-            throw new Error('RevenueCat sandbox configuration is incomplete.');
-        }
-        revenueCatWebhook = {
-            authorization: config.REVENUECAT_WEBHOOK_AUTH,
-            service: createRevenueCatService(
-                createRevenueCatRepository(database.db),
-                new Set(config.REVENUECAT_APP_IDS.split(',').map((id) => id.trim())),
-            ),
-        };
-    }
+    const storePurchase = createStorePurchase(config, database.db);
     const recommendationRepository = createRecommendationRepository(database.db);
     const recommendationService = createRecommendationService({
         repository: recommendationRepository,
@@ -150,7 +179,16 @@ async function start() {
         databaseCheck: database.checkConnection,
         authService,
         ...(socialService === undefined ? {} : { socialService }),
-        ...(revenueCatWebhook === undefined ? {} : { revenueCatWebhook }),
+        featureConfig: buildFeatureConfig({
+            socialAuthMode: config.SOCIAL_AUTH_MODE,
+            socialProviders: socialProviderFlags,
+            naverClientId: config.NAVER_CLIENT_ID,
+            emailDeliveryEnabled: config.EMAIL_DELIVERY_MODE !== 'disabled',
+            storeMode: config.STORE_PURCHASE_MODE,
+            stores: storePurchase?.stores ?? { ios: false, android: false },
+            mockCoinPurchases: config.MOCK_COIN_PURCHASES === 'enabled',
+        }),
+        ...(storePurchase === undefined ? {} : { storePurchase: storePurchase.storePurchase }),
         emailService,
         userService: createUserService(userRepository),
         noticeService: createNoticeService(createNoticeRepository(database.db)),
@@ -167,7 +205,7 @@ async function start() {
         ),
         productService: createProductService(
             createProductRepository(database.db),
-            config.REVENUECAT_MODE === 'sandbox',
+            config.STORE_PURCHASE_MODE !== 'disabled',
         ),
         refundAdminService: createRefundAdminService(createRefundAdminRepository(database.db)),
         productAdminService: createProductAdminService(createProductAdminRepository(database.db)),

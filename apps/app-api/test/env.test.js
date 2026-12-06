@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { loadConfig } from '../dist/config/env.js';
+import { enabledSocialProviders, loadConfig } from '../dist/config/env.js';
 
 test('App API config provides safe development defaults', () => {
     assert.deepEqual(
@@ -24,7 +24,7 @@ test('App API config provides safe development defaults', () => {
             LOG_LEVEL: 'info',
             SOCIAL_AUTH_MODE: 'disabled',
             EMAIL_DELIVERY_MODE: 'disabled',
-            REVENUECAT_MODE: 'disabled',
+            STORE_PURCHASE_MODE: 'disabled',
             MOCK_COIN_PURCHASES: 'disabled',
             LOCAL_QUESTION_WORKER: 'disabled',
         },
@@ -47,15 +47,46 @@ test('local question worker requires a local development database and service to
     assert.throws(() => loadConfig({ ...valid, DATABASE_URL: 'postgresql://test:test@remote.example/test' }), /LOCAL_QUESTION_WORKER/);
 });
 
-test('RevenueCat sandbox requires explicit webhook and application configuration', () => {
-    const base = { DATABASE_URL: 'postgresql://test:test@localhost:5432/test', REVENUECAT_MODE: 'sandbox' };
-    assert.throws(() => loadConfig(base), /REVENUECAT_WEBHOOK_AUTH|REVENUECAT_APP_IDS/);
-    assert.throws(() => loadConfig({ ...base, REVENUECAT_WEBHOOK_AUTH: 'a'.repeat(32), REVENUECAT_APP_IDS: 'app, ' }), /REVENUECAT_APP_IDS/);
-    assert.doesNotThrow(() => loadConfig({ ...base, REVENUECAT_WEBHOOK_AUTH: 'a'.repeat(32), REVENUECAT_APP_IDS: 'app' }));
-    assert.throws(() => loadConfig({
-        ...base, NODE_ENV: 'production', REVENUECAT_WEBHOOK_AUTH: 'a'.repeat(32), REVENUECAT_APP_IDS: 'app',
-        AI_SERVICE_TOKEN: 's'.repeat(48), CRON_SECRET: 'c'.repeat(48),
-    }), /REVENUECAT_MODE/);
+test('store purchases require a store configuration and forbid sandbox in production', () => {
+    const base = { DATABASE_URL: 'postgresql://test:test@localhost:5432/test', STORE_PURCHASE_MODE: 'sandbox' };
+    const production = { NODE_ENV: 'production', AI_SERVICE_TOKEN: 's'.repeat(48), CRON_SECRET: 'c'.repeat(48) };
+    const serviceAccount = JSON.stringify({ client_email: 'play@p.iam.gserviceaccount.com', private_key: '-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n' });
+    const google = { GOOGLE_PLAY_PACKAGE_NAME: 'com.example.app', GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: serviceAccount };
+
+    assert.throws(() => loadConfig(base), /APPLE_IAP_BUNDLE_ID/);
+    assert.doesNotThrow(() => loadConfig({ ...base, APPLE_IAP_BUNDLE_ID: 'com.example.app' }));
+    assert.doesNotThrow(() => loadConfig({ ...base, ...google }));
+    assert.throws(() => loadConfig({ ...base, GOOGLE_PLAY_PACKAGE_NAME: 'com.example.app' }), /GOOGLE_PLAY_SERVICE_ACCOUNT_JSON/);
+    assert.throws(() => loadConfig({ ...base, GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: serviceAccount }), /GOOGLE_PLAY_PACKAGE_NAME/);
+    assert.throws(() => loadConfig({ ...base, ...google, GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: '{"client_email":"x"}' }), /GOOGLE_PLAY_SERVICE_ACCOUNT_JSON/);
+    assert.throws(() => loadConfig({ ...base, APPLE_IAP_BUNDLE_ID: 'com.example.app', APPLE_IAP_APP_ID: 'abc' }), /APPLE_IAP_APP_ID/);
+
+    // Sandbox purchases never run in production; live does, with either store.
+    assert.throws(() => loadConfig({ ...base, ...production, APPLE_IAP_BUNDLE_ID: 'com.example.app' }), /STORE_PURCHASE_MODE/);
+    assert.doesNotThrow(() => loadConfig({
+        ...base, ...production, STORE_PURCHASE_MODE: 'live', APPLE_IAP_BUNDLE_ID: 'com.example.app',
+    }));
+    assert.throws(() => loadConfig({ ...base, ...production, STORE_PURCHASE_MODE: 'live' }), /APPLE_IAP_BUNDLE_ID/);
+
+    // Real-time notifications need both settings and the Google purchase settings.
+    const rtdn = { GOOGLE_PLAY_RTDN_AUDIENCE: 'https://api.example.test/v1/store-notifications/google', GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT: 'push@p.iam.gserviceaccount.com' };
+    assert.doesNotThrow(() => loadConfig({ ...base, ...google, ...rtdn }));
+    assert.throws(() => loadConfig({ ...base, ...google, GOOGLE_PLAY_RTDN_AUDIENCE: rtdn.GOOGLE_PLAY_RTDN_AUDIENCE }), /GOOGLE_PLAY_RTDN_AUDIENCE/);
+    assert.throws(() => loadConfig({ ...base, APPLE_IAP_BUNDLE_ID: 'com.example.app', ...rtdn }), /GOOGLE_PLAY_RTDN_AUDIENCE/);
+});
+
+test('store credentials are never echoed in configuration errors', () => {
+    assert.throws(
+        () => loadConfig({
+            DATABASE_URL: 'postgresql://test:test@localhost:5432/test', STORE_PURCHASE_MODE: 'live',
+            GOOGLE_PLAY_PACKAGE_NAME: 'com.example.app', GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: '{"private_key":"super-secret-key"}',
+        }),
+        (error) => {
+            assert.match(error.message, /GOOGLE_PLAY_SERVICE_ACCOUNT_JSON/);
+            assert.doesNotMatch(error.message, /super-secret-key/);
+            return true;
+        },
+    );
 });
 
 test('social authentication rejects production mock and incomplete live settings', () => {
@@ -67,6 +98,30 @@ test('social authentication rejects production mock and incomplete live settings
     assert.throws(() => loadConfig({ ...base, NODE_ENV: 'production', SOCIAL_AUTH_MODE: 'mock' }), /SOCIAL_AUTH_MODE/);
     assert.throws(() => loadConfig({ ...base, NODE_ENV: 'production', EMAIL_DELIVERY_MODE: 'mock' }), /EMAIL_DELIVERY_MODE/);
     assert.throws(() => loadConfig({ ...base, SOCIAL_AUTH_MODE: 'live' }), /APPLE_CLIENT_IDS/);
+});
+
+test('Resend email delivery needs an API key and sender', () => {
+    const base = { DATABASE_URL: 'postgresql://test:test@localhost:5432/test' };
+    assert.throws(() => loadConfig({ ...base, EMAIL_DELIVERY_MODE: 'resend' }), /EMAIL_PROVIDER_API_KEY|EMAIL_FROM/);
+    assert.throws(
+        () => loadConfig({ ...base, EMAIL_DELIVERY_MODE: 'resend', EMAIL_PROVIDER_API_KEY: 'k' }),
+        /EMAIL_FROM/,
+    );
+    assert.doesNotThrow(() => loadConfig({
+        ...base, EMAIL_DELIVERY_MODE: 'resend', EMAIL_PROVIDER_API_KEY: 'k', EMAIL_FROM: 'noreply@example.com',
+    }));
+});
+
+test('live social authentication can be limited to the providers that have credentials', () => {
+    const base = { DATABASE_URL: 'postgresql://test:test@localhost:5432/test', SOCIAL_AUTH_MODE: 'live' };
+    assert.throws(() => loadConfig({ ...base, SOCIAL_AUTH_PROVIDERS: 'google' }), /GOOGLE_CLIENT_IDS/);
+    const config = loadConfig({
+        ...base, SOCIAL_AUTH_PROVIDERS: 'google', GOOGLE_CLIENT_IDS: 'id.apps.googleusercontent.com',
+    });
+    assert.deepEqual(enabledSocialProviders(config.SOCIAL_AUTH_PROVIDERS), {
+        apple: false, google: true, naver: false,
+    });
+    assert.throws(() => loadConfig({ ...base, SOCIAL_AUTH_PROVIDERS: 'kakao' }), /SOCIAL_AUTH_PROVIDERS/);
 });
 
 test('App API config rejects invalid values without echoing them', () => {

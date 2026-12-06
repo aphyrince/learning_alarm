@@ -35,10 +35,24 @@ const accountResponse = z.object({
     createdAt: z.date(),
 });
 
+const naverCallbackQuery = z.object({
+    code: z.string().max(8192).optional(),
+    state: z.string().max(256).optional(),
+    error: z.string().max(100).optional(),
+});
+// Naver only accepts https callback URLs, so the app receives the result through this relay.
+export const naverAppRedirect = 'learningalarmapp://naver-auth';
+
 export const socialPublicRoutes: FastifyPluginAsync<{ service: SocialService }> = async (
     app,
     { service },
 ) => {
+    app.get('/auth/social/naver/callback', async (request, reply) => {
+        const query = naverCallbackQuery.parse(request.query);
+        const params = new URLSearchParams();
+        for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);
+        return reply.header('cache-control', 'no-store').redirect(`${naverAppRedirect}?${params}`);
+    });
     app.post('/auth/social/:provider/challenge', async (request) => {
         const { provider } = z.object({ provider: socialProviderSchema }).parse(request.params);
         return challengeResponse.parse(await service.challenge(provider, null, request.ip));

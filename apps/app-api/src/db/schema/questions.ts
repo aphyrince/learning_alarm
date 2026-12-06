@@ -188,11 +188,11 @@ export const questionPreparations = pgTable(
         ),
         check(
             'question_preparations_status_valid',
-            sql`${table.status} IN ('pending', 'ready', 'in_progress', 'settled', 'failed', 'cancelled')`,
+            sql`${table.status} IN ('pending', 'ready', 'in_progress', 'settled', 'failed', 'cancelled', 'held')`,
         ),
         check(
             'question_preparations_ready_has_recommendation',
-            sql`${table.status} NOT IN ('ready', 'in_progress', 'settled') OR ${table.recommendationId} IS NOT NULL`,
+            sql`${table.status} NOT IN ('ready', 'in_progress', 'settled', 'held') OR ${table.recommendationId} IS NOT NULL`,
         ),
     ],
 );

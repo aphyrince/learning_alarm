@@ -6,6 +6,12 @@ import type { EmailService } from './email-service.js';
 const token = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const password = z.string().min(8).max(128);
 export const verifyEmailBody = z.object({ token }).strict();
+export const verifyEmailCodeBody = z.object({ code: z.string().regex(/^\d{6}$/) }).strict();
+const emailStatusResponse = z.object({
+    email: z.email().nullable(),
+    verified: z.boolean(),
+    deliveryAvailable: z.boolean(),
+});
 export const resetRequestBody = z.object({ email: z.email().max(254) }).strict();
 export const resetPasswordBody = z.object({ token, newPassword: password }).strict();
 export const changePasswordBody = z
@@ -45,6 +51,18 @@ export const emailProtectedRoutes: FastifyPluginAsync<{ service: EmailService }>
             throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
         await service.resend(request.userId, request.ip);
         return reply.code(204).send();
+    });
+    app.post('/auth/email/verify-code', async (request, reply) => {
+        if (!request.userId)
+            throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+        const body = verifyEmailCodeBody.parse(request.body);
+        await service.verifyCode(request.userId, body.code, request.ip);
+        return reply.code(204).send();
+    });
+    app.get('/auth/email/status', async (request) => {
+        if (!request.userId)
+            throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+        return emailStatusResponse.parse(await service.status(request.userId));
     });
     app.post('/auth/password/change', async (request, reply) => {
         if (!request.userId)

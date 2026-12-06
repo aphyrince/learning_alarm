@@ -6,9 +6,9 @@
 
 ## 요약
 
-백엔드의 주요 모듈과 비즈니스 로직은 구현되어 있고 로컬 테스트가 통과한다. 그러나 실제 Neon/PostgreSQL 연결과 Vercel 배포, 소셜 공급자 및 RevenueCat 운영 환경은 검증되지 않았다. RevenueCat 처리는 현재 샌드박스 전용이며, Expo 앱은 소셜 로그인·실제 인앱 구매·서버 알람 동기화·실제 AI 문제 생성을 사용하지 않는다.
+백엔드의 주요 모듈과 비즈니스 로직은 구현되어 있고 로컬 테스트가 통과한다. 그러나 실제 Neon/PostgreSQL 연결과 Vercel 배포, 소셜 공급자 및 App Store/Google Play 결제 운영 환경은 검증되지 않았다. 스토어 결제 검증은 서버가 직접 처리하며 기본 비활성화 상태이고, Expo 앱의 스토어 결제 흐름은 구현되었지만 실기기에서 검증되지 않았다. 서버 알람 동기화·실제 AI 문제 생성은 사용하지 않는다.
 
-**현재 상태는 개발 및 통합 검증 단계이며 운영 출시 준비 완료로 볼 수 없다.** 특히 실 PostgreSQL 동시성 테스트, RevenueCat 운영 처리와 관리 흐름, Expo 구매 및 인증 연동, 이메일 발송 어댑터를 보완하고 검증하기 전에는 운영 결제나 사용자 트래픽을 활성화하지 않아야 한다.
+**현재 상태는 개발 및 통합 검증 단계이며 운영 출시 준비 완료로 볼 수 없다.** 특히 실 PostgreSQL 동시성 테스트, 스토어 결제 운영 처리와 관리 흐름, Expo 구매 및 인증 연동 검증, 이메일 발송 검증을 보완하기 전에는 운영 결제나 사용자 트래픽을 활성화하지 않아야 한다.
 
 ### 판정 기준
 
@@ -28,13 +28,13 @@
 | 이메일·비밀번호 인증 및 세션 | **구현되었지만 실제 환경 검증 미완료** | 비밀번호 인증, 7일 세션, 세션 만료·폐기, 이메일 검증·재설정 토큰 로직과 DB 기반 인증 rate limit이 있다. 실제 이메일 발송은 검증되지 않았다. |
 | Apple·Google·Naver 소셜 로그인 | **구현되었지만 실제 환경 검증 미완료** | Apple/Google OIDC 검증과 Naver OAuth 토큰 교환·프로필 조회 코드, 계정 연결·해제 코드가 있다. 테스트는 mock 또는 로컬 입력 검증이며 실제 공급자 통신과 앱 흐름은 확인하지 않았다. |
 | 이메일 발송 | **일부 구현 또는 앱 연동 미완료** | 이메일 Provider 인터페이스와 Mock Provider는 있다. 라이브 발송 Provider는 없으며 기본 설정은 비활성화다. |
-| RevenueCat Webhook·구매 원장 | **일부 구현 또는 앱 연동 미완료** | 샌드박스 이벤트 검증, 중복 방지, 결제/원장/잔액 트랜잭션 처리가 있다. Sandbox/Store에서 검증되지 않았고 운영 모드는 제공되지 않는다. |
+| 스토어 결제 검증·구매 원장 | **구현됨, 실서비스 미검증** | Apple JWS·Google Play 직접 검증, 거래 ID 기준 중복 방지, 결제/원장/잔액 트랜잭션 처리, 환불 알림 연결이 있다. 실제 스토어와 PostgreSQL에서는 검증되지 않았다. |
 | 환불·코인 원장 및 관리자 | **일부 구현 또는 앱 연동 미완료** | 코인 지급·회수·환불 취소 처리가 트랜잭션으로 구성되어 있다. 관리자 환불 승인 상태 문제와 미처리 이벤트의 운영 도구 부재가 있다. |
 | 알람 CRUD | **일부 구현 또는 앱 연동 미완료** | 서버 API는 사용자 소유권을 확인하며 CRUD를 제공한다. Expo는 서버 API 대신 기기 로컬 Zustand 저장소를 사용한다. |
 | 알람 기록 및 다중 기기 동기화 | **미구현** | Expo에서 `/alarm-history`를 호출하지만 App API에 대응 라우트가 없다. 알람의 서버 동기화·기기 간 충돌 처리도 없다. |
 | 문제 조회·풀이 | **구현되었지만 실제 환경 검증 미완료** | API와 풀이·보상 로직이 있으며 로컬 테스트에서 검증됐다. Expo의 문제 생성은 여전히 더미 구현이다. |
 | AI 생성·교차 검증 서버 | **구현되었지만 실제 환경 검증 미완료** | 구조화 응답 검증, 생성·검증 역할, 세 검증 결과 취합 및 재생성 코드가 있다. 테스트는 Mock 기반이며 실제 OpenAI·Anthropic·Gemini 호출을 하지 않았다. |
-| Expo 소셜 로그인·RevenueCat·SecureStore | **일부 구현 또는 앱 연동 미완료** | 일부 네이티브 패키지와 설정은 있으나 로그인·구매·복원 UI 및 RevenueCat 사용자 동기화가 없다. |
+| Expo 소셜 로그인·스토어 결제·SecureStore | **구현됨, 실기기 미검증** | 소셜 로그인 화면과 expo-iap 기반 결제·미완료 거래 복구가 있으나 실제 공급자·스토어·기기에서 검증되지 않았다. |
 | Vercel 배포 | **구현되었지만 실제 환경 검증 미완료** | 두 앱에 개별 `vercel.json`과 Fastify 서버 엔트리포인트가 있다. 빌드·실 배포·환경변수·운영 요청은 검증하지 않았다. |
 
 ## 검증한 내용
@@ -47,7 +47,7 @@
 - 스키마와 최신 Drizzle migration snapshot 비교: **차이 없음**.
 - 다섯 migration은 PGlite 통합 테스트에서 실행됐다. 이는 Neon 또는 실제 네트워크 PostgreSQL에 적용되었다는 증거가 아니다.
 - PGlite 테스트는 결제 중복 이벤트·거래, 잔액, 원장 및 트랜잭션 실패 동작을 검증한다. PostgreSQL 전용 테스트는 별도 연결 10건 동시 처리를 확인하도록 작성되어 있지만 이번 감사 실행에서는 건너뛰었다.
-- Apple/Google/Naver와 RevenueCat, 이메일, OpenAI/Anthropic/Gemini 실서비스에 연결하지 않았다. Mock 또는 로컬 테스트 성공을 실제 공급자 검증으로 간주하지 않았다.
+- Apple/Google/Naver와 App Store·Google Play 결제, 이메일, OpenAI/Anthropic/Gemini 실서비스에 연결하지 않았다. Mock 또는 로컬 테스트 성공을 실제 공급자 검증으로 간주하지 않았다.
 
 ### Expo 및 배포 환경
 
@@ -71,15 +71,15 @@
 
 ### A-02. Webhook 검토 이벤트를 운영자가 조회·재처리할 경로가 없음 — P1
 
-- **문제:** 미등록 상품, 사용자 매핑 실패 등 검토 대상 이벤트는 `review` 상태로 저장되지만, 관리자 목록은 환불 검토 건만 보여준다. 일반 RevenueCat 이벤트를 조회·수정·재처리할 API가 확인되지 않았다.
+- **문제:** 미등록 상품, 사용자 매핑 실패 등 검토 대상 이벤트는 `review` 상태로 저장되지만, 관리자 목록은 환불 검토 건만 보여준다. 일반 스토어 이벤트를 조회·수정·재처리할 API가 확인되지 않았다.
 - **위치:** [repository.ts](apps/app-api/src/modules/payments/repository.ts#L103), [repository.ts](apps/app-api/src/modules/payments/repository.ts#L56), [refund-admin.ts](apps/app-api/src/modules/payments/refund-admin.ts#L39)
 - **현재와 기대:** 이벤트는 저장되나 운영자가 조회하고 원인을 해결해 재처리하는 수단이 없다. 운영 결제에는 실패 이벤트의 가시성과 통제된 재처리가 필요하다.
 - **위험:** 유효 구매가 검토 상태로 남아도 발견·복구되지 않거나, webhook 재전송만 반복될 수 있다.
 - **해결:** 관리자 전용 검토 이벤트 목록·상세·안전한 재처리/종결 기능, 감사 로그, 알림 및 재처리 멱등성 테스트를 추가한다.
 
-### A-03. 운영 RevenueCat 결제는 구현·활성화되지 않음 — P0
+### A-03. 운영 스토어 결제는 실서비스에서 검증되지 않음 — P0
 
-- **문제:** `REVENUECAT_MODE`는 `disabled` 또는 `sandbox`뿐이고, 운영 환경에서 sandbox 처리는 거부된다. 현재 코인 지급 Webhook은 `SANDBOX` 거래를 대상으로 한다.
+- **문제:** `STORE_PURCHASE_MODE`는 `disabled`/`sandbox`/`live`이며 운영에서 sandbox는 거부된다. live 처리는 구현되었지만 실제 Apple·Google 호출로 검증되지 않았다.
 - **위치:** [env.ts](apps/app-api/src/config/env.ts#L34), [env.ts](apps/app-api/src/config/env.ts#L70), [repository.ts](apps/app-api/src/modules/payments/repository.ts#L74), [products.ts](apps/app-api/src/modules/payments/products.ts#L51)
 - **현재와 기대:** 안전한 샌드박스 제한은 있으나 운영 구매를 검증·지급하는 경로는 없다. 이는 의도된 제한이며 구현 완료로 간주해서는 안 된다.
 - **위험:** 운영 구매는 지급되지 않거나, sandbox 설정을 잘못 운영에 적용하려다 환경 검증에 막힌다. 운영 테스트 없이 결제를 활성화하면 금전·잔액 불일치가 발생할 수 있다.
@@ -89,14 +89,14 @@
 
 - **문제:** Expo 상품 API는 구형 `/coin-products`를 호출하고, 결제 요청은 `/payments`로 보낸다. 서버의 이 경로는 지원하지 않는 결제 Provider 오류를 반환한다. 실제 상품 목록 경로는 `/store-coin-products`지만 현재 구매 플로우와 연결되지 않았다.
 - **위치:** [products.ts](expo_app/src/features/coin/api/products.ts#L5), [payments.ts](expo_app/src/features/coin/api/payments.ts#L6), [routes.ts](apps/app-api/src/modules/coins/routes.ts#L65), [products.ts](apps/app-api/src/modules/payments/products.ts#L59)
-- **현재와 기대:** 화면·클라이언트 API 코드가 존재해도 스토어 결제와 RevenueCat webhook 지급으로 이어지지 않는다. 구매 복원 및 RevenueCat App User ID 동기화도 확인되지 않았다.
+- **현재와 기대:** 앱은 스토어 결제 후 서버 검증(`POST /v1/payments/store`)으로 코인을 받고 미완료 거래를 복구하도록 구현되었으나 실기기에서 확인되지 않았다.
 - **위험:** 사용자는 결제가 되지 않거나, 추후 UI만 활성화했을 때 구매와 서버 지급 상태가 일치하지 않을 수 있다.
-- **해결:** 지원되는 상품 조회와 RevenueCat SDK 구매·복원·로그인 식별자 동기화를 통합하고, 구매 성공 콜백이 아닌 서버 검증된 webhook만 지급 트리거로 사용한다. Sandbox 스토어에서 end-to-end 확인한다.
+- **해결:** Sandbox 스토어(TestFlight·라이선스 테스터)에서 구매·환불·미완료 거래 복구를 end-to-end로 확인한다.
 
 ### A-05. 실 PostgreSQL 연결 및 동시 Webhook 안정성이 미검증 — P1
 
 - **문제:** 실제 PostgreSQL 전용 테스트가 환경변수 부재로 실행되지 않았다. Drizzle 검사와 PGlite 테스트는 실제 Neon 연결, Neon 드라이버 동작, 별도 연결 간 잠금·경쟁을 증명하지 않는다.
-- **위치:** [revenuecat-postgres.test.js](apps/app-api/test/revenuecat-postgres.test.js#L10), [client.ts](apps/app-api/src/db/client.ts#L16), [migrate.ts](apps/app-api/src/db/migrate.ts#L9)
+- **위치:** [database-integration.test.js](apps/app-api/test/database-integration.test.js), [client.ts](apps/app-api/src/db/client.ts#L16), [migrate.ts](apps/app-api/src/db/migrate.ts#L9)
 - **현재와 기대:** migration SQL과 테스트 로직은 embedded PostgreSQL 호환 엔진에서 확인됐지만, 대상 DB에 적용되거나 독립 연결 동시성에 통과했다는 증거가 없다.
 - **위험:** 실 DB의 제약 조건·잠금·드라이버 차이로 migration 실패, 중복 지급, 롤백 누락이 발생할 수 있다.
 - **해결:** 데이터가 없는 별도 테스트용 PostgreSQL/Neon DB에서 migration을 실행하고 전용 concurrency 테스트를 수행한다. 운영 DB에는 백업·검토·승인된 migration 절차를 거친다.
@@ -164,7 +164,7 @@
 ### Phase M — 결제 검토·환불 운영 통제
 
 - **목표:** 샌드박스 이벤트와 환불 검토를 운영자가 안전하게 처리할 수 있게 한다.
-- **작업:** 부분 회수 상태 전이 수정, 일반 RevenueCat 검토 이벤트 조회·종결·재처리, 관리자 감사 로그·알림, 이벤트 중복 및 거래 대사 확인.
+- **작업:** 부분 회수 상태 전이 수정, 일반 스토어 검토 이벤트 조회·종결·재처리, 관리자 감사 로그·알림, 이벤트 중복 및 거래 대사 확인.
 - **선행 조건:** Phase L의 실제 DB 검증. 운영 모드는 계속 비활성화한다.
 - **완료 기준:** 미회수 금액이 의도적으로 종결되거나 재검토 가능하며, 저장된 검토 이벤트를 권한 있는 운영자가 추적·처리할 수 있음.
 - **테스트:** 부분 회수 반복, 거절/종결, 중복 webhook, 이벤트 ID 충돌, 재처리 실패·성공, 관리자 권한 거부 및 병렬 요청.
@@ -177,11 +177,11 @@
 - **완료 기준:** Development Build에서 각 Provider 로그인 및 계정 연결·해제가 성공하고, 이메일 인증·재설정 메일을 수신하며 세션이 기존 Bearer 구조로 동작함.
 - **테스트:** 기존 이메일 로그인 회귀, Mock 기반 오류·nonce·state 검증, 공급자 Sandbox 계정 수동 검증, 토큰 저장·로그아웃·세션 폐기.
 
-### Phase O — RevenueCat Sandbox 앱 구매
+### Phase O — 스토어 Sandbox 앱 구매
 
 - **목표:** 현재 서버 샌드박스 webhook 경로를 실제 Expo Sandbox 구매와 연결한다.
 - **작업:** Expo 상품 조회·구매·복원·App User ID 동기화, 올바른 상품 ID 설정, 샌드박스 webhook 전달, 지급 상태/복원 동작 점검.
-- **선행 조건:** Phase M의 검토 이벤트 처리, RevenueCat 프로젝트와 App Store/Google Play Sandbox 상품 설정, Phase N의 로그인 식별자 생명주기.
+- **선행 조건:** Phase M의 검토 이벤트 처리, App Store Connect·Play Console Sandbox 상품 설정, Phase N의 로그인 식별자 생명주기.
 - **완료 기준:** iOS 및 Android Sandbox에서 구매가 서버 webhook 검증 이후 한 번만 코인을 지급하고, 복원·재전송으로 중복 지급되지 않음. 운영 결제는 계속 비활성화.
 - **테스트:** 상품 미등록/사용자 불일치, 중복 이벤트·거래, 환불·취소, 오프라인/재시도, iOS·Android 실 Sandbox 구매.
 
@@ -205,15 +205,15 @@
 
 - **목표:** 두 서버를 서로 분리된 Staging 프로젝트에 배포해 운영 전 조건을 검증한다.
 - **작업:** 프로젝트 Root Directory·빌드·환경변수 설정, 별도 DB와 AI service token 연결, health/readiness·로그·알림 확인, CI에 테스트와 migration 검증 추가.
-- **선행 조건:** Phase L 완료, Staging 전용 자격 증명 및 별도 RevenueCat Sandbox 설정.
+- **선행 조건:** Phase L 완료, Staging 전용 자격 증명 및 별도 스토어 Sandbox 설정.
 - **완료 기준:** App API와 AI API가 독립 배포·호출되고, 실제 staging DB migration 및 인증된 서버 간 AI 요청이 성공하며 production 결제 설정은 차단됨.
 - **테스트:** 빌드·타입 검사·테스트 자동화, 배포 후 health/OpenAPI, 인증·소유권, webhook sandbox, 환경변수 누락 시 안전 실패.
 
 ## 근거 파일 빠른 참조
 
 - 서버 엔트리포인트 및 배포: [App API server.ts](apps/app-api/src/server.ts), [AI API server.ts](apps/ai-question-api/src/server.ts), [App API vercel.json](apps/app-api/vercel.json), [AI API vercel.json](apps/ai-question-api/vercel.json)
-- DB와 migration: [App API schema](apps/app-api/src/db/schema), [Drizzle migrations](apps/app-api/drizzle), [DB 통합 테스트](apps/app-api/test/database-integration.test.js), [PostgreSQL 동시성 테스트](apps/app-api/test/revenuecat-postgres.test.js)
+- DB와 migration: [App API schema](apps/app-api/src/db/schema), [Drizzle migrations](apps/app-api/drizzle), [DB 통합 테스트](apps/app-api/test/database-integration.test.js)
 - 인증·이메일: [OIDC verifier](apps/app-api/src/modules/auth/oidc-verifier.ts), [Apple Provider](apps/app-api/src/modules/auth/apple-provider.ts), [Google Provider](apps/app-api/src/modules/auth/google-provider.ts), [Naver Provider](apps/app-api/src/modules/auth/naver-provider.ts), [email service](apps/app-api/src/modules/auth/email-service.ts)
-- 결제·관리자: [RevenueCat webhook](apps/app-api/src/modules/payments/webhook.ts), [RevenueCat repository](apps/app-api/src/modules/payments/repository.ts), [refund admin](apps/app-api/src/modules/payments/refund-admin.ts), [product API](apps/app-api/src/modules/payments/products.ts)
+- 결제·관리자: [스토어 구매 라우트](apps/app-api/src/modules/payments/store-routes.ts), [스토어 repository](apps/app-api/src/modules/payments/store-repository.ts), [refund admin](apps/app-api/src/modules/payments/refund-admin.ts), [product API](apps/app-api/src/modules/payments/products.ts)
 - 앱 미연동 근거: [alarm store](expo_app/src/features/alarm/hooks/useAlarmStore.ts), [alarm history client](expo_app/src/features/alarm/api/history.ts), [dummy question client](expo_app/src/features/question/api/dummyQuestion.ts), [coin products client](expo_app/src/features/coin/api/products.ts), [purchase client](expo_app/src/features/coin/api/payments.ts)
 - 설정·환경 안내: [App API environment example](apps/app-api/.env.example), [AI API environment example](apps/ai-question-api/.env.example), [apps README](apps/README.md)

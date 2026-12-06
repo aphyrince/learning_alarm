@@ -51,6 +51,7 @@ export default function SolvingScreen() {
         occurrenceId ? occurrence?.difficulty : hydrated ? (alarm?.difficulty ?? '') : undefined,
         occurrenceId ? (occurrence?.challengePercent ?? 0) : (alarm?.challengePercent ?? 0),
         occurrenceId ? occurrence?.generationRequestId : undefined,
+        occurrenceId ? occurrence?.customDifficulty : alarm?.customDifficulty,
     );
     const question = occurrenceId
         ? occurrence?.question && {

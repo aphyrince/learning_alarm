@@ -25,6 +25,18 @@ export interface SocialProvider {
     verify(credential: SocialCredential): Promise<SocialIdentity>;
 }
 
+export function createDisabledSocialProvider(): SocialProvider {
+    return {
+        async verify() {
+            throw new HttpError(
+                404,
+                'SOCIAL_PROVIDER_DISABLED',
+                'This social provider is not enabled.',
+            );
+        },
+    };
+}
+
 export function createMockSocialProvider(
     environment: 'development' | 'test' | 'production',
     identities: ReadonlyMap<string, SocialIdentity>,

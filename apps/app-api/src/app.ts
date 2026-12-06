@@ -21,9 +21,10 @@ import { generationWorkerRoutes } from './modules/generation-jobs/worker-routes.
 import type { GenerationJobService } from './modules/generation-jobs/service.js';
 import { openApiDocument } from './openapi.js';
 import {
-    revenueCatWebhookRoutes,
-    type RevenueCatWebhookService,
-} from './modules/payments/webhook.js';
+    storeNotificationRoutes,
+    storePaymentRoutes,
+} from './modules/payments/store-routes.js';
+import type { StorePurchaseService } from './modules/payments/store-service.js';
 import { productRoutes, type createProductService } from './modules/payments/products.js';
 import {
     refundAdminRoutes,
@@ -44,6 +45,7 @@ import {
     type PreparationService,
 } from './modules/recommendations/preparations.js';
 import { noticeRoutes, type createNoticeService } from './modules/notices/notices.js';
+import { featureRoutes, type FeatureConfig } from './modules/config/features.js';
 
 interface BuildAppOptions {
     logger?: FastifyServerOptions['logger'];
@@ -63,7 +65,14 @@ interface BuildAppOptions {
     noticeService?: ReturnType<typeof createNoticeService>;
     serviceToken?: string;
     cronSecret?: string;
-    revenueCatWebhook?: { authorization: string; service: RevenueCatWebhookService };
+    featureConfig?: FeatureConfig;
+    storePurchase?: {
+        service: StorePurchaseService;
+        notifications: {
+            apple: boolean;
+            googlePush?: ((authorization: string | undefined) => Promise<void>) | undefined;
+        };
+    };
     productService?: ReturnType<typeof createProductService>;
     refundAdminService?: ReturnType<typeof createRefundAdminService>;
     productAdminService?: ReturnType<typeof createProductAdminService>;
@@ -175,6 +184,9 @@ export function buildApp(options: BuildAppOptions = {}) {
         }
     });
 
+    if (options.featureConfig) {
+        app.register(featureRoutes, { prefix: '/v1', config: options.featureConfig });
+    }
     if (options.authService) {
         app.register(authRoutes, { prefix: '/v1', service: options.authService });
         app.register(authRoutes, { service: options.authService });
@@ -185,8 +197,12 @@ export function buildApp(options: BuildAppOptions = {}) {
     if (options.emailService) {
         app.register(emailPublicRoutes, { prefix: '/v1', service: options.emailService });
     }
-    if (options.revenueCatWebhook) {
-        app.register(revenueCatWebhookRoutes, { prefix: '/v1', ...options.revenueCatWebhook });
+    if (options.storePurchase) {
+        app.register(storeNotificationRoutes, {
+            prefix: '/v1',
+            service: options.storePurchase.service,
+            ...options.storePurchase.notifications,
+        });
     }
 
     if (options.authService && options.userService) {
@@ -241,6 +257,12 @@ export function buildApp(options: BuildAppOptions = {}) {
             }
             if (productService) {
                 protectedApp.register(productRoutes, { prefix: '/v1', service: productService });
+            }
+            if (options.storePurchase) {
+                protectedApp.register(storePaymentRoutes, {
+                    prefix: '/v1',
+                    service: options.storePurchase.service,
+                });
             }
             if (refundAdminService) {
                 protectedApp.register(refundAdminRoutes, {

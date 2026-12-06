@@ -18,6 +18,17 @@ export function toTimeString({ hour, minute }: TimeParts): string {
     return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
+export type DayPeriod = '오전' | '오후';
+
+// 0~23시를 오전/오후와 1~12시로 나눈다.
+export function to12Hour(hour24: number): { period: DayPeriod; hour: number } {
+    return { period: hour24 < 12 ? '오전' : '오후', hour: hour24 % 12 === 0 ? 12 : hour24 % 12 };
+}
+
+export function from12Hour(period: DayPeriod, hour: number): number {
+    return (hour % 12) + (period === '오후' ? 12 : 0);
+}
+
 // 07:30 -> { period: '오전', text: '7:30' }
 export function formatTime(time: string) {
     const { hour, minute } = parseTime(time);

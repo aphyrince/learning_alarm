@@ -64,6 +64,20 @@
       "when": 1796374063318,
       "tag": "0008_dear_bloodaxe",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796464322342,
+      "tag": "0009_held_preparations",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796465752057,
+      "tag": "0010_store_payments",
+      "breakpoints": true
     }
   ]
 }

@@ -86,7 +86,7 @@ export function createQuestionRepository(db: AppDatabase) {
                                 .where(
                                     and(
                                         eq(questionRecommendations.questionId, questions.id),
-                                        inArray(questionPreparations.status, ['pending', 'ready', 'in_progress']),
+                                        inArray(questionPreparations.status, ['pending', 'ready', 'in_progress', 'held']),
                                     ),
                                 ),
                         ),

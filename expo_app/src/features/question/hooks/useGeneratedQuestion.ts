@@ -5,7 +5,7 @@ import { requestRecommendation } from '../api/recommendations';
 
 export function useGeneratedQuestion(
     alarmId: string | undefined, studyPrompt: string | undefined, difficulty: string | undefined,
-    challengePercent: number, persistedRequestId?: string,
+    challengePercent: number, persistedRequestId?: string, customDifficulty?: string,
 ) {
     const [question, setQuestion] = useState<Question | null>(null);
     const [preparationId, setPreparationId] = useState<string | undefined>();
@@ -16,14 +16,14 @@ export function useGeneratedQuestion(
     useEffect(() => {
         if (alarmId === undefined || studyPrompt === undefined || difficulty === undefined) return;
 
-        const key = JSON.stringify([alarmId, studyPrompt, difficulty, challengePercent]);
+        const key = JSON.stringify([alarmId, studyPrompt, difficulty, customDifficulty ?? null, challengePercent]);
         if (request.current?.key !== key || (persistedRequestId && request.current.id !== persistedRequestId)) {
             request.current = { key, id: persistedRequestId ?? randomUUID() };
         }
         const controller = new AbortController();
         setQuestion(null);
         setIsError(false);
-        requestRecommendation({ alarmId, requestId: request.current.id, studyPrompt, difficulty, challengePercent }, controller.signal)
+        requestRecommendation({ alarmId, requestId: request.current.id, studyPrompt, difficulty, customDifficulty, challengePercent }, controller.signal)
             .then((result) => {
                 if (!controller.signal.aborted) {
                     setQuestion(result.question);
@@ -36,7 +36,7 @@ export function useGeneratedQuestion(
                 }
             });
         return () => controller.abort();
-    }, [alarmId, studyPrompt, difficulty, challengePercent, attempt, persistedRequestId]);
+    }, [alarmId, studyPrompt, difficulty, customDifficulty, challengePercent, attempt, persistedRequestId]);
 
     const retry = useCallback(() => {
         if (request.current && !persistedRequestId) request.current.id = randomUUID();

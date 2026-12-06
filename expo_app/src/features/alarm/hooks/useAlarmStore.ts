@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { deviceStorage } from '@/lib/storage/deviceStorage';
 import type Alarm from '../types/Alarm';
-import { nextFireAt, prepareHoursOf, prepareStartAt, prepareTimingOf, preparePlan } from '../utils/preparation';
+import { nextFireAt, prepareHoursOf, prepareStartAt, prepareTimingOf, preparePlan, settingsKeyOf } from '../utils/preparation';
 
 export type AlarmInput = Omit<Alarm, 'id' | 'userId'>;
 
@@ -13,10 +13,16 @@ interface AlarmState {
     pendingQuestionSyncByUser: Record<string, Record<string, PendingQuestionSync>>;
     // 'before_alarm' 알람에서 문제를 이미 요청한 알람 시각. 같은 시각에 중복 요청하지 않기 위해 쓴다.
     duePreparedByUser: Record<string, Record<string, number>>;
+    // 알람을 끌 때 서버가 보류한 문제. 값은 그때의 문제 설정이며, 같은 설정으로 켤 때만 다시 쓸 수 있다.
+    heldPreparationByUser: Record<string, Record<string, string>>;
+    markHeldPreparation: (userId: string, alarmId: string, settingsKey: string | null) => void;
     addAlarm: (userId: string, input: AlarmInput) => Alarm;
     updateAlarm: (userId: string, id: string, changes: Partial<AlarmInput>) => void;
-    toggleAlarm: (userId: string, id: string) => void;
+    toggleAlarm: (userId: string, id: string, options?: { resumeHeld?: boolean }) => void;
     disableFiredOneShot: (userId: string, id: string) => void;
+    // 목록 순서를 바꾼다. 알람은 저장된 순서대로 보여 준다.
+    moveAlarm: (userId: string, id: string, offset: -1 | 1) => void;
+    sortAlarmsByTime: (userId: string) => void;
     removeAlarm: (userId: string, id: string) => void;
     clearQuestionSync: (userId: string, alarmId: string, requestId: string) => void;
     retryQuestionSync: (userId: string, alarmId: string, requestId: string, failure?: QuestionSyncFailure) => void;
@@ -29,7 +35,7 @@ export type QuestionSyncFailure = 'balance' | 'error';
 
 export interface PendingQuestionSync {
     requestId: string;
-    action: 'prepare' | 'cancel';
+    action: 'prepare' | 'cancel' | 'resume';
     reason: 'deleted' | 'disabled' | 'settings_changed';
     alarm?: Alarm;
     failure?: QuestionSyncFailure;
@@ -73,6 +79,12 @@ function planPreparation(alarm: Alarm, discardStale: boolean) {
     return { entry, due: undefined };
 }
 
+function withoutHeld(state: AlarmState, userId: string, alarmId: string) {
+    const held = { ...state.heldPreparationByUser?.[userId] };
+    delete held[alarmId];
+    return { heldPreparationByUser: { ...state.heldPreparationByUser, [userId]: held } };
+}
+
 function withSync(
     state: AlarmState,
     userId: string,
@@ -100,6 +112,14 @@ export const useAlarmStore = create<AlarmState>()(
             alarmsByUser: {},
             pendingQuestionSyncByUser: {},
             duePreparedByUser: {},
+            heldPreparationByUser: {},
+            markHeldPreparation: (userId, alarmId, settingsKey) =>
+                set((state) => {
+                    const held = { ...state.heldPreparationByUser?.[userId] };
+                    if (settingsKey === null) delete held[alarmId];
+                    else held[alarmId] = settingsKey;
+                    return { heldPreparationByUser: { ...state.heldPreparationByUser, [userId]: held } };
+                }),
             addAlarm: (userId, input) => {
                 const alarm: Alarm = { ...input, id: randomUUID(), userId };
                 set((state) => ({
@@ -114,9 +134,7 @@ export const useAlarmStore = create<AlarmState>()(
                         const previous = (state.alarmsByUser[userId] ?? []).find((alarm) => alarm.id === id);
                         if (!previous) return state;
                         const updated = { ...previous, ...changes };
-                        const settingsChanged =
-                            previous.studyPrompt !== updated.studyPrompt || previous.difficulty !== updated.difficulty ||
-                            (previous.challengePercent ?? 0) !== (updated.challengePercent ?? 0);
+                        const settingsChanged = settingsKeyOf(previous) !== settingsKeyOf(updated);
                         const enabledChanged = previous.isEnabled !== updated.isEnabled;
                         const hoursOf = (alarm: Alarm) =>
                             prepareTimingOf(alarm) === 'before_alarm' ? prepareHoursOf(alarm) : 0;
@@ -140,14 +158,16 @@ export const useAlarmStore = create<AlarmState>()(
                         const plan = planPreparation(updated, settingsChanged);
                         // 시점만 바뀐 경우, 이미 준비된 문제나 예약 정보는 그대로 둔다.
                         if (!settingsChanged && !enabledChanged && !plan.entry) return alarms;
-                        return { ...alarms, ...withSync(state, userId, id, plan) };
+                        return { ...alarms, ...withSync(state, userId, id, plan), ...(settingsChanged ? withoutHeld(state, userId, id) : {}) };
                     },
                 ),
-            toggleAlarm: (userId, id) =>
+            toggleAlarm: (userId, id, options) =>
                 set((state) => {
                     const previous = (state.alarmsByUser[userId] ?? []).find((alarm) => alarm.id === id);
                     if (!previous) return state;
                     const alarm = { ...previous, isEnabled: !previous.isEnabled };
+                    // 보류된 문제를 쓰기로 했다면 새 문제를 준비하지 않고 이어 쓰도록 요청한다.
+                    const resume = alarm.isEnabled && options?.resumeHeld === true;
                     return {
                         ...mapUserAlarms(state, userId, (alarms) =>
                             alarms.map((item) => item.id === id ? alarm : item),
@@ -156,15 +176,31 @@ export const useAlarmStore = create<AlarmState>()(
                             state,
                             userId,
                             id,
-                            alarm.isEnabled
+                            resume
+                                ? { entry: { ...prepareEntry(alarm), action: 'resume' as const }, due: undefined }
+                                : alarm.isEnabled
                                 ? planPreparation(alarm, false)
                                 : {
                                     entry: { requestId: randomUUID(), action: 'cancel', reason: 'disabled' },
                                     due: undefined,
                                 },
                         ),
+                        ...(alarm.isEnabled ? withoutHeld(state, userId, id) : {}),
                     };
                 }),
+            moveAlarm: (userId, id, offset) =>
+                set((state) => mapUserAlarms(state, userId, (alarms) => {
+                    const from = alarms.findIndex((alarm) => alarm.id === id);
+                    const to = from + offset;
+                    if (from < 0 || to < 0 || to >= alarms.length) return alarms;
+                    const next = [...alarms];
+                    [next[from], next[to]] = [next[to]!, next[from]!];
+                    return next;
+                })),
+            sortAlarmsByTime: (userId) =>
+                set((state) => mapUserAlarms(state, userId, (alarms) =>
+                    [...alarms].sort((a, b) => a.time.localeCompare(b.time)),
+                )),
             disableFiredOneShot: (userId, id) =>
                 set((state) => ({
                     ...mapUserAlarms(state, userId, (alarms) =>
@@ -177,6 +213,7 @@ export const useAlarmStore = create<AlarmState>()(
                         ...mapUserAlarms(state, userId, (alarms) =>
                             alarms.filter((alarm) => alarm.id !== id),
                         ),
+                        ...withoutHeld(state, userId, id),
                         pendingQuestionSyncByUser: {
                             ...state.pendingQuestionSyncByUser,
                             [userId]: {
@@ -263,6 +300,7 @@ export const useAlarmStore = create<AlarmState>()(
                 alarmsByUser: state.alarmsByUser,
                 pendingQuestionSyncByUser: state.pendingQuestionSyncByUser,
                 duePreparedByUser: state.duePreparedByUser,
+                heldPreparationByUser: state.heldPreparationByUser,
             }),
             // v1은 모든 알람을 하나의 배열에 저장했다.
             migrate: (persisted, version) => {

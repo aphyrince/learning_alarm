@@ -9,7 +9,7 @@ const noAlarms: Alarm[] = [];
 export function useAlarms() {
     const userId = useUser().data?.id ?? '';
     const alarms = useAlarmStore((state) => state.alarmsByUser[userId] ?? noAlarms);
-    const { addAlarm, updateAlarm, toggleAlarm, removeAlarm } = useAlarmStore.getState();
+    const { addAlarm, updateAlarm, toggleAlarm, removeAlarm, moveAlarm, sortAlarmsByTime } = useAlarmStore.getState();
 
     return {
         alarms,
@@ -19,7 +19,12 @@ export function useAlarms() {
             (id: string, changes: Partial<AlarmInput>) => updateAlarm(userId, id, changes),
             [updateAlarm, userId],
         ),
-        toggle: useCallback((id: string) => toggleAlarm(userId, id), [toggleAlarm, userId]),
+        toggle: useCallback(
+            (id: string, options?: { resumeHeld?: boolean }) => toggleAlarm(userId, id, options),
+            [toggleAlarm, userId],
+        ),
         remove: useCallback((id: string) => removeAlarm(userId, id), [removeAlarm, userId]),
+        move: useCallback((id: string, offset: -1 | 1) => moveAlarm(userId, id, offset), [moveAlarm, userId]),
+        sortByTime: useCallback(() => sortAlarmsByTime(userId), [sortAlarmsByTime, userId]),
     };
 }

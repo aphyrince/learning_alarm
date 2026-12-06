@@ -51,6 +51,9 @@ function toNativeAlarm(alarm: Alarm): NativeAlarm {
         enabled: alarm.isEnabled,
         state: 'scheduled',
         pendingStop: false,
+        soundType: alarm.soundType ?? 'alarm',
+        soundVolume: alarm.soundVolume ?? 100,
+        vibrationStrength: alarm.vibrationStrength ?? 100,
     };
 }
 

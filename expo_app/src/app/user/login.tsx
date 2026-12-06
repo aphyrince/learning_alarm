@@ -1,4 +1,5 @@
 import ConFirmButton from '@/features/user/components/ConFirmButton';
+import SocialLoginButtons from '@/features/user/components/SocialLoginButtons';
 import InputCard from '@/features/user/components/InputCard';
 import { useLogin } from '@/features/user/hooks/useLogin';
 import PageHeader from '@/shared/PageHeader';
@@ -63,6 +64,8 @@ export default function LoginScreen() {
                         <Text className='text-foreground-secondary'>계정 찾기 준비 중</Text>
                     </TouchableOpacity>
                 </View>
+
+                <SocialLoginButtons onSuccess={() => router.back()} />
             </View>
         </PageLayout>
     );

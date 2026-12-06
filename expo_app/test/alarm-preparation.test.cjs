@@ -123,6 +123,115 @@ test('a prepare failure is recorded once and survives until the entry is replace
     assert.equal(store.getState().pendingQuestionSyncByUser.u[alarm.id].failure, 'error');
 });
 
+test('12-hour wheel values convert to and from 24-hour time', () => {
+    const time = loadUtil('time');
+    assert.deepEqual([time.to12Hour(0), time.to12Hour(12), time.to12Hour(13), time.to12Hour(23)].map((v) => `${v.period}${v.hour}`),
+        ['오전12', '오후12', '오후1', '오후11']);
+    for (let hour = 0; hour < 24; hour++) {
+        const { period, hour: h12 } = time.to12Hour(hour);
+        assert.equal(time.from12Hour(period, h12), hour);
+    }
+});
+
+test('alarms can be moved one step at a time and sorted by time', () => {
+    const store = loadStore();
+    const add = (time) => store.getState().addAlarm('u', { ...base, time, prepareTiming: 'none' }).id;
+    const [late, early, mid] = [add('20:00'), add('06:00'), add('12:00')];
+    const order = () => Array.from(store.getState().alarmsByUser.u, (alarm) => alarm.id);
+
+    store.getState().moveAlarm('u', late, -1);
+    assert.deepEqual(order(), [late, early, mid]);
+    store.getState().moveAlarm('u', late, 1);
+    assert.deepEqual(order(), [early, late, mid]);
+    store.getState().moveAlarm('u', mid, 1);
+    assert.deepEqual(order(), [early, late, mid]);
+    store.getState().sortAlarmsByTime('u');
+    assert.deepEqual(order(), [early, mid, late]);
+});
+
+test('re-enabling an alarm with unchanged settings can reuse the held question', () => {
+    const store = loadStore();
+    const alarm = store.getState().addAlarm('u', alarmAt(5, { prepareTiming: 'after_solve' }));
+    const pendingOf = () => store.getState().pendingQuestionSyncByUser.u[alarm.id];
+    const current = () => store.getState().alarmsByUser.u[0];
+
+    store.getState().toggleAlarm('u', alarm.id);
+    assert.equal(pendingOf().action, 'cancel');
+    assert.equal(pendingOf().reason, 'disabled');
+    store.getState().markHeldPreparation('u', alarm.id, utils.settingsKeyOf(current()));
+    assert.equal(store.getState().heldPreparationByUser.u[alarm.id], utils.settingsKeyOf(current()));
+
+    store.getState().toggleAlarm('u', alarm.id, { resumeHeld: true });
+    assert.equal(pendingOf().action, 'resume');
+    assert.equal(pendingOf().alarm.id, alarm.id);
+    assert.equal(store.getState().heldPreparationByUser.u[alarm.id], undefined);
+
+    // 새 문제를 고르면 일반 준비 요청이 된다.
+    store.getState().toggleAlarm('u', alarm.id);
+    store.getState().markHeldPreparation('u', alarm.id, utils.settingsKeyOf(current()));
+    store.getState().toggleAlarm('u', alarm.id);
+    assert.equal(pendingOf().action, 'prepare');
+});
+
+test('changing the topic, difficulty or custom difficulty makes the held key stale', () => {
+    const store = loadStore();
+    const alarm = store.getState().addAlarm('u', alarmAt(5, { prepareTiming: 'none', difficulty: '커스텀', customDifficulty: '쉬운 편' }));
+    const current = () => store.getState().alarmsByUser.u[0];
+    store.getState().markHeldPreparation('u', alarm.id, utils.settingsKeyOf(current()));
+
+    store.getState().updateAlarm('u', alarm.id, { customDifficulty: '어려운 편' });
+    assert.equal(store.getState().pendingQuestionSyncByUser.u[alarm.id].reason, 'settings_changed');
+    assert.equal(store.getState().heldPreparationByUser.u[alarm.id], undefined);
+    assert.notEqual(utils.settingsKeyOf(current()), utils.settingsKeyOf({ ...current(), customDifficulty: '쉬운 편' }));
+    // 커스텀이 아니면 남아 있는 설명은 설정에 영향을 주지 않는다.
+    assert.equal(
+        utils.settingsKeyOf({ ...current(), difficulty: '보통', customDifficulty: 'a' }),
+        utils.settingsKeyOf({ ...current(), difficulty: '보통', customDifficulty: 'b' }),
+    );
+});
+
+test('sync resumes a held question without paying again and falls back to a new preparation', async () => {
+    const code = compile('hooks/useAlarmNotificationSync.ts');
+    for (const resumed of [true, false]) {
+        const calls = [];
+        const alarm = { ...base, id: 'a', userId: 'user', time: '07:00' };
+        const state = {
+            alarmsByUser: { user: [alarm] },
+            pendingQuestionSyncByUser: { user: { a: { requestId: 'r', action: 'resume', alarm } } },
+            clearQuestionSync: () => calls.push('clear'),
+            retryQuestionSync() {}, failQuestionSync() {}, enqueueDuePreparations() {},
+        };
+        const useAlarmStore = (selector) => selector(state);
+        useAlarmStore.getState = () => state;
+        const dependencies = {
+            react: { useEffect: (fn) => { fn(); }, useRef: (value) => ({ current: value }), useState: (value) => [value, () => {}] },
+            'react-native': { Alert: { alert() {} }, AppState: { addEventListener: () => ({ remove() {} }) }, Linking: {}, Platform: { OS: 'ios' } },
+            '../../../../modules/alarm-module/src': { usesNativeAlarm: () => false },
+            '@/features/user/hooks/useUser': { useUser: () => ({ data: { id: 'user' }, isPending: false }) },
+            '@/features/settings/hooks/useSettingStore': { useSettingStore: (selector) => selector({ notificationsEnabled: true }) },
+            './useAlarmStore': { useAlarmStore, selectPendingQuestionSync: (item, userId) => item.pendingQuestionSyncByUser[userId] },
+            './useAlarmStoreHydrated': { useAlarmStoreHydrated: () => true },
+            '../utils/preparation': utils,
+            '@/lib/api/request': { ApiError: class ApiError extends Error {} },
+            '@/features/user/api/session/session': { readSession: async () => null, withSessionLock: async (fn) => fn() },
+            '@/features/question/api/recommendations': {
+                resumeQuestionPreparation: async () => { calls.push('resume'); return { resumed }; },
+                queueQuestionPreparation: async () => { calls.push('prepare'); return { status: 'ready' }; },
+                cancelQuestionPreparation: async () => ({ cancelled: true }),
+            },
+            '../notifications/scheduler': { setupNotifications: async () => {}, ensureNotificationPermission: async () => false },
+        };
+        const module = { exports: {} };
+        vm.runInNewContext(code, {
+            module, exports: module.exports, console: { error() {} }, setInterval: () => 0, clearInterval() {},
+            require: (name) => dependencies[name] ?? (() => { throw new Error(`Unexpected dependency ${name}`); })(),
+        });
+        module.exports.useAlarmNotificationSync();
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(calls, resumed ? ['resume', 'clear'] : ['resume', 'prepare', 'clear']);
+    }
+});
+
 test('alarm card badge reflects local and server preparation state', () => {
     const { describePreparation } = run('hooks/useAlarmPreparation.ts', (name) => {
         if (name === '../utils/preparation') return utils;
