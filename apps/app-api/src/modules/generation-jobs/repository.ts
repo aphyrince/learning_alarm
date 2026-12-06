@@ -8,6 +8,7 @@ import {
     questions,
 } from '../../db/schema/questions.js';
 import type { QuestionResponse } from '../questions/schemas.js';
+import { isSimilarQuestion, readQuestionHistory } from '../questions/question-history.js';
 import type { AiGenerationRequest, AiGenerationResult } from './ai-client.js';
 
 export interface NewGenerationJob {
@@ -289,8 +290,22 @@ export function createGenerationJobRepository(db: AppDatabase) {
             });
         },
 
-        async complete(jobId: string, result: AiGenerationResult, now: Date): Promise<void> {
-            await db.transaction(async (tx) => {
+        async recentQuestions(userId: string, prompt: string): Promise<string[]> {
+            const history = await readQuestionHistory(db, userId);
+            return history
+                .filter((item) => item.prompt === prompt && item.question.length <= 300)
+                .slice(0, 50)
+                .map((item) => item.question);
+        },
+
+        async complete(jobId: string, result: AiGenerationResult, now: Date): Promise<boolean> {
+            return db.transaction(async (tx) => {
+                const [owner] = await tx.select({ userId: questionGenerationJobs.userId })
+                    .from(questionGenerationJobs)
+                    .where(eq(questionGenerationJobs.id, jobId))
+                    .limit(1);
+                if (!owner) throw new Error('Question generation job was not found.');
+                await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${owner.userId}, 0))`);
                 const [job] = await tx
                     .select({
                         userId: questionGenerationJobs.userId,
@@ -307,6 +322,14 @@ export function createGenerationJobRepository(db: AppDatabase) {
                     .for('update');
                 if (!job) throw new Error('Question generation job is not running.');
 
+                const history = await readQuestionHistory(tx, job.userId);
+                if (history.some((item) => isSimilarQuestion(item.question, result.question.question))) {
+                    await tx.update(questionGenerationJobs)
+                        .set({ status: 'failed', failureCode: 'DUPLICATE_QUESTION', updatedAt: now,
+                            providerUsage: { generationAttempts: result.generationAttempts, providers: result.providerUsage } })
+                        .where(eq(questionGenerationJobs.id, jobId));
+                    return false;
+                }
                 const [question] = await tx
                     .insert(questions)
                     .values({
@@ -362,6 +385,7 @@ export function createGenerationJobRepository(db: AppDatabase) {
                     .where(eq(questionGenerationJobs.id, jobId))
                     .returning({ id: questionGenerationJobs.id });
                 if (!updated) throw new Error('Question generation job update failed.');
+                return true;
             });
         },
 

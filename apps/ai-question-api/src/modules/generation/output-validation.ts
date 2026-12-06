@@ -15,6 +15,33 @@ type ValidationResult<T> =
     | { success: true; value: T }
     | { success: false; failure: ValidationFailure };
 
+export function isSimilarQuestion(question: string, previous: string): boolean {
+    const normalize = (value: string) =>
+        value.normalize('NFKC').toLowerCase().replace(/[\s.,!?'"“”‘’。？！,，]+/gu, '');
+    const left = normalize(question);
+    const right = normalize(previous);
+    if (left === right) return true;
+    if (left.length < 20 || right.length < 20) return false;
+    if (Math.min(left.length, right.length) / Math.max(left.length, right.length) < 0.9) {
+        return false;
+    }
+    const pairs = (value: string) => {
+        const counts = new Map<string, number>();
+        for (let i = 0; i < value.length - 1; i += 1) {
+            const pair = value.slice(i, i + 2);
+            counts.set(pair, (counts.get(pair) ?? 0) + 1);
+        }
+        return counts;
+    };
+    const leftPairs = pairs(left);
+    const rightPairs = pairs(right);
+    let common = 0;
+    for (const [pair, count] of leftPairs) {
+        common += Math.min(count, rightPairs.get(pair) ?? 0);
+    }
+    return (2 * common) / (left.length + right.length - 2) >= 0.92;
+}
+
 function parse<T>(content: string, schema: z.ZodType<T>): ValidationResult<T> {
     let value: unknown;
     try {

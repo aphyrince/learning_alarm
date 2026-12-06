@@ -8,6 +8,7 @@ import { QuestionGenerationPipeline } from '../dist/modules/generation/pipeline.
 import { createMockProvider } from '../dist/modules/providers/mock.js';
 import { ProviderError } from '../dist/modules/providers/provider.js';
 import { validateQuestion, validateReview } from '../dist/modules/generation/output-validation.js';
+import { userPrompt } from '../dist/modules/providers/prompt.js';
 
 const request = {
     jobId: randomUUID(),
@@ -91,6 +92,58 @@ test('pipeline returns only schema-valid questions after two passing reviews', a
     assert.equal(result.generationAttempts, 1);
     assert.equal(result.providerUsage.filter((entry) => entry.role === 'validator').length, 2);
     assert.equal(result.providerUsage.reduce((sum, entry) => sum + entry.inputTokens + entry.outputTokens, 0), 0);
+});
+
+test('recent duplicates are regenerated before review within the existing attempt limit', async () => {
+    let generated = 0;
+    let reviewed = 0;
+    const feedbackSeen = [];
+    const generator = {
+        ...makeValidator('openai'),
+        async generate(_input, _signal, feedback) {
+            feedbackSeen.push(feedback);
+            generated += 1;
+            return providerResult(generated === 1
+                ? { ...question, question: 'Choose a synonym for brief!' }
+                : { ...question, question: 'Choose an antonym for brief.' });
+        },
+    };
+    const validators = ['anthropic', 'gemini'].map((name) => ({
+        ...makeValidator(name),
+        async complete() {
+            reviewed += 1;
+            return providerResult(review);
+        },
+    }));
+    const result = await makePipeline({ generator, validators }).generate({
+        ...request, excludedQuestions: [question.question],
+    });
+    assert.equal(result.generationAttempts, 2);
+    assert.equal(reviewed, 2);
+    assert.match(feedbackSeen[1][0], /duplicate_question/);
+    assert.equal(result.question.question, 'Choose an antonym for brief.');
+});
+
+test('history comparisons do not send more than five questions to the model', () => {
+    const excludedQuestions = Array.from({ length: 10 }, (_, i) => `Previous question ${i}?`);
+    const prompt = JSON.parse(userPrompt({ ...request, excludedQuestions }));
+    assert.deepEqual(prompt.excludedQuestions, excludedQuestions.slice(0, 5));
+});
+
+test('repeated duplicates fail without spending tokens on reviewers', async () => {
+    let reviewed = 0;
+    const generator = {
+        ...makeValidator('openai'),
+        async generate() { return providerResult(question); },
+    };
+    const validators = ['anthropic', 'gemini'].map((name) => ({
+        ...makeValidator(name),
+        async complete() { reviewed += 1; return providerResult(review); },
+    }));
+    await assert.rejects(makePipeline({ generator, validators }).generate({
+        ...request, excludedQuestions: [question.question],
+    }), { code: 'QUESTION_VALIDATION_FAILED' });
+    assert.equal(reviewed, 0);
 });
 
 test('configured mock service executes the complete validation pipeline without API keys', async () => {

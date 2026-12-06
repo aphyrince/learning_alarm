@@ -90,6 +90,7 @@ export function createGenerationJobService(options: GenerationJobServiceOptions)
             );
             if (!job) return null;
 
+            const excludedQuestions = await options.repository.recentQuestions(job.userId, job.studyPrompt);
             let result: AiGenerationResult;
             try {
                 result = await options.aiClient.generate({
@@ -97,6 +98,7 @@ export function createGenerationJobService(options: GenerationJobServiceOptions)
                     requestId: job.requestId,
                     studyPrompt: job.studyPrompt,
                     difficulty: job.difficulty,
+                    ...(excludedQuestions.length ? { excludedQuestions } : {}),
                     ...(job.customDifficulty === undefined
                         ? {}
                         : { customDifficulty: job.customDifficulty }),
@@ -116,7 +118,8 @@ export function createGenerationJobService(options: GenerationJobServiceOptions)
                 return { jobId: job.id, status: 'failed', failureCode };
             }
 
-            await options.repository.complete(job.id, result, now());
+            const completed = await options.repository.complete(job.id, result, now());
+            if (!completed) return { jobId: job.id, status: 'failed', failureCode: 'DUPLICATE_QUESTION' };
             return { jobId: job.id, status: 'succeeded' };
         },
     };

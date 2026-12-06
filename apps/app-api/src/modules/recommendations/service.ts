@@ -20,7 +20,8 @@ export function createRecommendationService(options: {
                 .digest('hex');
             const existing = await options.repository.findByRequest(userId, requestId, hash);
             if (existing) return { recommendation: existing, created: false };
-            const tags = await options.aiClient.tags(topic);
+            const tags = await options.repository.findCachedTags(userId, hash)
+                ?? await options.aiClient.tags(topic);
             let level = levels.findIndex((value) => value === topic.difficulty);
             if (level >= 0) {
                 const results = await options.repository.recentResults(userId, tags);

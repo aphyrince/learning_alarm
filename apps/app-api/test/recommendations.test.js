@@ -147,6 +147,64 @@ test('concurrent different requests cannot deliver the same question twice', asy
     assert.equal((await client.query('select count(*)::int as n from question_recommendations where question_id = $1', [questionId])).rows[0].n, 1);
 });
 
+test('duplicate question content is excluded and a repeated generated question fails closed', async (t) => {
+    const { client, db, service } = await setup(t);
+    await insertQuestion(client, null);
+    await insertQuestion(client, null);
+    const first = await service.create(userId, input());
+    assert.equal(first.recommendation.status, 'ready');
+    const second = await service.create(userId, input());
+    assert.equal(second.recommendation.status, 'queued');
+    let generationInput;
+    const jobs = createGenerationJobService({
+        repository: createGenerationJobRepository(db),
+        jobTtlHours: 24,
+        aiClient: { async generate(job) {
+            generationInput = job;
+            return {
+                question: {
+                    topic: '자료구조', prompt: job.studyPrompt, question: '스택 삭제 순서는!',
+                    selections: ['LIFO', 'FIFO'], answer: 'LIFO',
+                    explanation: '후입선출입니다.', difficulty: job.difficulty,
+                },
+                generationAttempts: 1, providerUsage: [],
+            };
+        } },
+    });
+    assert.deepEqual(await jobs.processNext(), {
+        jobId: second.recommendation.jobId, status: 'failed', failureCode: 'DUPLICATE_QUESTION',
+    });
+    assert.deepEqual(generationInput.excludedQuestions, ['스택 삭제 순서는?']);
+    assert.equal((await service.get(userId, second.recommendation.recommendationId)).status, 'failed');
+    assert.equal((await client.query('select count(*)::int as n from questions')).rows[0].n, 2);
+});
+
+test('identical request settings reuse user-scoped tags without another AI classification', async (t) => {
+    const { db } = await setup(t);
+    let tagCalls = 0;
+    const service = createRecommendationService({
+        repository: createRecommendationRepository(db), jobTtlHours: 24,
+        aiClient: {
+            async tags() { tagCalls += 1; return ['stack']; },
+            async match(_topic, candidates) { return candidates[0]?.id ?? null; },
+        },
+    });
+    await service.create(userId, input());
+    await service.create(userId, input());
+    assert.equal(tagCalls, 1);
+    await service.create(userId, { ...input(), difficulty: '쉬움' });
+    await service.create(otherId, input());
+    assert.equal(tagCalls, 3);
+});
+
+test('text comparison catches close duplicates without conflating arithmetic operators', async () => {
+    const { isSimilarQuestion } = await import('../dist/modules/questions/question-history.js');
+    assert.equal(isSimilarQuestion('스택에서 데이터를 삭제하는 순서는 무엇인가요?', '스택에서 데이터를 삭제하는 순서는 무엇인가요!'), true);
+    assert.equal(isSimilarQuestion('What is the result of multiplying the number 100 by 2?', 'What is the result of multiplying the number 101 by 2?'), true);
+    assert.equal(isSimilarQuestion('1 + 1 = ?', '1 - 1 = ?'), false);
+    assert.equal(isSimilarQuestion('스택의 삽입 순서는?', '큐의 삭제 순서는?'), false);
+});
+
 test('analysis failure does not create a recommendation or generation job', async (t) => {
     const { client, db } = await setup(t);
     const service = createRecommendationService({

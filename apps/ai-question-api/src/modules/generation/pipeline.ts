@@ -11,7 +11,7 @@ import {
     type GenerateQuestionRequest,
     type GeneratedQuestion,
 } from './schemas.js';
-import { validateQuestion, validateReview, type ValidationFailure } from './output-validation.js';
+import { isSimilarQuestion, validateQuestion, validateReview, type ValidationFailure } from './output-validation.js';
 import { createReviewPrompts, isPassingReview, type QuestionReview } from './validation.js';
 
 export type GenerationDiagnostic =
@@ -303,6 +303,12 @@ export class QuestionGenerationPipeline {
                     continue;
                 }
                 const question = questionResult.value;
+                if (input.excludedQuestions?.some(
+                    (previous) => isSimilarQuestion(previous, question.question),
+                )) {
+                    feedback = ['duplicate_question: choose a different concept or application'];
+                    continue;
+                }
 
                 const validations = await Promise.allSettled(
                     this.options.validators.map(async (provider) => {

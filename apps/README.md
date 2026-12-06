@@ -135,6 +135,21 @@ alarm's preparation and `DELETE` cancels an unused preparation. The legacy free
 recommendation and generation-job creation routes are disabled by the deployed
 App API.
 
+Recommendations reuse visible, previously unseen questions when possible. The App
+API reuses previously classified tags for the same user's identical request
+settings, avoiding another classification call. It also excludes exact and highly
+similar question text from the user's history,
+including generated, recommended, attempted, and alarm-session questions. Before
+generation it sends up to 50 recent questions for the same prompt (up to 300
+characters each) to the AI service for local comparison, but only five to the
+generator. Exact and highly similar repeats among those are rejected before the
+two reviews, within the existing generation attempt and token limits.
+The App API checks the final result against the full user history under a
+per-user lock; a duplicate fails the job and follows the normal preparation refund
+flow. This local text comparison does not guarantee detection of paraphrases or
+semantic duplicates. Different users' private questions are never used as history
+or recommendation candidates.
+
 `0008_dear_bloodaxe.sql` adds the preparation ledger and settings snapshot.
 Local alarm configuration remains device-stored; therefore offline edits and
 deletions cannot be synchronized/refunded until the client reconnects. Failed

@@ -5,6 +5,7 @@ import { questionAttempts, questionGenerationJobs, questionRecommendations, ques
 import { HttpError } from '../../lib/http-error.js';
 import type { RecommendationInput, RecommendationResponse } from './schemas.js';
 import type { Candidate } from './ai-client.js';
+import { isSimilarQuestion, readQuestionHistory } from '../questions/question-history.js';
 
 export function createRecommendationRepository(db: AppDatabase) {
     async function read(userId: string, recommendationId: string): Promise<RecommendationResponse | null> {
@@ -69,22 +70,47 @@ export function createRecommendationRepository(db: AppDatabase) {
             }
             return read(userId, existing.id);
         },
-        async candidates(userId: string, input: RecommendationInput, tags: string[]): Promise<Candidate[]> {
-            return db.selectDistinct({
-                id: questions.id, prompt: questions.prompt, question: questions.question,
-                selections: questions.selections, customDifficulty: questions.customDifficulty,
-            })
-                .from(questions)
-                .innerJoin(questionTags, eq(questionTags.questionId, questions.id))
+        async findCachedTags(userId: string, requestHash: string): Promise<string[] | null> {
+            const [row] = await db.select({ tags: questionRecommendations.tags })
+                .from(questionRecommendations)
                 .where(and(
-                    isNull(questions.deletedAt),
-                    or(isNull(questions.ownerUserId), eq(questions.ownerUserId, userId)),
-                    eq(questions.difficulty, input.difficulty),
-                    inArray(questionTags.tag, tags),
-                    notExists(db.select({ id: questionRecommendations.id }).from(questionRecommendations).where(
-                        and(eq(questionRecommendations.userId, userId), eq(questionRecommendations.questionId, questions.id)),
-                    )),
-                )).orderBy(asc(questions.id)).limit(20);
+                    eq(questionRecommendations.userId, userId),
+                    eq(questionRecommendations.requestHash, requestHash),
+                ))
+                .orderBy(desc(questionRecommendations.createdAt), desc(questionRecommendations.id))
+                .limit(1);
+            return row?.tags ?? null;
+        },
+        async candidates(userId: string, input: RecommendationInput, tags: string[]): Promise<Candidate[]> {
+            const history = await readQuestionHistory(db, userId);
+            const candidates: Candidate[] = [];
+            let lastId: string | undefined;
+            while (candidates.length < 20) {
+                const page = await db.selectDistinct({
+                    id: questions.id, prompt: questions.prompt, question: questions.question,
+                    selections: questions.selections, customDifficulty: questions.customDifficulty,
+                })
+                    .from(questions)
+                    .innerJoin(questionTags, eq(questionTags.questionId, questions.id))
+                    .where(and(
+                        isNull(questions.deletedAt),
+                        or(isNull(questions.ownerUserId), eq(questions.ownerUserId, userId)),
+                        eq(questions.difficulty, input.difficulty),
+                        inArray(questionTags.tag, tags),
+                        lastId === undefined ? undefined : sql`${questions.id} > ${lastId}`,
+                        notExists(db.select({ id: questionRecommendations.id }).from(questionRecommendations).where(
+                            and(eq(questionRecommendations.userId, userId), eq(questionRecommendations.questionId, questions.id)),
+                        )),
+                    )).orderBy(asc(questions.id)).limit(20);
+                for (const candidate of page) {
+                    if (!history.some((item) => isSimilarQuestion(item.question, candidate.question))) {
+                        candidates.push(candidate);
+                    }
+                }
+                if (page.length < 20) break;
+                lastId = page[page.length - 1]!.id;
+            }
+            return candidates.slice(0, 20);
         },
         async recentResults(userId: string, tags: string[]): Promise<boolean[]> {
             const first = db.selectDistinctOn([questionAttempts.questionId], {
@@ -121,7 +147,7 @@ export function createRecommendationRepository(db: AppDatabase) {
                 }
                 let availableId: string | null = null;
                 if (selectedId) {
-                    const [available] = await tx.select({ id: questions.id }).from(questions).where(and(
+                    const [available] = await tx.select({ id: questions.id, question: questions.question }).from(questions).where(and(
                         eq(questions.id, selectedId), isNull(questions.deletedAt),
                         or(isNull(questions.ownerUserId), eq(questions.ownerUserId, userId)),
                         eq(questions.difficulty, selectedDifficulty),
@@ -131,6 +157,8 @@ export function createRecommendationRepository(db: AppDatabase) {
                             .where(and(eq(questionRecommendations.userId, userId), eq(questionRecommendations.questionId, questions.id)))),
                     )).limit(1);
                     if (!available) return null;
+                    const history = await readQuestionHistory(tx, userId);
+                    if (history.some((item) => isSimilarQuestion(item.question, available.question))) return null;
                     availableId = available.id;
                 }
                 const id = randomUUID();

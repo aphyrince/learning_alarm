@@ -9,6 +9,7 @@ export const generateQuestionRequestSchema = z
         studyPrompt: z.string().trim().min(1).max(50),
         difficulty: difficultySchema,
         customDifficulty: z.string().trim().min(1).max(200).optional(),
+        excludedQuestions: z.array(z.string().trim().min(1).max(300)).max(50).optional(),
     })
     .strict()
     .refine((value) => (value.difficulty === '커스텀') === (value.customDifficulty !== undefined), {

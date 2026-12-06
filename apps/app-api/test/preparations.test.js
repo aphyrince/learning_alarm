@@ -34,7 +34,7 @@ async function setup(t, balance = 2) {
     await client.query("insert into question_tags (question_id, tag) values ($1, 'stack')", [questionId]);
     const secondQuestionId = randomUUID();
     await client.query(`insert into questions (id, owner_user_id, topic, prompt, question, selections, answer, explanation, difficulty)
-        values ($1, $2, '자료구조', '스택', '스택은 어떤 순서인가?', '["LIFO","FIFO"]', 'LIFO', '후입선출', '보통')`,
+        values ($1, $2, '자료구조', '스택', '스택 자료구조의 특징은 무엇인가?', '["LIFO","FIFO"]', 'LIFO', '후입선출', '보통')`,
     [secondQuestionId, userId]);
     await client.query("insert into question_tags (question_id, tag) values ($1, 'stack')", [secondQuestionId]);
     const db = drizzle(client);
@@ -271,6 +271,34 @@ test('queued AI generation becomes a ready paid preparation and worker failure r
                 generationAttempts: 1, providerUsage: [],
             };
         } },
+    });
+
+    test('duplicate generation fails a preparation and refunds its charges', async (t) => {
+        const { client, userId, service } = await setup(t, 6);
+        const first = await service.create(userId, request());
+        assert.equal(first.status, 'ready');
+        await client.query('delete from question_tags');
+        const nextInput = request();
+        const pending = await service.create(userId, nextInput);
+        assert.equal(pending.status, 'pending');
+        const worker = createGenerationJobService({
+            repository: createGenerationJobRepository(drizzle(client)),
+            jobTtlHours: 24,
+            aiClient: { async generate(job) {
+                return {
+                    question: {
+                        topic: '자료구조', prompt: job.studyPrompt,
+                        question: first.recommendation.question.question,
+                        selections: ['LIFO', 'FIFO'], answer: 'LIFO', explanation: '후입선출입니다.',
+                        difficulty: job.difficulty,
+                    },
+                    generationAttempts: 1, providerUsage: [],
+                };
+            } },
+        });
+        assert.equal((await worker.processNext()).failureCode, 'DUPLICATE_QUESTION');
+        assert.equal((await service.get(userId, nextInput.localAlarmId)).status, 'failed');
+        assert.equal(await balance(client), 4);
     });
 
     const firstInput = request();

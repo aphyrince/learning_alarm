@@ -95,6 +95,9 @@ function createMemoryRepository() {
                 difficulty: job.difficulty,
             };
         },
+        async recentQuestions() {
+            return [];
+        },
         async complete(jobId, result, completedAt) {
             const job = jobs.get(jobId);
             assert.equal(job.status, 'running');
@@ -110,6 +113,7 @@ function createMemoryRepository() {
                 createdAt: completedAt,
             };
             job.updatedAt = completedAt;
+            return true;
         },
         async fail(jobId, failureCode, failedAt) {
             const job = jobs.get(jobId);
