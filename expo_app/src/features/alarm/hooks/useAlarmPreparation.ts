@@ -1,6 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { freshQuery } from '@/lib/storage/freshQuery';
-import { getQuestionPreparation, preparationKeys, type QuestionPreparation } from '@/features/question/api/recommendations';
+import {
+    getQuestionPreparation,
+    preparationKeys,
+    type QuestionPreparation,
+} from '@/features/question/api/recommendations';
 import type Alarm from '../types/Alarm';
 import { prepareHoursOf, prepareTimingOf, settingsKeyOf } from '../utils/preparation';
 import { useAlarmStore, type PendingQuestionSync } from './useAlarmStore';
@@ -24,7 +28,8 @@ export function describePreparation(
         if (pending.failure === 'balance') {
             return { label: '준비 실패', detail: '코인이 부족해요', tone: 'danger' };
         }
-        if (pending.failure) return { label: '준비 실패', detail: '다시 시도할게요', tone: 'danger' };
+        if (pending.failure)
+            return { label: '준비 실패', detail: '다시 시도할게요', tone: 'danger' };
         return { label: '준비 중', tone: 'progress' };
     }
     // 정리하려고 대기 중인 이전 준비는 아직 서버에 남아 있어도 현재 상태가 아니다.
@@ -40,20 +45,25 @@ export function describePreparation(
     }
     return {
         label: '준비 예정',
-        detail: timing === 'before_alarm' ? `알람 ${prepareHoursOf(alarm)}시간 전` : '문제 풀이 직후',
+        detail:
+            timing === 'before_alarm' ? `알람 ${prepareHoursOf(alarm)}시간 전` : '문제 풀이 직후',
         tone: 'muted',
     };
 }
 
 export function useAlarmPreparation(alarm: Alarm) {
-    const pending = useAlarmStore((state) => state.pendingQuestionSyncByUser[alarm.userId]?.[alarm.id]);
+    const pending = useAlarmStore(
+        (state) => state.pendingQuestionSyncByUser[alarm.userId]?.[alarm.id],
+    );
     const held = useAlarmStore((state) => state.heldPreparationByUser?.[alarm.userId]?.[alarm.id]);
     const query = useQuery({
         queryKey: preparationKeys.detail(alarm.userId, alarm.id),
         queryFn: () => getQuestionPreparation(alarm.id),
         enabled: alarm.isEnabled,
         refetchInterval: (current) =>
-            (pending && pending.action !== 'cancel') || current.state.data?.status === 'pending' ? 3000 : false,
+            (pending && pending.action !== 'cancel') || current.state.data?.status === 'pending'
+                ? 3000
+                : false,
         ...freshQuery,
     });
     // 조회에 실패하면 상태를 단정하지 않고 기기 설정만으로 보여 준다.
@@ -63,8 +73,9 @@ export function useAlarmPreparation(alarm: Alarm) {
         isReady: pending?.action !== 'cancel' && query.data?.status === 'ready',
         // 끄기 전 같은 설정으로 보류된 문제가 있어 다시 쓸 수 있는지
         canResume: !alarm.isEnabled && held !== undefined && held === settingsKeyOf(alarm),
-        refund: query.data?.status === 'ready'
-            ? { requestPrice: query.data.requestPrice, penalty: query.data.penalty }
-            : undefined,
+        refund:
+            query.data?.status === 'ready'
+                ? { requestPrice: query.data.requestPrice, penalty: query.data.penalty }
+                : undefined,
     };
 }

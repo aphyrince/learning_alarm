@@ -9,6 +9,7 @@ import HorizonLine from '@/shared/HorizonLine';
 import { useAlarmPreparation } from '../hooks/useAlarmPreparation';
 import { ChevronDown, ChevronUp } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
+import AlarmPreparationBadge from './AlarmPreparationBadge';
 
 interface Props {
     alarm: Alarm;
@@ -45,7 +46,10 @@ export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props)
                 [
                     { text: '취소', style: 'cancel' },
                     { text: '새 문제 준비', onPress: () => onToggle(alarm.id) },
-                    { text: '이전 문제 사용', onPress: () => onToggle(alarm.id, { resumeHeld: true }) },
+                    {
+                        text: '이전 문제 사용',
+                        onPress: () => onToggle(alarm.id, { resumeHeld: true }),
+                    },
                 ],
             );
             return;
@@ -91,7 +95,10 @@ export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props)
                         {reorder ? (
                             <View className='flex flex-row gap-2'>
                                 <TouchableOpacity
-                                    className={cn('p-2 rounded-full bg-background', !reorder.canMoveUp && 'opacity-30')}
+                                    className={cn(
+                                        'p-2 rounded-full bg-background',
+                                        !reorder.canMoveUp && 'opacity-30',
+                                    )}
                                     disabled={!reorder.canMoveUp}
                                     accessibilityLabel='위로 이동'
                                     onPress={() => reorder.onMove(-1)}
@@ -99,7 +106,10 @@ export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props)
                                     <ChevronUp size={24} color={iconColor} />
                                 </TouchableOpacity>
                                 <TouchableOpacity
-                                    className={cn('p-2 rounded-full bg-background', !reorder.canMoveDown && 'opacity-30')}
+                                    className={cn(
+                                        'p-2 rounded-full bg-background',
+                                        !reorder.canMoveDown && 'opacity-30',
+                                    )}
                                     disabled={!reorder.canMoveDown}
                                     accessibilityLabel='아래로 이동'
                                     onPress={() => reorder.onMove(1)}
@@ -108,10 +118,13 @@ export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props)
                                 </TouchableOpacity>
                             </View>
                         ) : (
-                            <ThemedSwitch
-                                value={alarm.isEnabled}
-                                onValueChange={handleToggle}
-                            />
+                            <View className='flex flex-row items-center gap-4'>
+                                <AlarmPreparationBadge badge={badge} />
+                                <ThemedSwitch
+                                    value={alarm.isEnabled}
+                                    onValueChange={handleToggle}
+                                />
+                            </View>
                         )}
                     </View>
                     {alarm.repeatDays.length === 0 || alarm.repeatDays.length === 7 ? (
@@ -142,30 +155,12 @@ export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props)
             <View className='flex flex-row'>
                 <Text className='flex-1 text-foreground-secondary'>학습 주제 :</Text>
                 <Text className='text-foreground'>
-                    {alarm.studyPrompt} · {alarm.difficulty === '커스텀' && alarm.customDifficulty
+                    {alarm.studyPrompt} ·{' '}
+                    {alarm.difficulty === '커스텀' && alarm.customDifficulty
                         ? `커스텀(${alarm.customDifficulty})`
                         : alarm.difficulty}
                 </Text>
             </View>
-            {badge && (
-                <View className='flex flex-row'>
-                    <Text className='flex-1 text-foreground-secondary'>문제 준비 :</Text>
-                    <Text
-                        className={cn(
-                            'font-bold',
-                            badge.tone === 'success' && 'text-success',
-                            badge.tone === 'danger' && 'text-danger',
-                            badge.tone === 'progress' && 'text-primary',
-                            badge.tone === 'muted' && 'text-foreground-secondary',
-                        )}
-                    >
-                        {badge.label}
-                        {badge.detail && (
-                            <Text className='font-normal text-foreground-secondary'> · {badge.detail}</Text>
-                        )}
-                    </Text>
-                </View>
-            )}
         </TouchableOpacity>
     );
 }
