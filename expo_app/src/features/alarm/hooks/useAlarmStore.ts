@@ -38,6 +38,8 @@ export interface PendingQuestionSync {
     action: 'prepare' | 'cancel' | 'resume';
     reason: 'deleted' | 'disabled' | 'settings_changed';
     alarm?: Alarm;
+    holdExisting?: boolean;
+    heldSettingsKey?: string;
     failure?: QuestionSyncFailure;
 }
 
@@ -149,7 +151,12 @@ export const useAlarmStore = create<AlarmState>()(
                             return {
                                 ...alarms,
                                 ...withSync(state, userId, id, {
-                                    entry: { requestId: randomUUID(), action: 'cancel', reason: 'disabled' },
+                                    entry: {
+                                        requestId: randomUUID(),
+                                        action: 'cancel',
+                                        reason: 'disabled',
+                                        heldSettingsKey: settingsKeyOf(previous),
+                                    },
                                     due: undefined,
                                 }),
                             };
@@ -166,26 +173,43 @@ export const useAlarmStore = create<AlarmState>()(
                     const previous = (state.alarmsByUser[userId] ?? []).find((alarm) => alarm.id === id);
                     if (!previous) return state;
                     const alarm = { ...previous, isEnabled: !previous.isEnabled };
+                    const pending = state.pendingQuestionSyncByUser[userId]?.[id];
                     // 보류된 문제를 쓰기로 했다면 새 문제를 준비하지 않고 이어 쓰도록 요청한다.
                     const resume = alarm.isEnabled && options?.resumeHeld === true;
+                    let syncPlan: { entry: PendingQuestionSync | undefined; due: number | undefined };
+                    if (resume) {
+                        syncPlan = {
+                            entry: { ...prepareEntry(alarm), action: 'resume' },
+                            due: undefined,
+                        };
+                    } else if (alarm.isEnabled) {
+                        syncPlan = planPreparation(alarm, false);
+                        if (
+                            pending?.action === 'cancel' &&
+                            pending.reason === 'disabled' &&
+                            syncPlan.entry
+                        ) {
+                            syncPlan = {
+                                ...syncPlan,
+                                entry: { ...syncPlan.entry, holdExisting: true },
+                            };
+                        }
+                    } else {
+                        syncPlan = {
+                            entry: {
+                                requestId: randomUUID(),
+                                action: 'cancel',
+                                reason: 'disabled',
+                                heldSettingsKey: settingsKeyOf(previous),
+                            },
+                            due: undefined,
+                        };
+                    }
                     return {
                         ...mapUserAlarms(state, userId, (alarms) =>
                             alarms.map((item) => item.id === id ? alarm : item),
                         ),
-                        ...withSync(
-                            state,
-                            userId,
-                            id,
-                            resume
-                                ? { entry: { ...prepareEntry(alarm), action: 'resume' as const }, due: undefined }
-                                : alarm.isEnabled
-                                ? planPreparation(alarm, false)
-                                : {
-                                    entry: { requestId: randomUUID(), action: 'cancel', reason: 'disabled' },
-                                    due: undefined,
-                                },
-                        ),
-                        ...(alarm.isEnabled ? withoutHeld(state, userId, id) : {}),
+                        ...withSync(state, userId, id, syncPlan),
                     };
                 }),
             moveAlarm: (userId, id, offset) =>

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { AppDatabase } from '../../db/client.js';
 import { coinAccounts, coinTransactions } from '../../db/schema/coins.js';
 import { questionRequestPrices } from '../../db/schema/payment-operations.js';
@@ -47,11 +47,11 @@ export function createPreparationPayments(db: AppDatabase) {
                 if (account.balance < total) throw new HttpError(409, 'INSUFFICIENT_BALANCE', 'Insufficient coin balance.');
                 const balanceAfter = account.balance - total;
                 const id = randomUUID();
-                // 같은 알람에 보류 중이던 이전 문제는 새 준비로 대체되므로 더 이상 쓸 수 없다.
                 await tx.update(questionPreparations).set({ status: 'cancelled', updatedAt: new Date() })
                     .where(and(eq(questionPreparations.userId, userId),
                         eq(questionPreparations.localAlarmId, input.localAlarmId),
-                        eq(questionPreparations.status, 'held')));
+                        eq(questionPreparations.status, 'held'),
+                        ne(questionPreparations.requestHash, input.requestHash)));
                 const [preparation] = await tx.insert(questionPreparations).values({
                     id, userId, ...input, requestPrice: price.price, penalty: price.penalty,
                 }).returning();

@@ -79,7 +79,12 @@ export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props)
         <TouchableOpacity
             className={cn('bg-surface p-4 gap-4 rounded-2xl', !alarm.isEnabled && 'opacity-60')}
             disabled={reorder !== undefined}
-            onPress={() => router.push({ pathname: '/alarm/[id]', params: { id: alarm.id } })}
+            onPress={() =>
+                router.push({
+                    pathname: '/alarm/[id]',
+                    params: { id: alarm.id, userId: alarm.userId },
+                })
+            }
             onLongPress={confirmRemove}
         >
             <View className='flex flex-row items-center'>

@@ -130,8 +130,8 @@ test('disabling an alarm holds its ready question and re-enabling reuses it with
     assert.equal(await balance(client), 4);
 });
 
-test('held questions are discarded by settings changes, deletion or a replacement preparation', async (t) => {
-    const { client, userId, service } = await setup(t, 8);
+test('held questions remain reusable after a replacement preparation with the same settings', async (t) => {
+    const { client, userId, service, attempts } = await setup(t, 8);
     const input = request();
     await service.create(userId, input);
     await service.cancel(userId, input.localAlarmId, 'disabled');
@@ -140,12 +140,24 @@ test('held questions are discarded by settings changes, deletion or a replacemen
     assert.equal((await service.resume(userId, { ...input, requestId: randomUUID() })).resumed, false);
 
     const again = request(input.localAlarmId);
-    await service.create(userId, again);
+    const held = await service.create(userId, again);
     await service.cancel(userId, input.localAlarmId, 'disabled');
-    await service.create(userId, { ...again, requestId: randomUUID() });
+    const replacement = await service.create(userId, { ...again, requestId: randomUUID() });
     const statuses = (await client.query('select status from question_preparations order by created_at, id')).rows.map((row) => row.status);
-    assert.equal(statuses.filter((status) => status === 'cancelled').length, 2);
-    assert.equal(statuses.includes('held'), false);
+    assert.equal(statuses.filter((status) => status === 'cancelled').length, 1);
+    assert.equal(statuses.filter((status) => status === 'held').length, 1);
+    assert.equal(statuses.includes('ready'), true);
+
+    await attempts.createAttempt(userId, {
+        requestId: randomUUID(),
+        preparationId: replacement.preparationId,
+        questionId: replacement.recommendation.question.id,
+        submittedAnswer: 'LIFO',
+        solveTime: 5,
+    });
+    const resumed = await service.resume(userId, { ...again, requestId: randomUUID() });
+    assert.equal(resumed.resumed, true);
+    assert.equal(resumed.preparation.preparationId, held.preparationId);
     assert.equal(await balance(client), 4);
 });
 

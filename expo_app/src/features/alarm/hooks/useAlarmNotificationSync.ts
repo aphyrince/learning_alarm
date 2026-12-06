@@ -86,8 +86,16 @@ export function useAlarmNotificationSync() {
                     if (pending.action === 'cancel') {
                         const cancelled = await cancelQuestionPreparation(alarmId, pending.reason);
                         const alarm = useAlarmStore.getState().alarmsByUser[userId]?.find((item) => item.id === alarmId);
-                        if (cancelled.held && alarm && !alarm.isEnabled) {
-                            useAlarmStore.getState().markHeldPreparation(userId, alarmId, settingsKeyOf(alarm));
+                        if (
+                            cancelled.held &&
+                            alarm &&
+                            (!pending.heldSettingsKey || pending.heldSettingsKey === settingsKeyOf(alarm))
+                        ) {
+                            useAlarmStore.getState().markHeldPreparation(
+                                userId,
+                                alarmId,
+                                pending.heldSettingsKey ?? settingsKeyOf(alarm),
+                            );
                         }
                     } else if (pending.alarm) {
                         const input = {
@@ -99,6 +107,16 @@ export function useAlarmNotificationSync() {
                             challengePercent: pending.alarm.challengePercent ?? 0,
                         };
                         let prepared: { status: string } | undefined;
+                        if (pending.holdExisting) {
+                            const held = await cancelQuestionPreparation(alarmId, 'disabled');
+                            if (held.held) {
+                                useAlarmStore.getState().markHeldPreparation(
+                                    userId,
+                                    alarmId,
+                                    settingsKeyOf(pending.alarm),
+                                );
+                            }
+                        }
                         // 보류했던 문제를 쓰기로 했다면 먼저 이어 쓰고, 쓸 수 없을 때만 새로 준비한다.
                         if (pending.action === 'resume' && (await resumeQuestionPreparation(input)).resumed) {
                             prepared = { status: 'ready' };
@@ -119,6 +137,9 @@ export function useAlarmNotificationSync() {
                         }
                     }
                     useAlarmStore.getState().clearQuestionSync(userId, alarmId, pending.requestId);
+                    if (pending.action === 'resume') {
+                        useAlarmStore.getState().markHeldPreparation(userId, alarmId, null);
+                    }
                     failedAtResume.current.delete(failureKey);
                     warned.current.delete(`preparation:${alarmId}`);
                 } catch (error) {

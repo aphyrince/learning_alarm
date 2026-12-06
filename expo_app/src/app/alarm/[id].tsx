@@ -4,13 +4,14 @@ import PageHeader from '@/shared/PageHeader';
 import PageLayout from '@/shared/PageLayout';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 import AlarmForm from '@/features/alarm/components/AlarmForm';
-import { useAlarms } from '@/features/alarm/hooks/useAlarms';
+import { useAlarmStore } from '@/features/alarm/hooks/useAlarmStore';
 import type { AlarmInput } from '@/features/alarm/hooks/useAlarmStore';
 
 export default function ModifyAlarmScreen() {
-    const { id } = useLocalSearchParams<{ id: string }>();
-    const { alarms, update, remove } = useAlarms();
-    const alarm = alarms.find((item) => item.id === id);
+    const { id, userId } = useLocalSearchParams<{ id: string; userId: string }>();
+    const alarm = useAlarmStore((state) =>
+        state.alarmsByUser[userId]?.find((item) => item.id === id),
+    );
 
     if (!alarm) {
         return (
@@ -22,7 +23,7 @@ export default function ModifyAlarmScreen() {
     }
 
     const handleSubmit = (input: AlarmInput) => {
-        update(alarm.id, input);
+        useAlarmStore.getState().updateAlarm(alarm.userId, alarm.id, input);
         router.back();
     };
 
@@ -33,7 +34,7 @@ export default function ModifyAlarmScreen() {
                 text: '삭제',
                 style: 'destructive',
                 onPress: () => {
-                    remove(alarm.id);
+                    useAlarmStore.getState().removeAlarm(alarm.userId, alarm.id);
                     router.back();
                 },
             },
