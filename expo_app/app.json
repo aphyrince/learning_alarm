@@ -1,6 +1,6 @@
 {
     "expo": {
-        "name": "learningalarmapp",
+        "name": "공부 알람",
         "slug": "learningalarmapp",
         "version": "1.0.0",
         "orientation": "portrait",
@@ -19,7 +19,7 @@
         "android": {
             "package": "com.ahnjeongho01.learningalarmapp",
             "adaptiveIcon": {
-                "backgroundColor": "#E6F4FE",
+                "backgroundColor": "#ffffff",
                 "foregroundImage": "./assets/images/android-icon-foreground.png",
                 "backgroundImage": "./assets/images/android-icon-background.png",
                 "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -37,7 +37,7 @@
             [
                 "expo-splash-screen",
                 {
-                    "backgroundColor": "#E6F4FE",
+                    "backgroundColor": "#fff",
                     "image": "./assets/images/splash-icon.png",
                     "imageWidth": 280
                 }
