@@ -22,7 +22,7 @@ interface Props {
 export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props) {
     const { period, text } = useMemo(() => formatTime(alarm.time), [alarm.time]);
     const { badge, isReady, canResume, refund } = useAlarmPreparation(alarm);
-    const iconColor = useUnstableNativeVariable('--color-foreground');
+    const iconColor = useUnstableNativeVariable('--color-primary');
 
     const confirmRemove = useCallback(
         () =>
@@ -96,25 +96,25 @@ export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props)
                             <View className='flex flex-row gap-2'>
                                 <TouchableOpacity
                                     className={cn(
-                                        'p-2 rounded-full bg-background',
+                                        'px-2 rounded-full bg-background',
                                         !reorder.canMoveUp && 'opacity-30',
                                     )}
                                     disabled={!reorder.canMoveUp}
                                     accessibilityLabel='위로 이동'
                                     onPress={() => reorder.onMove(-1)}
                                 >
-                                    <ChevronUp size={24} color={iconColor} />
+                                    <ChevronUp size={28} color={iconColor} />
                                 </TouchableOpacity>
                                 <TouchableOpacity
                                     className={cn(
-                                        'p-2 rounded-full bg-background',
+                                        'px-2 rounded-full bg-background',
                                         !reorder.canMoveDown && 'opacity-30',
                                     )}
                                     disabled={!reorder.canMoveDown}
                                     accessibilityLabel='아래로 이동'
                                     onPress={() => reorder.onMove(1)}
                                 >
-                                    <ChevronDown size={24} color={iconColor} />
+                                    <ChevronDown size={28} color={iconColor} />
                                 </TouchableOpacity>
                             </View>
                         ) : (

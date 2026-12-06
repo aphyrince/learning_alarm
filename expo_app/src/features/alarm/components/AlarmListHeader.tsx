@@ -16,7 +16,7 @@ export default function AlarmListHeader() {
                 <View className='flex flex-row justify-end items-center gap-4'>
                     {reordering && (
                         <TouchableOpacity onPress={sortByTime}>
-                            <Text className='text-foreground-secondary'>시간순 정렬</Text>
+                            <Text className='text-primary'>시간순 정렬</Text>
                         </TouchableOpacity>
                     )}
                     <TouchableOpacity onPress={toggleReordering}>
