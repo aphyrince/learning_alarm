@@ -53,7 +53,9 @@ import { createPreparationPayments } from './modules/recommendations/preparation
 import { createPreparationService } from './modules/recommendations/preparations.js';
 import { createNoticeRepository, createNoticeService } from './modules/notices/notices.js';
 
-async function start() {
+const isVercel = Boolean(process.env.VERCEL);
+
+function createServer() {
     const config = loadConfig();
     const database = createDatabase(config);
     const authRepository = createAuthRepository(database.db);
@@ -221,10 +223,18 @@ async function start() {
         ...(config.AI_SERVICE_TOKEN === undefined ? {} : { serviceToken: config.AI_SERVICE_TOKEN }),
         ...(config.CRON_SECRET === undefined ? {} : { cronSecret: config.CRON_SECRET }),
     });
+    app.addHook('onClose', async () => {
+        await database.pool.end();
+    });
+
+    return { app, config, database, generationJobService };
+}
+
+async function start() {
+    const { app, config, database, generationJobService } = createServer();
     let stopLocalWorker: (() => Promise<void>) | undefined;
     app.addHook('onClose', async () => {
         await stopLocalWorker?.();
-        await database.pool.end();
     });
 
     try {
@@ -250,8 +260,14 @@ async function start() {
     }
 }
 
-start().catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : 'Unknown startup error';
-    console.error(message);
-    process.exitCode = 1;
-});
+// Vercel runs the exported Fastify instance itself; a listening server is only for local runs.
+const vercelApp = isVercel ? createServer().app : undefined;
+export default vercelApp;
+
+if (!isVercel) {
+    start().catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : 'Unknown startup error';
+        console.error(message);
+        process.exitCode = 1;
+    });
+}

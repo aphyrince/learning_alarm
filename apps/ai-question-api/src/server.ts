@@ -3,7 +3,7 @@ import { loadConfig } from './config/env.js';
 import { createQuestionGenerationService } from './modules/generation/create-service.js';
 import { createRecommendationAnalysisService } from './modules/generation/recommendation.js';
 
-async function start() {
+function createServer() {
     const config = loadConfig();
     const app = buildApp({
         logLevel: config.LOG_LEVEL,
@@ -13,6 +13,11 @@ async function start() {
             app.log.info({ diagnostic: event }, 'Question generation diagnostic');
         }),
     });
+    return { app, config };
+}
+
+async function start() {
+    const { app, config } = createServer();
 
     try {
         await app.listen({ host: config.HOST, port: config.PORT });
@@ -26,8 +31,15 @@ async function start() {
     }
 }
 
-start().catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : 'Unknown startup error';
-    console.error(message);
-    process.exitCode = 1;
-});
+// Vercel runs the exported Fastify instance itself; a listening server is only for local runs.
+const isVercel = Boolean(process.env.VERCEL);
+const vercelApp = isVercel ? createServer().app : undefined;
+export default vercelApp;
+
+if (!isVercel) {
+    start().catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : 'Unknown startup error';
+        console.error(message);
+        process.exitCode = 1;
+    });
+}

@@ -56,7 +56,7 @@ npm test
 
 Default local address: `http://127.0.0.1:3002`.
 For local inter-server requests, set the same `AI_SERVICE_TOKEN` in both `.env` files.
-The App API also uses a separate `CRON_SECRET` for scheduled worker requests.
+The App API also uses a separate `_SECRET` for scheduled worker requests.
 
 Both servers provide `/health` and `/ready`. App API `/ready` checks PostgreSQL;
 AI Question API readiness checks process availability and does not make billable
@@ -65,41 +65,41 @@ requires keys for all three model providers.
 
 ## Environment variables
 
-| Variable | Required | Default | Description |
-|---|---:|---|---|
-| `NODE_ENV` | No | `development` | One of `development`, `test`, `production`. |
-| `HOST` | No | `127.0.0.1` | Local bind interface. Change for the hosting runtime as appropriate. |
-| `PORT` | No | App API `3001`; AI API `3002` | Listening port; integer from 1 to 65535. |
-| `LOG_LEVEL` | No | `info` | Pino level: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, or `silent`. |
-| `DATABASE_URL` | App API: Yes | None | PostgreSQL connection URL. Use Neon pooled endpoint and `sslmode=require` in deployed environments. |
-| `DATABASE_MAX_CONNECTIONS` | App API: No | `1` | Per-instance PostgreSQL pool size, integer 1–5. Keep low for serverless deployments. |
-| `MOCK_COIN_PURCHASES` | App API: No | `disabled` | Set to `enabled` only on a trusted local development server with a loopback PostgreSQL URL. Credits are fictitious and recorded in the ledger; no store payment occurs. Forbidden outside development and with non-loopback DB URLs. |
-| `LOCAL_QUESTION_WORKER` | App API: No | `disabled` | Set to `enabled` to process local queued generation jobs automatically. Requires development mode, a loopback DB, and `AI_SERVICE_TOKEN`; never enabled for serverless deployments. |
-| `DATABASE_IDLE_TIMEOUT_MS` | App API: No | `10000` | Close idle pool connections after this many milliseconds, integer 1000–60000. |
-| `DATABASE_CONNECT_TIMEOUT_MS` | App API: No | `10000` | Connection timeout in milliseconds, integer 500–30000. |
-| `ALARM_PENALTY_COINS` | App API: No | `100` | Fixed allowed alarm-problem penalty, integer 1–1,000,000. |
-| `QUESTION_CORRECT_REWARD_COINS` | App API: No | `0` | Correct-answer reward, integer 0–1,000,000. Zero disables coin credits pending policy approval. |
-| `SOCIAL_AUTH_MODE` | App API: No | `disabled` | `disabled`, `mock`, or `live`; mock is forbidden in production. |
-| `SOCIAL_AUTH_PROVIDERS` | App API: No | all three | Comma list of `apple`, `google`, `naver` enabled in live mode; credentials are required only for listed providers. |
-| `EMAIL_DELIVERY_MODE` | App API: No | `disabled` | `disabled`, `mock` (logs codes to the server console; forbidden in production) or `resend` (real mail through the Resend HTTP API). |
-| `EMAIL_PROVIDER_API_KEY` | App API: `resend` | None | Resend API key; server secret. |
-| `EMAIL_FROM` | App API: `resend` | None | Sender address on a Resend-verified domain, e.g. `Learning Alarm <noreply@example.com>`. |
-| `APPLE_CLIENT_IDS` | App API: Live social | None | Comma-separated Apple bundle/service client IDs accepted as ID token audiences. |
-| `GOOGLE_CLIENT_IDS` | App API: Live social | None | Comma-separated Google OAuth client IDs accepted as ID token audiences. |
-| `NAVER_CLIENT_ID` | App API: Live social | None | Naver application client ID. |
-| `NAVER_CLIENT_SECRET` | App API: Live social | None | Naver server-only client secret. |
-| `STORE_PURCHASE_MODE` | App API: No | `disabled` | `disabled` (mock/disabled coin purchases), `sandbox` (credits only Apple Sandbox / Google test purchases; forbidden when `NODE_ENV=production`) or `live` (credits only real purchases). Requires at least one store below. |
-| `APPLE_IAP_BUNDLE_ID` | App API: Apple store | None | iOS bundle ID; purchases and notifications for other bundle IDs are rejected. |
-| `APPLE_IAP_APP_ID` | App API: No | None | Numeric App Store app ID; when set, notifications for other apps are ignored. |
-| `GOOGLE_PLAY_PACKAGE_NAME` | App API: Google store | None | Android package name. Set together with the service account. |
-| `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | App API: Google store | None | Service account key JSON (one line) with Play Console access; server secret, never logged. |
-| `GOOGLE_PLAY_RTDN_AUDIENCE` | App API: No | None | Pub/Sub push endpoint URL (OIDC audience) for Google refund notifications. Set together with the next value. |
-| `GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT` | App API: No | None | Service account email the push subscription uses to sign its OIDC token. |
-| `AI_SERVICE_TOKEN` | Both APIs: Production | None | Shared server-to-server bearer secret, at least 32 characters. Set the same value in both deployments; never expose to Expo. |
-| `CRON_SECRET` | App API: Production | None | Separate Vercel Cron bearer secret, at least 32 characters. Vercel sends it as `Authorization: Bearer ...`. |
-| `AI_QUESTION_API_URL` | App API: No | `http://127.0.0.1:3002` | AI Question API base URL used by the App API worker. |
-| `AI_QUESTION_API_TIMEOUT_MS` | App API: No | `120000` | App-to-AI request deadline in milliseconds, integer 1000–160000. |
-| `QUESTION_GENERATION_JOB_TTL_HOURS` | App API: No | `24` | Lifetime for queued generation jobs, integer 1–168. Expired and stale jobs fail instead of retrying to avoid duplicate provider charges. |
+| Variable                            |              Required | Default                       | Description                                                                                                                                                                                                                          |
+| ----------------------------------- | --------------------: | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `NODE_ENV`                          |                    No | `development`                 | One of `development`, `test`, `production`.                                                                                                                                                                                          |
+| `HOST`                              |                    No | `127.0.0.1`                   | Local bind interface. Change for the hosting runtime as appropriate.                                                                                                                                                                 |
+| `PORT`                              |                    No | App API `3001`; AI API `3002` | Listening port; integer from 1 to 65535.                                                                                                                                                                                             |
+| `LOG_LEVEL`                         |                    No | `info`                        | Pino level: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, or `silent`.                                                                                                                                                         |
+| `DATABASE_URL`                      |          App API: Yes | None                          | PostgreSQL connection URL. Use Neon pooled endpoint and `sslmode=require` in deployed environments.                                                                                                                                  |
+| `DATABASE_MAX_CONNECTIONS`          |           App API: No | `1`                           | Per-instance PostgreSQL pool size, integer 1–5. Keep low for serverless deployments.                                                                                                                                                 |
+| `MOCK_COIN_PURCHASES`               |           App API: No | `disabled`                    | Set to `enabled` only on a trusted local development server with a loopback PostgreSQL URL. Credits are fictitious and recorded in the ledger; no store payment occurs. Forbidden outside development and with non-loopback DB URLs. |
+| `LOCAL_QUESTION_WORKER`             |           App API: No | `disabled`                    | Set to `enabled` to process local queued generation jobs automatically. Requires development mode, a loopback DB, and `AI_SERVICE_TOKEN`; never enabled for serverless deployments.                                                  |
+| `DATABASE_IDLE_TIMEOUT_MS`          |           App API: No | `10000`                       | Close idle pool connections after this many milliseconds, integer 1000–60000.                                                                                                                                                        |
+| `DATABASE_CONNECT_TIMEOUT_MS`       |           App API: No | `10000`                       | Connection timeout in milliseconds, integer 500–30000.                                                                                                                                                                               |
+| `ALARM_PENALTY_COINS`               |           App API: No | `100`                         | Fixed allowed alarm-problem penalty, integer 1–1,000,000.                                                                                                                                                                            |
+| `QUESTION_CORRECT_REWARD_COINS`     |           App API: No | `0`                           | Correct-answer reward, integer 0–1,000,000. Zero disables coin credits pending policy approval.                                                                                                                                      |
+| `SOCIAL_AUTH_MODE`                  |           App API: No | `disabled`                    | `disabled`, `mock`, or `live`; mock is forbidden in production.                                                                                                                                                                      |
+| `SOCIAL_AUTH_PROVIDERS`             |           App API: No | all three                     | Comma list of `apple`, `google`, `naver` enabled in live mode; credentials are required only for listed providers.                                                                                                                   |
+| `EMAIL_DELIVERY_MODE`               |           App API: No | `disabled`                    | `disabled`, `mock` (logs codes to the server console; forbidden in production) or `resend` (real mail through the Resend HTTP API).                                                                                                  |
+| `EMAIL_PROVIDER_API_KEY`            |     App API: `resend` | None                          | Resend API key; server secret.                                                                                                                                                                                                       |
+| `EMAIL_FROM`                        |     App API: `resend` | None                          | Sender address on a Resend-verified domain, e.g. `Learning Alarm <noreply@example.com>`.                                                                                                                                             |
+| `APPLE_CLIENT_IDS`                  |  App API: Live social | None                          | Comma-separated Apple bundle/service client IDs accepted as ID token audiences.                                                                                                                                                      |
+| `GOOGLE_CLIENT_IDS`                 |  App API: Live social | None                          | Comma-separated Google OAuth client IDs accepted as ID token audiences.                                                                                                                                                              |
+| `NAVER_CLIENT_ID`                   |  App API: Live social | None                          | Naver application client ID.                                                                                                                                                                                                         |
+| `NAVER_CLIENT_SECRET`               |  App API: Live social | None                          | Naver server-only client secret.                                                                                                                                                                                                     |
+| `STORE_PURCHASE_MODE`               |           App API: No | `disabled`                    | `disabled` (mock/disabled coin purchases), `sandbox` (credits only Apple Sandbox / Google test purchases; forbidden when `NODE_ENV=production`) or `live` (credits only real purchases). Requires at least one store below.          |
+| `APPLE_IAP_BUNDLE_ID`               |  App API: Apple store | None                          | iOS bundle ID; purchases and notifications for other bundle IDs are rejected.                                                                                                                                                        |
+| `APPLE_IAP_APP_ID`                  |           App API: No | None                          | Numeric App Store app ID; when set, notifications for other apps are ignored.                                                                                                                                                        |
+| `GOOGLE_PLAY_PACKAGE_NAME`          | App API: Google store | None                          | Android package name. Set together with the service account.                                                                                                                                                                         |
+| `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`  | App API: Google store | None                          | Service account key JSON (one line) with Play Console access; server secret, never logged.                                                                                                                                           |
+| `GOOGLE_PLAY_RTDN_AUDIENCE`         |           App API: No | None                          | Pub/Sub push endpoint URL (OIDC audience) for Google refund notifications. Set together with the next value.                                                                                                                         |
+| `GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT`  |           App API: No | None                          | Service account email the push subscription uses to sign its OIDC token.                                                                                                                                                             |
+| `AI_SERVICE_TOKEN`                  | Both APIs: Production | None                          | Shared server-to-server bearer secret, at least 32 characters. Set the same value in both deployments; never expose to Expo.                                                                                                         |
+| `CRON_SECRET`                       |   App API: Production | None                          | Separate Vercel Cron bearer secret, at least 32 characters. Vercel sends it as `Authorization: Bearer ...`.                                                                                                                          |
+| `AI_QUESTION_API_URL`               |           App API: No | `http://127.0.0.1:3002`       | AI Question API base URL used by the App API worker.                                                                                                                                                                                 |
+| `AI_QUESTION_API_TIMEOUT_MS`        |           App API: No | `120000`                      | App-to-AI request deadline in milliseconds, integer 1000–160000.                                                                                                                                                                     |
+| `QUESTION_GENERATION_JOB_TTL_HOURS` |           App API: No | `24`                          | Lifetime for queued generation jobs, integer 1–168. Expired and stale jobs fail instead of retrying to avoid duplicate provider charges.                                                                                             |
 
 | `AI_PROVIDER_MODE` | AI API: No | `mock` | `mock` or `live`; production must use `live`. |
 | `QUESTION_GENERATOR_PROVIDER` | AI API: No | `openai` | Writer model in live mode: `openai`, `anthropic`, or `gemini`. The other two providers review each candidate. |
@@ -178,11 +178,11 @@ restarting the App API; no code change is needed. The public, unauthenticated
 `GET /v1/features` reports the resulting state (never secrets) and the Expo app reads
 it to decide what to show; if the endpoint is unreachable the app treats everything as off.
 
-| Feature | Off (default) | Development | Real |
-|---|---|---|---|
-| Social login | `SOCIAL_AUTH_MODE=disabled`: no social buttons, social routes are not registered | `mock`: the login screen shows "개발용 … 로그인" buttons using the fixed `development-*` credentials | `live` + `APPLE_CLIENT_IDS`, `GOOGLE_CLIENT_IDS`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` (use `SOCIAL_AUTH_PROVIDERS` to enable only some) |
-| Email verification | `EMAIL_DELIVERY_MODE=disabled`: signup works with no verification and the app never shows the code screen | `mock`: the six-digit code is printed to the server console as `[mock-email] … code=…` | `resend` + `EMAIL_PROVIDER_API_KEY` + `EMAIL_FROM` |
-| Purchases | `STORE_PURCHASE_MODE=disabled`: current behavior; `MOCK_COIN_PURCHASES=enabled` keeps the "테스트 충전" flow | `sandbox` + `APPLE_IAP_BUNDLE_ID` and/or the Google Play settings | `live` + the same store settings |
+| Feature            | Off (default)                                                                                                | Development                                                                                          | Real                                                                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Social login       | `SOCIAL_AUTH_MODE=disabled`: no social buttons, social routes are not registered                             | `mock`: the login screen shows "개발용 … 로그인" buttons using the fixed `development-*` credentials | `live` + `APPLE_CLIENT_IDS`, `GOOGLE_CLIENT_IDS`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` (use `SOCIAL_AUTH_PROVIDERS` to enable only some) |
+| Email verification | `EMAIL_DELIVERY_MODE=disabled`: signup works with no verification and the app never shows the code screen    | `mock`: the six-digit code is printed to the server console as `[mock-email] … code=…`               | `resend` + `EMAIL_PROVIDER_API_KEY` + `EMAIL_FROM`                                                                                           |
+| Purchases          | `STORE_PURCHASE_MODE=disabled`: current behavior; `MOCK_COIN_PURCHASES=enabled` keeps the "테스트 충전" flow | `sandbox` + `APPLE_IAP_BUNDLE_ID` and/or the Google Play settings                                    | `live` + the same store settings                                                                                                             |
 
 `GET /v1/features` returns `socialAuth.{mode, providers, naverClientId}`,
 `emailVerification.{enabled, codeLength, resendCooldownSeconds, codeTtlSeconds, maxAttempts}`
@@ -225,20 +225,20 @@ credits coins exactly once.
    ID (a UUID), Android `obfuscatedAccountId` = the server user ID. The server rejects
    transactions whose tag does not match the signed-in user (403 `STORE_ACCOUNT_MISMATCH`).
 3. `POST /v1/payments/store` with `{ requestId, platform: "ios" | "android", productId,
-   transaction }`, where `productId` is the store product ID and `transaction` is the
+transaction }`, where `productId` is the store product ID and `transaction` is the
    StoreKit 2 signed transaction JWS (iOS) or the Google `purchaseToken` (Android).
-   - **Apple** is verified offline with `node:crypto`: ES256 signature of the `x5c` leaf, chain
-     to the pinned Apple Root CA - G3, Apple's marker OIDs, certificate validity at signing
-     time, bundle ID, product ID, `Consumable` type and revocation date. `Xcode` and local
-     StoreKit environments are rejected.
-   - **Google** is verified with the Play Developer API `purchases.products.get` through the
-     service account (token cached), checking the purchase state (pending → 409
-     `PURCHASE_PENDING`, canceled → 409 `PURCHASE_NOT_VALID`), order ID and purchase type
-     (license-tester purchases count as sandbox; promo/rewarded purchases are rejected). After
-     crediting, the server consumes the purchase (`finalized: true`); the app also finishes it
-     and ignores an "already consumed" error.
-   - The environment must match the mode (`sandbox` → Apple Sandbox / Google test purchase,
-     `live` → production only; otherwise 409 `STORE_ENVIRONMENT_MISMATCH`).
+    - **Apple** is verified offline with `node:crypto`: ES256 signature of the `x5c` leaf, chain
+      to the pinned Apple Root CA - G3, Apple's marker OIDs, certificate validity at signing
+      time, bundle ID, product ID, `Consumable` type and revocation date. `Xcode` and local
+      StoreKit environments are rejected.
+    - **Google** is verified with the Play Developer API `purchases.products.get` through the
+      service account (token cached), checking the purchase state (pending → 409
+      `PURCHASE_PENDING`, canceled → 409 `PURCHASE_NOT_VALID`), order ID and purchase type
+      (license-tester purchases count as sandbox; promo/rewarded purchases are rejected). After
+      crediting, the server consumes the purchase (`finalized: true`); the app also finishes it
+      and ignores an "already consumed" error.
+    - The environment must match the mode (`sandbox` → Apple Sandbox / Google test purchase,
+      `live` → production only; otherwise 409 `STORE_ENVIRONMENT_MISMATCH`).
 4. Crediting is one database transaction keyed by the store transaction ID (Apple
    `transactionId`, Google `orderId`) under provider `store:<SANDBOX|PRODUCTION>:<APP_STORE|PLAY_STORE>`:
    a replay returns the earlier result (`replayed: true`), the same transaction with another
@@ -250,6 +250,7 @@ credits coins exactly once.
    opening the charge screen re-sends unfinished transactions (idempotent).
 
 **Refunds and revocations.**
+
 - Apple: set the App Store Server Notifications V2 URL to
   `https://<api-host>/v1/store-notifications/apple`. The `signedPayload` and the nested
   transaction are verified like a purchase JWS; `REFUND`, `REVOKE` and `REFUND_REVERSED` feed the
@@ -270,18 +271,19 @@ credits coins exactly once.
   inspect `store_events` rows with status `review`.
 
 **Store-side setup the developer must do.**
-- *App Store Connect:* accept the Paid Apps agreement and banking/tax info; create the app
+
+- _App Store Connect:_ accept the Paid Apps agreement and banking/tax info; create the app
   with the bundle ID in `APPLE_IAP_BUNDLE_ID`; create three **consumable** in-app purchases;
   set the Server Notifications V2 URL (Production and Sandbox) to the endpoint above;
   enable the In-App Purchase capability (the `expo-iap` config plugin is already in `app.json`).
   Test with a Sandbox Apple account or TestFlight, using `STORE_PURCHASE_MODE=sandbox`.
-- *Google Play Console:* upload a build to a testing track with the package name in
+- _Google Play Console:_ upload a build to a testing track with the package name in
   `GOOGLE_PLAY_PACKAGE_NAME`; create three managed (one-time) in-app products; create a
   service account in Google Cloud, enable the Google Play Android Developer API, invite the
   service account in Play Console (Users and permissions) with financial-data and order
   management permissions, and put its JSON key in `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`; add
   license testers; for refunds set up the RTDN Pub/Sub topic and push subscription above.
-- *Catalog:* an administrator registers each product with `PUT /v1/admin/coin-products/{code}`
+- _Catalog:_ an administrator registers each product with `PUT /v1/admin/coin-products/{code}`
   using the exact Apple and Google product IDs (amounts 100, 500, 1000). No products are
   seeded.
 
