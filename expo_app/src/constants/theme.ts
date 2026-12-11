@@ -69,7 +69,7 @@ const darkColors = {
 
     '--color-success': '#4ADE80',
     '--color-warning': '#FBBF24',
-    '--color-danger': '#F87171',
+    '--color-danger': '#E11D48',
     '--color-info': '#38BDF8',
 };
 
