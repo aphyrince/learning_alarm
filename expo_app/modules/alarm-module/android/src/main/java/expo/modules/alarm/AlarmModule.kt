@@ -5,8 +5,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import expo.modules.kotlin.functions.Queues
@@ -15,12 +20,63 @@ import expo.modules.kotlin.modules.ModuleDefinition
 
 class AlarmModule : Module() {
   private var receiver: BroadcastReceiver? = null
+  private var previewPlayer: MediaPlayer? = null
+  private val previewHandler = Handler(Looper.getMainLooper())
+  private val stopPreview = Runnable { stopSoundPreview() }
   private val context: Context get() = appContext.reactContext ?: error("React context unavailable")
+
+  private fun stopSoundPreview() {
+    previewHandler.removeCallbacks(stopPreview)
+    previewPlayer?.release()
+    previewPlayer = null
+  }
+
+  private fun previewSound(soundType: String, soundVolume: Double) {
+    require(soundType in setOf("alarm", "notification", "ringtone")) { "Invalid sound type" }
+    require(soundVolume in 0.0..100.0) { "Invalid sound volume" }
+    stopSoundPreview()
+
+    val soundUri = when (soundType) {
+      "notification" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+      "ringtone" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+      else -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+    } ?: error("No sound is available for preview")
+    val player = MediaPlayer()
+    try {
+      player.setAudioAttributes(
+        AudioAttributes.Builder()
+          .setUsage(AudioAttributes.USAGE_ALARM)
+          .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+          .build()
+      )
+      player.setDataSource(context, soundUri)
+      player.isLooping = false
+      val volume = (soundVolume / 100.0).toFloat()
+      player.setVolume(volume, volume)
+      player.setOnCompletionListener { completed ->
+        if (previewPlayer === completed) {
+          previewPlayer = null
+          previewHandler.removeCallbacks(stopPreview)
+          completed.release()
+        }
+      }
+      player.prepare()
+      player.start()
+      previewPlayer = player
+      previewHandler.postDelayed(stopPreview, 4000)
+    } catch (error: Exception) {
+      player.release()
+      throw error
+    }
+  }
 
   override fun definition() = ModuleDefinition {
     Name("AlarmModule")
     Events("onAlarmStateChanged")
 
+    OnDestroy {
+      stopSoundPreview()
+    }
     OnStartObserving {
       if (receiver == null) {
         val listener = object : BroadcastReceiver() {
@@ -62,6 +118,9 @@ class AlarmModule : Module() {
         val activity = appContext.currentActivity ?: error("Activity unavailable")
         activity.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${context.packageName}")))
       }
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("previewSound") { soundType: String, soundVolume: Double ->
+      previewSound(soundType, soundVolume)
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("scheduleAlarm") { alarm: Map<String, Any> -> AlarmStore.schedule(context, alarm) }
     AsyncFunction("cancelAlarm") { id: String -> AlarmStore.cancel(context, id) }

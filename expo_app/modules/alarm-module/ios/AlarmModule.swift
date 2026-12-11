@@ -1,5 +1,6 @@
 import ExpoModulesCore
 import Foundation
+import AVFoundation
 #if canImport(AlarmKit)
 import ActivityKit
 import AlarmKit
@@ -115,7 +116,7 @@ private enum AlarmKitBridge {
     data.append(UInt8((value >> 24) & 0xff))
   }
 
-  private static func writeSoundFile(id: String, type: String, volume: Int) throws -> String {
+  private static func writeSoundFile(id: String, type: String, volume: Int) throws -> URL {
     let sampleRate = 22_050
     let duration = 4
     let sampleCount = sampleRate * duration
@@ -182,8 +183,21 @@ private enum AlarmKitBridge {
     )
     let sounds = library.appendingPathComponent("Sounds", isDirectory: true)
     try FileManager.default.createDirectory(at: sounds, withIntermediateDirectories: true)
-    try data.write(to: sounds.appendingPathComponent(name), options: .atomic)
-    return name
+    let fileURL = sounds.appendingPathComponent(name)
+    try data.write(to: fileURL, options: .atomic)
+    return fileURL
+  }
+
+  static func makePreviewPlayer(type: String, volume: Int) throws -> AVAudioPlayer {
+    guard ["alarm", "notification", "ringtone"].contains(type), (0...100).contains(volume) else {
+      throw NSError(domain: "AlarmModule", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid preview settings"])
+    }
+    let fileURL = try writeSoundFile(id: "preview", type: type, volume: volume)
+    let player = try AVAudioPlayer(contentsOf: fileURL)
+    guard player.prepareToPlay() else {
+      throw NSError(domain: "AlarmModule", code: 2, userInfo: [NSLocalizedDescriptionKey: "Could not prepare sound preview"])
+    }
+    return player
   }
 
   static func schedule(_ input: [String: Any], restoring: Bool = false) async throws {
@@ -214,7 +228,8 @@ private enum AlarmKitBridge {
     let existing = try AlarmManager.shared.alarms.first { $0.id == uuid }
     if existing?.state == .alerting { return }
     if same && existing != nil { return }
-    let soundFileName = try writeSoundFile(id: key, type: soundType, volume: soundVolume)
+    let soundFileURL = try writeSoundFile(id: key, type: soundType, volume: soundVolume)
+    let soundFileName = soundFileURL.lastPathComponent
     if existing != nil { try AlarmManager.shared.cancel(id: uuid) }
 
     let weekdays: [Locale.Weekday] = days.map { day in
@@ -361,9 +376,35 @@ private enum AlarmKitBridge {
 }
 #endif
 
-public final class AlarmModule: Module {
+public final class AlarmModule: Module, AVAudioPlayerDelegate {
   private var observer: NSObjectProtocol?
   private var updates: Task<Void, Never>?
+  private var previewPlayer: AVAudioPlayer?
+  private var previousPreviewAudioSession: (
+    category: AVAudioSession.Category,
+    mode: AVAudioSession.Mode,
+    options: AVAudioSession.CategoryOptions
+  )?
+
+  private func stopSoundPreview() {
+    previewPlayer?.stop()
+    previewPlayer = nil
+    guard let previous = previousPreviewAudioSession else { return }
+    previousPreviewAudioSession = nil
+
+    let session = AVAudioSession.sharedInstance()
+    do {
+      try session.setActive(false, options: .notifyOthersOnDeactivation)
+      try session.setCategory(previous.category, mode: previous.mode, options: previous.options)
+    } catch {
+      NSLog("LearningAlarm: could not restore the audio session after preview: %@", String(describing: error))
+    }
+  }
+
+  public func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+    guard previewPlayer === player else { return }
+    stopSoundPreview()
+  }
 
   public func definition() -> ModuleDefinition {
     Name("AlarmModule")
@@ -386,6 +427,7 @@ public final class AlarmModule: Module {
     }
     OnDestroy {
       self.updates?.cancel()
+      self.stopSoundPreview()
       if let observer = self.observer { NotificationCenter.default.removeObserver(observer) }
     }
 
@@ -404,6 +446,32 @@ public final class AlarmModule: Module {
       #endif
     }
     AsyncFunction("openFullScreenSettings") { }
+    AsyncFunction("previewSound") { (soundType: String, soundVolume: Int) throws in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) {
+        self.stopSoundPreview()
+        let session = AVAudioSession.sharedInstance()
+        self.previousPreviewAudioSession = (
+          session.category, session.mode, session.categoryOptions
+        )
+        do {
+          try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+          try session.setActive(true)
+          let player = try AlarmKitBridge.makePreviewPlayer(type: soundType, volume: soundVolume)
+          player.delegate = self
+          guard player.play() else {
+            throw NSError(domain: "AlarmModule", code: 2, userInfo: [NSLocalizedDescriptionKey: "Could not play sound preview"])
+          }
+          self.previewPlayer = player
+          return
+        } catch {
+          self.stopSoundPreview()
+          throw error
+        }
+      }
+      #endif
+      throw NSError(domain: "AlarmModule", code: 2, userInfo: [NSLocalizedDescriptionKey: "AlarmKit unavailable"])
+    }
     AsyncFunction("scheduleAlarm") { (alarm: [String: Any]) async throws in
       #if canImport(AlarmKit)
       if #available(iOS 26.0, *) { try await AlarmKitBridge.schedule(alarm); return }

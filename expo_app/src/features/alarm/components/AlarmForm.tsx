@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { usesNativeAlarm } from '../../../../modules/alarm-module/src';
-import { Check } from 'lucide-react-native';
+import { getAlarmModule, usesNativeAlarm } from '../../../../modules/alarm-module/src';
+import { Check, Volume2 } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
 import cn from '@/lib/utils/cn';
 import type { AlarmInput } from '../hooks/useAlarmStore';
@@ -98,10 +98,12 @@ const inputStyle =
 // 알람 추가·수정 화면이 함께 쓰는 입력 폼.
 export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, children }: Props) {
     const primaryForeground = useUnstableNativeVariable('--color-primary-foreground');
+    const foreground = useUnstableNativeVariable('--color-foreground');
     const [form, setForm] = useState(initial);
     const [challengePercent, setChallengePercent] = useState(String(initial.challengePercent ?? 0));
     const [prepareHours, setPrepareHours] = useState(String(prepareHoursOf(initial)));
     const [showError, setShowError] = useState(false);
+    const [previewError, setPreviewError] = useState<string | null>(null);
     const studyPromptMissing = form.studyPrompt.trim() === '';
     const challengeValid = /^\d{1,3}$/.test(challengePercent) && Number(challengePercent) <= 100;
     const prepareTiming = prepareTimingOf(form);
@@ -146,6 +148,17 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
             prepareHoursBefore:
                 prepareTiming === 'before_alarm' ? Number(prepareHours) : prepareHoursOf(form),
         });
+    };
+
+    const previewSound = async () => {
+        setPreviewError(null);
+        try {
+            await getAlarmModule().previewSound(form.soundType ?? 'alarm', soundVolume);
+        } catch (error) {
+            setPreviewError(
+                error instanceof Error ? error.message : '소리를 미리 들을 수 없습니다.',
+            );
+        }
     };
 
     return (
@@ -201,6 +214,21 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
                                     />
                                 ))}
                             </View>
+                            <TouchableOpacity
+                                className='self-start flex flex-row items-center gap-2 rounded-full bg-surface px-4 py-2'
+                                onPress={() => void previewSound()}
+                                accessibilityRole='button'
+                                accessibilityLabel='알람 소리 미리듣기'
+                                accessibilityHint='현재 선택한 소리를 설정된 볼륨으로 미리 재생합니다.'
+                            >
+                                <Volume2 size={18} color={foreground} />
+                                <Text className='text-foreground'>미리듣기 (4초)</Text>
+                            </TouchableOpacity>
+                            {previewError && (
+                                <Text className='text-danger'>
+                                    미리듣기에 실패했습니다: {previewError}
+                                </Text>
+                            )}
                             <LevelSlider
                                 label='소리 크기'
                                 value={soundVolume}

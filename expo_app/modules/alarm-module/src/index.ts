@@ -32,6 +32,7 @@ interface AlarmModule {
     getPermissions(): Promise<AlarmPermissions>;
     requestPermissions(): Promise<void>;
     openFullScreenSettings(): Promise<void>;
+    previewSound(soundType: 'alarm' | 'notification' | 'ringtone', soundVolume: number): Promise<void>;
     scheduleAlarm(alarm: NativeAlarm): Promise<void>;
     cancelAlarm(id: string): Promise<void>;
     stopRinging(id: string): Promise<void>;
