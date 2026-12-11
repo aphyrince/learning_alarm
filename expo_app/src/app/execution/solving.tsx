@@ -19,6 +19,7 @@ import ConFirmButton from '@/features/user/components/ConFirmButton';
 import { useAlarmStore } from '@/features/alarm/hooks/useAlarmStore';
 import {
     completeOccurrence,
+    cancelOccurrence,
     getOccurrence,
     replaceGenerationRequest,
     saveQuestion,
@@ -267,6 +268,17 @@ export default function SolvingScreen() {
         }
     };
 
+    const leaveWithoutQuestion = async () => {
+        if (occurrenceId) {
+            try {
+                await cancelOccurrence(occurrenceId);
+            } catch (error) {
+                console.error('Could not cancel the unavailable question occurrence.', error);
+            }
+        }
+        router.replace('/');
+    };
+
     const selectAnswer = async (selection: string) => {
         if (selectionSaving.current) return;
         if (!occurrenceId) {
@@ -294,6 +306,7 @@ export default function SolvingScreen() {
                 <Text className='text-danger'>
                     풀이 상태를 저장하거나 복구하지 못했어요. 앱을 다시 열어 주세요.
                 </Text>
+                <ConFirmButton text='알람 끄고 나가기' onPress={() => void leaveWithoutQuestion()} />
             </SafeAreaView>
         );
     }
@@ -301,8 +314,9 @@ export default function SolvingScreen() {
     if (generated.isError && !question) {
         return (
             <SafeAreaView className='flex-1 bg-background items-center justify-center gap-4 p-4'>
-                <Text className='text-foreground'>문제를 불러오지 못했어요.</Text>
+                <Text className='text-foreground'>문제를 불러오지 못했어요. 알람은 이미 꺼졌습니다.</Text>
                 <ConFirmButton text='다시 시도' onPress={() => void retryQuestion()} />
+                <ConFirmButton text='알람 끄고 나가기' variant='danger' onPress={() => void leaveWithoutQuestion()} />
             </SafeAreaView>
         );
     }
@@ -312,6 +326,9 @@ export default function SolvingScreen() {
             <SafeAreaView className='flex-1 bg-background items-center justify-center gap-4'>
                 <ActivityIndicator />
                 <Text className='text-foreground-secondary'>문제를 준비하고 있어요</Text>
+                {hydrated ? (
+                    <ConFirmButton text='알람 끄고 나가기' variant='danger' onPress={() => void leaveWithoutQuestion()} />
+                ) : null}
             </SafeAreaView>
         );
     }

@@ -166,6 +166,25 @@ test('insufficient coins is terminal and legacy dismissed records migrate', asyn
     assert.equal((await app.getOccurrence(first)).state, 'insufficient_coins');
 });
 
+test('question preparation failure can cancel an occurrence and duplicate delivery cannot reopen it', async () => {
+    const disk = storage();
+    let app = restart(disk);
+    await app.saveStopped(first, alarm, 100, generation, submission);
+    await app.cancelOccurrence(first);
+    app = restart(disk);
+    const cancelled = await app.getOccurrence(first);
+    assert.equal(cancelled.state, 'cancelled');
+    assert.equal(cancelled.dismissed, true);
+    await assert.rejects(app.beginSolving(first), /not active/);
+    await app.saveRinging(first, alarm, 100, generation, submission);
+    assert.equal((await app.getOccurrence(first)).state, 'cancelled');
+
+    await app.saveStopped(second, alarm, 200, generation, submission);
+    await app.beginSolving(second);
+    await app.saveQuestion(second, question);
+    await assert.rejects(app.cancelOccurrence(second), /without a question/);
+});
+
 test('a fallback notification is durable and duplicate delivery cannot reopen it', async () => {
     const disk = storage();
     let app = restart(disk);

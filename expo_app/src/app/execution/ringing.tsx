@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Text, Vibration, View } from 'react-native';
+import { ActivityIndicator, Alert, Text, Vibration, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAlarms } from '@/features/alarm/hooks/useAlarms';
 import { useAlarmStoreHydrated } from '@/features/alarm/hooks/useAlarmStoreHydrated';
 import { acknowledgeAlarmStop, stopRinging } from '@/features/alarm/notifications/scheduler';
-import { usesNativeAlarm } from '../../../modules/alarm-module/src';
-import { getAlarmModule } from '../../../modules/alarm-module/src';
+import { getAlarmModule, usesNativeAlarm } from '../../../modules/alarm-module/src';
 import { randomUUID } from 'expo-crypto';
 import {
     beginSolving,
+    cancelOccurrence,
     dismissOccurrence,
     getOccurrence,
     replaceGenerationRequest,
@@ -20,6 +20,18 @@ import { ApiError } from '@/lib/api/request';
 import { useAlarmStore } from '@/features/alarm/hooks/useAlarmStore';
 import { usePreventBack } from '@/features/execution/hooks/usePreventBack';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
+
+const PREPARATION_TIMEOUT_MS = 15_000;
+
+async function queueAlarmPreparation(input: Parameters<typeof queueQuestionPreparation>[0]) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), PREPARATION_TIMEOUT_MS);
+    try {
+        return await queueQuestionPreparation(input, controller.signal);
+    } finally {
+        clearTimeout(timeout);
+    }
+}
 
 export default function RingingScreen() {
     usePreventBack();
@@ -40,6 +52,25 @@ export default function RingingScreen() {
     const processing = useRef(false);
     const fallbackRequestId = useRef(randomUUID());
 
+    const leaveWithoutQuestion = async (error: unknown, occurrenceId?: string) => {
+        const insufficientCoins = error instanceof ApiError && error.code === 'INSUFFICIENT_BALANCE';
+        console.error('Alarm stopped, but question preparation failed.', error);
+        if (occurrenceId) {
+            if (insufficientCoins) await dismissOccurrence(occurrenceId);
+            else await cancelOccurrence(occurrenceId);
+            if (usesNativeAlarm()) await getAlarmModule().acknowledgeOccurrence(occurrenceId);
+        } else {
+            await acknowledgeAlarmStop(alarmId);
+        }
+        router.replace('/');
+        Alert.alert(
+            '알람을 껐어요',
+            insufficientCoins
+                ? '코인이 부족해 문제를 준비하지 못했습니다. 알람은 종료됐어요.'
+                : '문제 준비에 실패했지만 알람은 종료됐어요. 네트워크를 확인한 뒤 다시 시도해 주세요.',
+        );
+    };
+
     // 화면이 떠 있는 동안 계속 진동한다.
     useEffect(() => {
         if (!usesNativeAlarm()) Vibration.vibrate([500, 500], true);
@@ -54,15 +85,26 @@ export default function RingingScreen() {
         setFailed(false);
 
         try {
-            if (usesNativeAlarm() && !occurrenceId)
-                throw new Error('Alarm occurrence is unavailable.');
+            if (usesNativeAlarm() && !occurrenceId) {
+                const native = getAlarmModule();
+                await native.stopRinging(alarmId);
+                await native.acknowledgeStop(alarmId);
+                if (alarm?.repeatDays.length === 0)
+                    useAlarmStore.getState().disableFiredOneShot(alarm.userId, alarm.id);
+                router.replace('/');
+                return;
+            }
             if (occurrenceId) {
-                if (!alarm || !occurrenceId) throw new Error('Alarm occurrence is unavailable.');
                 const native = usesNativeAlarm() ? getAlarmModule() : undefined;
                 let record = await getOccurrence(occurrenceId);
                 if (!record || record.state === 'ringing') {
                     if (native) await native.stopOccurrence(alarmId, occurrenceId);
                     else await stopRinging(alarm, alarmId);
+                    if (!alarm) {
+                        await native?.acknowledgeOccurrence(occurrenceId);
+                        router.replace('/');
+                        return;
+                    }
                     const time = Number(triggeredAt);
                     record = await saveStopped(
                         occurrenceId,
@@ -72,8 +114,15 @@ export default function RingingScreen() {
                         randomUUID(),
                     );
                 }
+                if (!alarm) {
+                    await native?.acknowledgeOccurrence(occurrenceId);
+                    router.replace('/');
+                    return;
+                }
                 if (record.alarmId !== alarmId || record.userId !== alarm.userId) {
-                    throw new Error('Alarm occurrence does not belong to this user.');
+                    await native?.acknowledgeOccurrence(occurrenceId);
+                    router.replace('/');
+                    return;
                 }
                 if (alarm.repeatDays.length === 0)
                     useAlarmStore.getState().disableFiredOneShot(alarm.userId, alarm.id);
@@ -83,8 +132,9 @@ export default function RingingScreen() {
                     return;
                 }
                 if (record.state === 'stopped') {
+                    await native?.acknowledgeOccurrence(occurrenceId);
                     try {
-                        const prepared = await queueQuestionPreparation({
+                        const prepared = await queueAlarmPreparation({
                             alarmId,
                             requestId: record.generationRequestId,
                             studyPrompt: record.studyPrompt,
@@ -97,13 +147,8 @@ export default function RingingScreen() {
                             throw new Error('Question preparation failed.');
                         }
                     } catch (error) {
-                        if (error instanceof ApiError && error.code === 'INSUFFICIENT_BALANCE') {
-                            await dismissOccurrence(occurrenceId);
-                            await native?.acknowledgeOccurrence(occurrenceId);
-                            router.replace('/');
-                            return;
-                        }
-                        throw error;
+                        await leaveWithoutQuestion(error, occurrenceId);
+                        return;
                     }
                     await beginSolving(occurrenceId);
                 }
@@ -115,11 +160,15 @@ export default function RingingScreen() {
                 return;
             }
             await stopRinging(alarm, alarmId);
-            if (!alarm) throw new Error('Alarm is unavailable.');
+            await acknowledgeAlarmStop(alarmId);
+            if (!alarm) {
+                router.replace('/');
+                return;
+            }
             if (alarm.repeatDays.length === 0)
                 useAlarmStore.getState().disableFiredOneShot(alarm.userId, alarm.id);
             try {
-                const prepared = await queueQuestionPreparation({
+                const prepared = await queueAlarmPreparation({
                     alarmId,
                     requestId: fallbackRequestId.current,
                     studyPrompt: alarm.studyPrompt,
@@ -132,14 +181,9 @@ export default function RingingScreen() {
                     throw new Error('Question preparation failed.');
                 }
             } catch (error) {
-                if (error instanceof ApiError && error.code === 'INSUFFICIENT_BALANCE') {
-                    await acknowledgeAlarmStop(alarmId);
-                    router.replace('/');
-                    return;
-                }
-                throw error;
+                await leaveWithoutQuestion(error);
+                return;
             }
-            await acknowledgeAlarmStop(alarmId);
             router.replace({ pathname: '/execution/solving', params: { alarmId } });
         } catch (error) {
             console.error('Alarm stop or question preparation failed.', error);

@@ -145,6 +145,16 @@ export function dismissOccurrence(occurrenceId: string): Promise<ExecutionOccurr
     });
 }
 
+export function cancelOccurrence(occurrenceId: string): Promise<ExecutionOccurrence> {
+    return updateOccurrence(occurrenceId, (previous) => {
+        const current = requireActive(previous);
+        if (!['stopped', 'solving'].includes(current.state) || current.question) {
+            throw new Error('Only occurrences without a question can be cancelled.');
+        }
+        return { ...current, state: 'cancelled', dismissed: true, updatedAt: Date.now() };
+    });
+}
+
 export function saveQuestion(occurrenceId: string, question: Question, preparationId?: string): Promise<ExecutionOccurrence> {
     return updateOccurrence(occurrenceId, (previous) => {
         const current = requireActive(previous);

@@ -48,13 +48,14 @@ export async function queueQuestionPreparation(input: {
     difficulty: string;
     customDifficulty?: string | undefined;
     challengePercent: number;
-}) {
+}, signal?: AbortSignal) {
     const { alarmId, ...body } = input;
     try {
         const response = await authorizedRequest('/v1/question-preparations', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ localAlarmId: alarmId, ...body }),
+            signal,
         });
         return preparationResponseSchema.parse(await response.json());
     } finally {
