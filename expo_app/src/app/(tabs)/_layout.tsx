@@ -43,7 +43,7 @@ export default function TabLayout() {
                     tabBarIcon: ({ color, size }) => <LibraryBig color={color} size={size} />,
                 }}
             />
-            {/* <Tabs.Screen name='statistics' /> */}
+            <Tabs.Screen name='statistics' options={{ href: null }} />
             <Tabs.Screen
                 name='setting'
                 options={{

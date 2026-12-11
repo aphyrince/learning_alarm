@@ -23,7 +23,7 @@ export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { se
                 {
                     name: body.name,
                     password: body.password,
-                    ...(body.email === undefined ? {} : { email: body.email }),
+                    email: body.email,
                 },
                 request.ip,
             ),

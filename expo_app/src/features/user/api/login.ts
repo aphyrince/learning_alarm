@@ -4,12 +4,12 @@ import { saveSession, withSessionLock } from './session/session';
 import { queryClient } from '../../../lib/storage/queryClient';
 import { userKeys } from '../queries/user.keys';
 
-export async function login(name: string, password: string) {
+export async function login(email: string, password: string) {
     const user = await withSessionLock(async () => {
         const response = await request('/auth/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name, password }),
+            body: JSON.stringify({ email, password }),
         });
 
         const result = parseLoginResponse(await response.json());
@@ -24,6 +24,7 @@ export async function login(name: string, password: string) {
         return user;
     });
 
+    queryClient.setQueryData(userKeys.current(), user);
     queryClient.invalidateQueries({ queryKey: userKeys.all });
 
     return user;

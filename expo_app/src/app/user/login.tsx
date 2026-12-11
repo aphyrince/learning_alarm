@@ -2,47 +2,61 @@ import ConFirmButton from '@/features/user/components/ConFirmButton';
 import SocialLoginButtons from '@/features/user/components/SocialLoginButtons';
 import InputCard from '@/features/user/components/InputCard';
 import { useLogin } from '@/features/user/hooks/useLogin';
-import PageHeader from '@/shared/PageHeader';
-import PageLayout from '@/shared/PageLayout';
+import AuthLayout from '@/features/user/components/AuthLayout';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { View, Text, TouchableOpacity } from 'react-native';
+import { Alert, View, Text, TouchableOpacity } from 'react-native';
 import { ApiError } from '@/lib/api/request';
+import { getEmailStatus } from '@/features/user/api/emailVerification';
 
 export default function LoginScreen() {
-    const [name, setName] = useState('');
+    const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
 
     const [errorMessage, setErrorMessage] = useState('');
+    const [checkingStatus, setCheckingStatus] = useState(false);
     const { mutateAsync: loginMutate, isPending } = useLogin();
 
     const handleLogin = async () => {
         setErrorMessage('');
-        if (!name.trim() || !password) {
-            setErrorMessage('이름과 비밀번호를 입력해 주세요.');
+        if (!email.trim() || !password) {
+            setErrorMessage('이메일과 비밀번호를 입력해 주세요.');
             return;
         }
         try {
-            await loginMutate({ name: name.trim(), password });
-
-            router.back();
+            await loginMutate({ email: email.trim(), password });
         } catch (error) {
             console.error(error);
             setErrorMessage(error instanceof ApiError && error.status === 401
-                ? '이름 또는 비밀번호가 올바르지 않습니다.'
+                ? '이메일 또는 비밀번호가 올바르지 않습니다.'
                 : '로그인에 실패했습니다. 서버 연결과 입력 내용을 확인해 주세요.');
+            return;
         }
+        setCheckingStatus(true);
+        try {
+            const status = await getEmailStatus();
+            if (status.email && !status.verified) {
+                router.replace('/user/verify-email?auto=1');
+                return;
+            }
+        } catch (error) {
+            console.error(error);
+            Alert.alert('이메일 인증 상태 확인 실패', '로그인은 완료되었습니다. 프로필에서 인증 상태를 확인해 주세요.');
+        } finally {
+            setCheckingStatus(false);
+        }
+        router.back();
     };
 
     return (
-        <PageLayout>
-            <PageHeader text='로그인' />
-            <View className='gap-10'>
+        <AuthLayout title='다시 만나서 반가워요' subtitle='이메일로 로그인하고 오늘의 배움을 이어가세요.'>
+            <View className='gap-5'>
                 <InputCard
-                    label='이름'
-                    value={name}
-                    onChangeText={setName}
-                    placeholder='이름을 입력하세요.'
+                    label='이메일'
+                    value={email}
+                    onChangeText={setEmail}
+                    placeholder='example@test.com'
+                    keyboardType='email-address'
                 />
                 <InputCard
                     label='비밀번호'
@@ -51,13 +65,12 @@ export default function LoginScreen() {
                     placeholder='비밀번호를 입력하세요.'
                     secure
                 />
-                <ConFirmButton isPending={isPending} text='Log in' onPress={handleLogin} />
-
                 {errorMessage ? <Text className='text-danger'>{errorMessage}</Text> : null}
+                <ConFirmButton size='md' isPending={isPending || checkingStatus} text='로그인' onPress={handleLogin} />
 
-                <View className='flex-row justify-center gap-20'>
+                <View className='flex-row justify-center gap-8 py-2'>
                     <TouchableOpacity onPress={() => router.push('/user/signup')}>
-                        <Text className='text-primary'>회원가입</Text>
+                        <Text className='text-primary font-semibold'>회원가입</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity disabled accessibilityState={{ disabled: true }}>
@@ -67,6 +80,6 @@ export default function LoginScreen() {
 
                 <SocialLoginButtons onSuccess={() => router.back()} />
             </View>
-        </PageLayout>
+        </AuthLayout>
     );
 }

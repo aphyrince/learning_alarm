@@ -21,14 +21,13 @@ export default function InputCard({
     maxLength,
 }: Props) {
     return (
-        <View className='gap-4'>
-            <Text className={cn('text-primary text-3xl font-light')}>{label}</Text>
+        <View className='gap-2'>
+            <Text className='text-foreground text-base font-semibold'>{label}</Text>
             <TextInput
                 className={cn(
-                    'w-full',
-                    'text-[2rem] py-2 text-foreground',
+                    'w-full rounded-2xl border border-border bg-background px-4 py-4',
+                    'text-base text-foreground',
                     'placeholder:text-foreground-secondary',
-                    'border-b border-border',
                     'focus:border-primary',
                 )}
                 value={value}
@@ -38,6 +37,9 @@ export default function InputCard({
                 secureTextEntry={secure}
                 keyboardType={keyboardType}
                 maxLength={maxLength}
+                autoCapitalize={keyboardType === 'email-address' || secure ? 'none' : 'sentences'}
+                autoCorrect={keyboardType !== 'email-address' && !secure}
+                accessibilityLabel={label}
             />
         </View>
     );

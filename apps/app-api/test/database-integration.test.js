@@ -274,11 +274,11 @@ test('database-backed social accounts do not auto-link by email and preserve the
     const linkedIdentity = { ...separateIdentity, providerAccountId: 'linked' };
     await social.linkAccount(existing.id, linkedIdentity);
     await social.linkAccount(existing.id, linkedIdentity);
-    const session = await auth.login({ name: 'Existing', password: 'valid-password' }, '127.0.0.1');
+    const session = await auth.login({ email: 'same@example.test', password: 'valid-password' }, '127.0.0.1');
     assert.equal((await auth.authenticate(session.token)).userId, existing.id);
     await auth.logout(session.token);
     await assert.rejects(auth.authenticate(session.token), { code: 'INVALID_SESSION' });
     await social.unlinkAccount(existing.id, 'email');
     await assert.rejects(social.unlinkAccount(existing.id, 'google'), { code: 'LAST_LOGIN_METHOD' });
-    await assert.rejects(auth.login({ name: 'Existing', password: 'valid-password' }, '127.0.0.1'), { code: 'INVALID_CREDENTIALS' });
+    await assert.rejects(auth.login({ email: 'same@example.test', password: 'valid-password' }, '127.0.0.1'), { code: 'INVALID_CREDENTIALS' });
 });

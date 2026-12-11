@@ -37,7 +37,7 @@ export function createAuthService(repository: AuthRepository, now: () => Date = 
         },
 
         async signup(
-            input: { name: string; password: string; email?: string },
+            input: { name: string; password: string; email: string },
             ipAddress: string,
         ): Promise<PublicUser> {
             const timestamp = now();
@@ -54,24 +54,24 @@ export function createAuthService(repository: AuthRepository, now: () => Date = 
             }
 
             const name = input.name.trim();
-            const email = input.email?.trim();
+            const email = input.email.trim().toLowerCase();
             const passwordHash = await hashPassword(input.password);
 
             return repository.createUser({
                 name,
                 normalizedName: normalizeName(name),
-                ...(email ? { email } : {}),
+                email,
                 passwordHash,
             });
         },
 
         async login(
-            input: { name: string; password: string },
+            input: { email: string; password: string },
             ipAddress: string,
         ): Promise<{ token: string; expiresAt: Date; user: PublicUser }> {
             const timestamp = now();
-            const normalizedName = normalizeName(input.name);
-            const keyHash = hashRateLimitKey(`login:${ipAddress}:${normalizedName}`);
+            const email = input.email.trim().toLowerCase();
+            const keyHash = hashRateLimitKey(`login:${ipAddress}:${email}`);
             if (
                 !(await repository.consumeRateLimit(
                     keyHash,
@@ -83,13 +83,13 @@ export function createAuthService(repository: AuthRepository, now: () => Date = 
                 throw new HttpError(429, 'RATE_LIMITED', 'Too many login attempts.');
             }
 
-            const account = await repository.findUserForLogin(normalizedName);
+            const account = await repository.findUserForLogin(email);
             const validPassword = await verifyPassword(
                 input.password,
                 account?.passwordHash ?? (await dummyHash),
             );
             if (!account || !account.passwordHash || !validPassword) {
-                throw new HttpError(401, 'INVALID_CREDENTIALS', 'Invalid name or password.');
+                throw new HttpError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
             }
 
             return issueSession(

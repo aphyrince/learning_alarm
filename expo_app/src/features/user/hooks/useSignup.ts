@@ -5,7 +5,7 @@ import { userKeys } from '../queries/user.keys';
 export interface SignupInput {
     name: string;
     password: string;
-    email?: string;
+    email: string;
 }
 
 export function useSignup() {

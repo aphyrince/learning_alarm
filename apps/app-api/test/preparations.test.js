@@ -132,6 +132,11 @@ test('disabling an alarm holds its ready question and re-enabling reuses it with
 
 test('held questions remain reusable after a replacement preparation with the same settings', async (t) => {
     const { client, userId, service, attempts } = await setup(t, 8);
+    const thirdQuestionId = randomUUID();
+    await client.query(`insert into questions (id, owner_user_id, topic, prompt, question, selections, answer, explanation, difficulty)
+        values ($1, $2, '자료구조', '스택', '함수 호출 스택은 가장 최근 호출을 어떤 규칙으로 처리하나요?', '["LIFO","FIFO"]', 'LIFO', '후입선출', '보통')`,
+    [thirdQuestionId, userId]);
+    await client.query("insert into question_tags (question_id, tag) values ($1, 'stack')", [thirdQuestionId]);
     const input = request();
     await service.create(userId, input);
     await service.cancel(userId, input.localAlarmId, 'disabled');
@@ -143,6 +148,7 @@ test('held questions remain reusable after a replacement preparation with the sa
     const held = await service.create(userId, again);
     await service.cancel(userId, input.localAlarmId, 'disabled');
     const replacement = await service.create(userId, { ...again, requestId: randomUUID() });
+    assert.equal(replacement.status, 'ready');
     const statuses = (await client.query('select status from question_preparations order by created_at, id')).rows.map((row) => row.status);
     assert.equal(statuses.filter((status) => status === 'cancelled').length, 1);
     assert.equal(statuses.filter((status) => status === 'held').length, 1);

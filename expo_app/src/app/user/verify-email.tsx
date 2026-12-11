@@ -19,7 +19,7 @@ import {
 } from '@/features/user/emailVerificationLogic';
 
 export default function VerifyEmailScreen() {
-    const { auto } = useLocalSearchParams<{ auto?: string }>();
+    const { auto, sent, sendFailed } = useLocalSearchParams<{ auto?: string; sent?: string; sendFailed?: string }>();
     const { features } = useFeatures();
     const policy = features.emailVerification;
     const { data: user, isPending: userPending } = useUser();
@@ -27,9 +27,13 @@ export default function VerifyEmailScreen() {
     const { send, verify } = useEmailVerification();
 
     const [code, setCode] = useState('');
-    const [message, setMessage] = useState('');
-    const [errorMessage, setErrorMessage] = useState('');
-    const [availableAt, setAvailableAt] = useState(0);
+    const [message, setMessage] = useState(sent === '1' ? '인증번호를 보냈습니다. 메일을 확인해 주세요.' : '');
+    const [errorMessage, setErrorMessage] = useState(
+        sendFailed === '1' ? '인증 메일을 보내지 못했습니다. 다시 시도해 주세요.' : '',
+    );
+    const [availableAt, setAvailableAt] = useState(
+        sent === '1' ? Date.now() + policy.resendCooldownSeconds * 1000 : 0,
+    );
     const [now, setNow] = useState(() => Date.now());
     const autoSent = useRef(false);
     const secondsLeft = cooldownSecondsLeft(availableAt, now);
@@ -64,7 +68,7 @@ export default function VerifyEmailScreen() {
         startCooldown();
     }, [send, startCooldown, status.data?.email]);
 
-    // 가입 직후에는 화면에 들어오면 한 번만 자동으로 보낸다.
+    // 미인증 계정으로 다시 로그인하면 인증번호를 보낸다.
     const canSend = status.data?.deliveryAvailable && status.data.verified === false;
     useEffect(() => {
         if (auto !== '1' || autoSent.current || !canSend) return;

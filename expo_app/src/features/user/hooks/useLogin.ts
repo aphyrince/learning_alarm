@@ -3,14 +3,14 @@ import { login } from '../api/login';
 import { userKeys } from '../queries/user.keys';
 
 export interface LoginInput {
-    name: string;
+    email: string;
     password: string;
 }
 
 export function useLogin() {
     return useMutation({
         mutationKey: userKeys.auth('login'),
-        mutationFn: ({ name, password }: LoginInput) => login(name, password),
+        mutationFn: ({ email, password }: LoginInput) => login(email, password),
         networkMode: 'always',
         retry: false,
         gcTime: 0,

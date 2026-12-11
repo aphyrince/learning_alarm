@@ -39,8 +39,8 @@ function createMemoryAuthRepository() {
                 createdAt: user.createdAt,
             };
         },
-        async findUserForLogin(normalizedName) {
-            return users.get(normalizedName) ?? null;
+        async findUserForLogin(email) {
+            return [...users.values()].find((user) => user.email?.toLowerCase() === email) ?? null;
         },
         async createSession(userId, tokenHash, expiresAt) {
             sessions.set(tokenHash, { userId, expiresAt, revokedAt: null });
@@ -76,7 +76,7 @@ test('signup stores a salted password hash and login issues only hashed session 
     assert.equal(await verifyPassword('a secure password', saved.passwordHash), true);
 
     const result = await service.login(
-        { name: 'STUDYUSER', password: 'a secure password' },
+        { email: '  USER@EXAMPLE.COM ', password: 'a secure password' },
         '127.0.0.1',
     );
     const tokenHash = createHash('sha256').update(result.token).digest('hex');
@@ -90,11 +90,11 @@ test('signup stores a salted password hash and login issues only hashed session 
 test('a social-only account cannot log in with a password', async () => {
     const repository = createMemoryAuthRepository();
     const service = createAuthService(repository);
-    await service.signup({ name: 'social-only', password: 'a secure password' }, 'signup-ip');
+    await service.signup({ name: 'social-only', email: 'social@example.com', password: 'a secure password' }, 'signup-ip');
     repository.users.get('social-only').passwordHash = null;
 
     await assert.rejects(
-        service.login({ name: 'social-only', password: 'a secure password' }, 'login-ip'),
+        service.login({ email: 'social@example.com', password: 'a secure password' }, 'login-ip'),
         (error) => error.statusCode === 401 && error.code === 'INVALID_CREDENTIALS',
     );
 });
@@ -102,7 +102,7 @@ test('a social-only account cannot log in with a password', async () => {
 test('shared session issuance creates a normal revocable bearer session', async () => {
     const repository = createMemoryAuthRepository();
     const service = createAuthService(repository);
-    const user = await service.signup({ name: 'session-user', password: 'a secure password' }, 'signup-ip');
+    const user = await service.signup({ name: 'session-user', email: 'session@example.com', password: 'a secure password' }, 'signup-ip');
     const session = await service.issueSession(user);
     assert.equal((await service.authenticate(session.token)).userId, user.id);
     await service.logout(session.token);
@@ -112,13 +112,13 @@ test('shared session issuance creates a normal revocable bearer session', async 
 test('login failures are indistinguishable and login attempts are rate limited', async () => {
     const repository = createMemoryAuthRepository();
     const service = createAuthService(repository);
-    await service.signup({ name: 'known', password: 'correct password' }, 'signup-ip');
+    await service.signup({ name: 'known', email: 'known@example.com', password: 'correct password' }, 'signup-ip');
 
     const wrongPassword = await service
-        .login({ name: 'known', password: 'wrong password' }, 'login-ip')
+        .login({ email: 'known@example.com', password: 'wrong password' }, 'login-ip')
         .catch((error) => error);
     const unknownUser = await service
-        .login({ name: 'unknown', password: 'wrong password' }, 'login-ip-2')
+        .login({ email: 'unknown@example.com', password: 'wrong password' }, 'login-ip-2')
         .catch((error) => error);
 
     assert.equal(wrongPassword.statusCode, 401);
@@ -127,11 +127,11 @@ test('login failures are indistinguishable and login attempts are rate limited',
 
     for (let attempt = 0; attempt < 5; attempt++) {
         await service
-            .login({ name: 'known', password: 'wrong password' }, 'throttled-ip')
+            .login({ email: 'known@example.com', password: 'wrong password' }, 'throttled-ip')
             .catch(() => undefined);
     }
     await assert.rejects(
-        service.login({ name: 'known', password: 'wrong password' }, 'throttled-ip'),
+        service.login({ email: 'known@example.com', password: 'wrong password' }, 'throttled-ip'),
         (error) => error.statusCode === 429,
     );
 });
@@ -168,14 +168,27 @@ test('auth routes preserve legacy paths and protect user-owned endpoints', async
     const signup = await app.inject({
         method: 'POST',
         url: '/auth/signup',
-        payload: { name: 'api-user', password: 'long enough password' },
+        payload: { name: 'api-user', email: 'api@example.com', password: 'long enough password' },
     });
     assert.equal(signup.statusCode, 201);
+
+    const missingEmail = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/signup',
+        payload: { name: 'no-email', password: 'long enough password' },
+    });
+    assert.equal(missingEmail.statusCode, 400);
+    const nameLogin = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/login',
+        payload: { name: 'api-user', password: 'long enough password' },
+    });
+    assert.equal(nameLogin.statusCode, 400);
 
     const login = await app.inject({
         method: 'POST',
         url: '/v1/auth/login',
-        payload: { name: 'api-user', password: 'long enough password' },
+        payload: { email: 'API@example.com', password: 'long enough password' },
     });
     assert.equal(login.statusCode, 200);
     const token = login.json().token;

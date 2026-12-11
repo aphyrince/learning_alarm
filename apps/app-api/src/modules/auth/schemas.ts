@@ -5,13 +5,13 @@ export const signupBodySchema = z
     .object({
         name: z.string().trim().min(1).max(64),
         password: z.string().min(8).max(128),
-        email: z.email().optional(),
+        email: z.string().trim().pipe(z.email().max(254)),
     })
     .strict();
 
 export const loginBodySchema = z
     .object({
-        name: z.string().trim().min(1).max(64),
+        email: z.string().trim().pipe(z.email().max(254)),
         password: z.string().min(1).max(128),
     })
     .strict();

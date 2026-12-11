@@ -97,7 +97,7 @@ export function createAuthRepository(db: AppDatabase) {
             };
         },
 
-        async findUserForLogin(normalizedName: string): Promise<LoginUserRecord | null> {
+        async findUserForLogin(email: string): Promise<LoginUserRecord | null> {
             const [user] = await db
                 .select({
                     id: users.id,
@@ -107,7 +107,7 @@ export function createAuthRepository(db: AppDatabase) {
                     passwordHash: users.passwordHash,
                 })
                 .from(users)
-                .where(and(eq(users.normalizedName, normalizedName), isNull(users.deletedAt)))
+                .where(and(sql`lower(${users.email}) = ${email}`, isNull(users.deletedAt)))
                 .limit(1);
 
             if (!user) return null;

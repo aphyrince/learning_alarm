@@ -27,6 +27,16 @@ Social login and account linking are available when explicitly enabled. Their
 providers and challenge flow have only been tested with mock or locally signed
 credentials, not against real providers or PostgreSQL.
 
+Password accounts now require an email address and sign in with email rather than
+name. Existing password accounts without an email cannot sign in until an operator
+assigns them a unique email address. Configure `EMAIL_DELIVERY_MODE=resend`, a
+Resend API key and a sender on a verified domain to send real registration codes.
+The app blocks new registration while email delivery is unavailable. After account
+creation it signs in and requests the code; if delivery fails, the user can sign in
+and retry from the profile's email verification screen. Verification is not required
+for an existing session. The API and app must be deployed together for this login
+contract change.
+
 ```sh
 cd apps/app-api
 npm install
@@ -181,7 +191,7 @@ it to decide what to show; if the endpoint is unreachable the app treats everyth
 | Feature            | Off (default)                                                                                                | Development                                                                                          | Real                                                                                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Social login       | `SOCIAL_AUTH_MODE=disabled`: no social buttons, social routes are not registered                             | `mock`: the login screen shows "개발용 … 로그인" buttons using the fixed `development-*` credentials | `live` + `APPLE_CLIENT_IDS`, `GOOGLE_CLIENT_IDS`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` (use `SOCIAL_AUTH_PROVIDERS` to enable only some) |
-| Email verification | `EMAIL_DELIVERY_MODE=disabled`: signup works with no verification and the app never shows the code screen    | `mock`: the six-digit code is printed to the server console as `[mock-email] … code=…`               | `resend` + `EMAIL_PROVIDER_API_KEY` + `EMAIL_FROM`                                                                                           |
+| Email verification | `EMAIL_DELIVERY_MODE=disabled`: the app blocks registration because mail cannot be sent                     | `mock`: the six-digit code is printed to the server console as `[mock-email] … code=…`               | `resend` + `EMAIL_PROVIDER_API_KEY` + `EMAIL_FROM`                                                                                           |
 | Purchases          | `STORE_PURCHASE_MODE=disabled`: current behavior; `MOCK_COIN_PURCHASES=enabled` keeps the "테스트 충전" flow | `sandbox` + `APPLE_IAP_BUNDLE_ID` and/or the Google Play settings                                    | `live` + the same store settings                                                                                                             |
 
 `GET /v1/features` returns `socialAuth.{mode, providers, naverClientId}`,
@@ -190,7 +200,7 @@ and `purchases.{mode, stores}` (`mode` is `disabled`, `mock`, `sandbox` or `live
 mode takes precedence over `MOCK_COIN_PURCHASES`; `stores` tells which of iOS/Android are configured).
 
 **Email verification.** When delivery is enabled and a user signs up with an email, the
-app signs in and opens the code screen, which asks the server to send a numeric code
+app signs in, asks the server to send a numeric code, and opens the code screen
 (`POST /v1/auth/email/resend`, authenticated; 60 s resend cooldown, 429 `RESEND_COOLDOWN`).
 The user submits it to `POST /v1/auth/email/verify-code` (`{ "code": "123456" }`). The code
 is valid for 10 minutes, stored only as a user-bound SHA-256 hash in `email_tokens`, is
@@ -200,7 +210,9 @@ returns `{ email, verified, deliveryAvailable }`. **An unverified account can st
 and use the app**; verification only gates password reset by email (reset requires a
 verified email) and can be completed later from the profile screen. The legacy link-token
 endpoint `POST /v1/auth/email/verify` still works; each verification message carries both.
-With delivery disabled signup behaves exactly as before and `/auth/email/resend` returns 503.
+With delivery disabled the app blocks signup and `/auth/email/resend` returns 503.
+The signup API creates an account but does not itself send mail; clients must sign in
+and call the resend endpoint.
 
 **Social login (Expo).** Set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and
 `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` (public OAuth client IDs; they must also appear in
@@ -391,7 +403,7 @@ Authenticated users may request a six-digit verification code with
 known and unknown addresses; only verified email accounts with a password are eligible.
 Complete a reset with `POST /v1/auth/password/reset`, or use the authenticated
 `POST /v1/auth/password/change`. Password changes and resets revoke all sessions.
-The existing name/password login does not require verified email.
+Email/password login does not require verified email.
 
 The in-memory mock email provider is for isolated development and tests only and
 has no mailbox endpoint; tests can inspect its messages through dependency injection,
