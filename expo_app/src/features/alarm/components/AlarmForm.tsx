@@ -106,11 +106,16 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
     const challengeValid = /^\d{1,3}$/.test(challengePercent) && Number(challengePercent) <= 100;
     const prepareTiming = prepareTimingOf(form);
     const customDifficultyMissing = form.difficulty === '커스텀' && (form.customDifficulty ?? '').trim() === '';
-    // 소리 종류·크기와 진동 세기는 Android 네이티브 알람에서만 적용할 수 있다.
-    const supportsSoundSettings = Platform.OS === 'android' && usesNativeAlarm();
+    const supportsSoundSettings =
+        (Platform.OS === 'android' || Platform.OS === 'ios') && usesNativeAlarm();
     const soundVolume = form.soundVolume ?? 100;
     const vibrationStrength = form.vibrationStrength ?? 100;
-    const silent = supportsSoundSettings && soundVolume === 0 && vibrationStrength === 0;
+    const vibrationEnabled = vibrationStrength > 0;
+    const silent =
+        Platform.OS === 'android' &&
+        supportsSoundSettings &&
+        soundVolume === 0 &&
+        vibrationStrength === 0;
     const prepareHoursValid =
         prepareTiming !== 'before_alarm' ||
         (/^\d{1,2}$/.test(prepareHours) &&
@@ -201,16 +206,56 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
                                 value={soundVolume}
                                 onChange={(value) => setForm((prev) => ({ ...prev, soundVolume: value }))}
                             />
-                            <LevelSlider
-                                label='진동 세기'
-                                value={vibrationStrength}
-                                onChange={(value) =>
-                                    setForm((prev) => ({ ...prev, vibrationStrength: value }))
-                                }
-                            />
+                            {Platform.OS === 'android' ? (
+                                <>
+                                    <Field label='진동 여부'>
+                                        <View className='flex flex-row gap-2'>
+                                            <Chip
+                                                label='켬'
+                                                selected={vibrationEnabled}
+                                                onPress={() =>
+                                                    setForm((prev) => ({
+                                                        ...prev,
+                                                        vibrationStrength: prev.vibrationStrength
+                                                            ? prev.vibrationStrength
+                                                            : 100,
+                                                    }))
+                                                }
+                                            />
+                                            <Chip
+                                                label='끔'
+                                                selected={!vibrationEnabled}
+                                                onPress={() =>
+                                                    setForm((prev) => ({
+                                                        ...prev,
+                                                        vibrationStrength: 0,
+                                                    }))
+                                                }
+                                            />
+                                        </View>
+                                    </Field>
+                                    {vibrationEnabled && (
+                                        <LevelSlider
+                                            label='진동 세기'
+                                            value={vibrationStrength}
+                                            onChange={(value) =>
+                                                setForm((prev) => ({
+                                                    ...prev,
+                                                    vibrationStrength: value,
+                                                }))
+                                            }
+                                        />
+                                    )}
+                                </>
+                            ) : (
+                                <Text className='text-foreground-secondary'>
+                                    진동은 iOS와 기기 설정이 제어하므로 알람마다 켜거나 끌 수 없습니다.
+                                </Text>
+                            )}
                             <Text className='text-foreground-secondary'>
-                                소리 크기는 기기의 알람 볼륨에 대한 비율이며, 0%면 진동만 울립니다. 진동
-                                세기를 조절할 수 없는 기기에서는 기본 세기로 진동합니다.
+                                {Platform.OS === 'ios'
+                                    ? '알람 소리와 볼륨은 이 알람에만 적용됩니다. 볼륨은 음원 크기 비율이며 실제 음량은 기기의 시스템 음량에도 영향을 받습니다.'
+                                    : '소리 크기는 기기의 알람 볼륨에 대한 비율이며, 0%면 진동만 울립니다. 진동 세기를 조절할 수 없는 기기에서는 기본 세기로 진동합니다.'}
                             </Text>
                             {showError && silent && (
                                 <Text className='text-danger'>
@@ -221,7 +266,7 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
                     ) : (
                         <Text className='text-foreground-secondary'>
                             {Platform.OS === 'ios'
-                                ? 'iOS에서는 시스템 알람(AlarmKit)이 정한 소리·볼륨·진동으로 울리며, 앱에서 바꿀 수 없습니다.'
+                                ? 'iOS 26 이상에서 알람별 소리 설정을 사용할 수 있습니다. 진동은 iOS가 제어하며 알람별 설정은 지원되지 않습니다.'
                                 : '이 환경에서는 알람음과 진동을 설정할 수 없습니다.'}
                         </Text>
                     )}

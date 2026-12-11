@@ -1,6 +1,7 @@
 import ExpoModulesCore
 import Foundation
 #if canImport(AlarmKit)
+import ActivityKit
 import AlarmKit
 import AppIntents
 import SwiftUI
@@ -102,6 +103,89 @@ private enum AlarmKitBridge {
     return result.count == items.count ? result : nil
   }
 
+  private static func appendUInt16(_ value: UInt16, to data: inout Data) {
+    data.append(UInt8(value & 0xff))
+    data.append(UInt8((value >> 8) & 0xff))
+  }
+
+  private static func appendUInt32(_ value: UInt32, to data: inout Data) {
+    data.append(UInt8(value & 0xff))
+    data.append(UInt8((value >> 8) & 0xff))
+    data.append(UInt8((value >> 16) & 0xff))
+    data.append(UInt8((value >> 24) & 0xff))
+  }
+
+  private static func writeSoundFile(id: String, type: String, volume: Int) throws -> String {
+    let sampleRate = 22_050
+    let duration = 4
+    let sampleCount = sampleRate * duration
+    let sampleDataSize = sampleCount * 2
+    var data = Data(capacity: 44 + sampleDataSize)
+    data.append(contentsOf: "RIFF".utf8)
+    appendUInt32(UInt32(36 + sampleDataSize), to: &data)
+    data.append(contentsOf: "WAVEfmt ".utf8)
+    appendUInt32(16, to: &data)
+    appendUInt16(1, to: &data)
+    appendUInt16(1, to: &data)
+    appendUInt32(UInt32(sampleRate), to: &data)
+    appendUInt32(UInt32(sampleRate * 2), to: &data)
+    appendUInt16(2, to: &data)
+    appendUInt16(16, to: &data)
+    data.append(contentsOf: "data".utf8)
+    appendUInt32(UInt32(sampleDataSize), to: &data)
+
+    let notes = [659.25, 783.99, 987.77, 783.99, 659.25, 523.25]
+    let amplitude = 0.8 * Double(volume) / 100
+    for index in 0..<sampleCount {
+      let time = Double(index) / Double(sampleRate)
+      var frequency = 0.0
+      var tonePosition = 0.0
+      var toneDuration = 0.0
+
+      switch type {
+      case "notification":
+        let phase = time.truncatingRemainder(dividingBy: 0.5)
+        if phase < 0.14 {
+          frequency = 880
+          tonePosition = phase
+          toneDuration = 0.14
+        }
+      case "ringtone":
+        let phase = time.truncatingRemainder(dividingBy: 1.2)
+        let notePosition = phase.truncatingRemainder(dividingBy: 0.2)
+        if notePosition < 0.16 {
+          frequency = notes[Int(phase / 0.2) % notes.count]
+          tonePosition = notePosition
+          toneDuration = 0.16
+        }
+      default:
+        let phase = time.truncatingRemainder(dividingBy: 0.8)
+        if phase < 0.3 {
+          frequency = phase < 0.15 ? 880 : 660
+          tonePosition = phase.truncatingRemainder(dividingBy: 0.15)
+          toneDuration = 0.15
+        }
+      }
+
+      var envelope = 0.0
+      if frequency > 0 {
+        envelope = min(1, min(tonePosition / 0.01, (toneDuration - tonePosition) / 0.02))
+      }
+      let value = sin(2 * Double.pi * frequency * time) * amplitude * envelope
+      let sample = Int16((value * Double(Int16.max)).rounded())
+      appendUInt16(UInt16(bitPattern: sample), to: &data)
+    }
+
+    let name = "learning-alarm-\(id).wav"
+    let library = try FileManager.default.url(
+      for: .libraryDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+    )
+    let sounds = library.appendingPathComponent("Sounds", isDirectory: true)
+    try FileManager.default.createDirectory(at: sounds, withIntermediateDirectories: true)
+    try data.write(to: sounds.appendingPathComponent(name), options: .atomic)
+    return name
+  }
+
   static func schedule(_ input: [String: Any], restoring: Bool = false) async throws {
     guard let id = input["id"] as? String, let uuid = UUID(uuidString: id),
           let hour = integer(input["hour"]), (0...23).contains(hour),
@@ -112,16 +196,25 @@ private enum AlarmKitBridge {
       throw NSError(domain: "AlarmModule", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid alarm"])
     }
     let key = id.lowercased()
+    let requestedSoundType = input["soundType"] as? String ?? "alarm"
+    let soundType = ["alarm", "notification", "ringtone"].contains(requestedSoundType)
+      ? requestedSoundType
+      : "alarm"
+    let soundVolume = min(max(integer(input["soundVolume"]) ?? 100, 0), 100)
     let previous = AlarmPersistence.all().first { $0["id"] as? String == key }
     let same = (previous?["hour"] as? Int) == hour &&
       (previous?["minute"] as? Int) == minute &&
       (previous?["weekdays"] as? [Int]) == days &&
-      (previous?["title"] as? String) == title
+      (previous?["title"] as? String) == title &&
+      ((previous?["soundType"] as? String) ?? "alarm") == soundType &&
+      ((previous?["soundVolume"] as? Int) ?? 100) == soundVolume &&
+      (previous?["soundFileVersion"] as? Int) == 1
     if !restoring && same && ((previous?["pendingStop"] as? Bool) == true ||
                 (previous?["state"] as? String) == "ringing") { return }
     let existing = try AlarmManager.shared.alarms.first { $0.id == uuid }
     if existing?.state == .alerting { return }
     if same && existing != nil { return }
+    let soundFileName = try writeSoundFile(id: key, type: soundType, volume: soundVolume)
     if existing != nil { try AlarmManager.shared.cancel(id: uuid) }
 
     let weekdays: [Locale.Weekday] = days.map { day in
@@ -155,7 +248,10 @@ private enum AlarmKitBridge {
       tintColor: .blue
     )
     let configuration = AlarmManager.AlarmConfiguration.alarm(
-      schedule: schedule, attributes: attributes, stopIntent: StudyAlarmStopIntent(alarmID: key)
+      schedule: schedule,
+      attributes: attributes,
+      stopIntent: StudyAlarmStopIntent(alarmID: key),
+      sound: .named(soundFileName)
     )
     do {
       _ = try await AlarmManager.shared.schedule(id: uuid, configuration: configuration)
@@ -177,7 +273,8 @@ private enum AlarmKitBridge {
           alarms[key] = [
             "id": key, "title": title, "hour": hour, "minute": minute,
             "weekdays": days, "enabled": true, "state": "scheduled",
-            "pendingStop": false, "registered": false
+            "pendingStop": false, "registered": false,
+            "soundType": soundType, "soundVolume": soundVolume, "soundFileVersion": 1
           ]
         }
       }
@@ -189,7 +286,8 @@ private enum AlarmKitBridge {
         "weekdays": days, "enabled": true,
         "state": previous?["state"] as? String ?? "scheduled",
         "pendingStop": previous?["pendingStop"] as? Bool ?? false,
-        "registered": true
+        "registered": true, "soundType": soundType, "soundVolume": soundVolume,
+        "soundFileVersion": 1
       ]
     }
   }

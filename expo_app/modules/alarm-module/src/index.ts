@@ -12,8 +12,8 @@ export interface NativeAlarm {
     enabled: boolean;
     state: 'scheduled' | 'ringing' | 'stopped' | 'failed';
     pendingStop: boolean;
-    soundType?: 'alarm' | 'notification' | 'ringtone'; // Android에서만 적용
-    soundVolume?: number; // 0~100, Android에서만 적용
+    soundType?: 'alarm' | 'notification' | 'ringtone'; // iOS 26+ AlarmKit과 Android 네이티브 알람에서 적용
+    soundVolume?: number; // 0~100, iOS는 생성 음원의 상대 크기
     vibrationStrength?: number; // 0~100, Android에서만 적용
     registered?: boolean;
     audioError?: string;
