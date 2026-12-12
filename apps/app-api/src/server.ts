@@ -1,3 +1,4 @@
+import Fastify from 'fastify';
 import { buildApp } from './application.js';
 import { loadConfig, enabledSocialProviders } from './config/env.js';
 import { buildFeatureConfig } from './modules/config/features.js';
@@ -222,7 +223,7 @@ function createServer() {
         recommendationService,
         ...(config.AI_SERVICE_TOKEN === undefined ? {} : { serviceToken: config.AI_SERVICE_TOKEN }),
         ...(config.CRON_SECRET === undefined ? {} : { cronSecret: config.CRON_SECRET }),
-    });
+    }, Fastify);
     app.addHook('onClose', async () => {
         await database.pool.end();
     });

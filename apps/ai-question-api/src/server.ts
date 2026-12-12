@@ -1,3 +1,4 @@
+import Fastify from 'fastify';
 import { buildApp } from './application.js';
 import { loadConfig } from './config/env.js';
 import { createQuestionGenerationService } from './modules/generation/create-service.js';
@@ -12,7 +13,7 @@ function createServer() {
         generationService: createQuestionGenerationService(config, (event) => {
             app.log.info({ diagnostic: event }, 'Question generation diagnostic');
         }),
-    });
+    }, Fastify);
     return { app, config };
 }
 

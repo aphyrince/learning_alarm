@@ -91,8 +91,11 @@ const redactedLogger = {
     },
 };
 
-export function buildApp(options: BuildAppOptions = {}) {
-    const app = Fastify({
+export function buildApp(
+    options: BuildAppOptions = {},
+    fastifyFactory: typeof Fastify = Fastify,
+) {
+    const app = fastifyFactory({
         logger: options.logger ?? {
             ...redactedLogger,
             level: options.logLevel ?? 'info',
