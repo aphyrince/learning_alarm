@@ -223,7 +223,7 @@ FK는 사용자 삭제 방식에 맞춰 정의한다. 계정 삭제는 사용자
 apps/
   app-api/
     src/server.ts                # Vercel Fastify 진입점, warm instance 재사용
-    vercel.json                  # 180초 함수와 generation worker Cron
+    vercel.json                  # generation worker Cron
     src/{app,config,plugins}/
     src/modules/{auth,users,settings,alarms,questions,coins,notices}/
       routes.ts schemas.ts service.ts repository.ts
@@ -243,7 +243,7 @@ packages/
 
 ## 8. Vercel·Neon 운영 설계
 
-- 각 Vercel 프로젝트의 Root Directory는 `apps/app-api` 또는 `apps/ai-question-api`다. Vercel Fastify 지원이 `src/server.ts`를 자동 감지하므로 별도 Node 어댑터는 두지 않는다. `vercel.json`은 각 함수 max duration을 180초로 설정하며, 동일 모듈의 warm 인스턴스를 재사용한다.
+- 각 Vercel 프로젝트의 Root Directory는 `apps/app-api` 또는 `apps/ai-question-api`다. Vercel Fastify 지원이 `src/server.ts`를 자동 감지하므로 별도 Node 어댑터는 두지 않는다. `functions` 설정에는 `api/` 아래에 실제 존재하는 함수 경로만 지정하고, Fastify 함수의 180초 max duration은 지원되는 플랜에서 Vercel 프로젝트 설정으로 지정한다. 동일 모듈의 warm 인스턴스를 재사용한다.
 - Neon pooled connection string을 사용한다. PostgreSQL 드라이버와 Drizzle client는 모듈 단위 singleton, 낮은 pool size/짧은 connect timeout으로 두고 함수 concurrency 전체가 DB connection budget을 넘지 않도록 모니터링한다. 트랜잭션은 같은 connection에서 수행한다. Vercel 요청 종료 때 공유 pool을 매 요청마다 닫지 않는다.
 - 서버리스 인스턴스별 메모리 rate limit만으로는 전역 한도가 보장되지 않는다. 공유 저장소/관리형 rate-limit backend 또는 gateway 한도를 사용하고, 계정별 AI 비용 quota는 App DB에서 원자적으로 집계한다.
 - AI 작업은 일반 사용자 HTTP 응답에서 모델 검증이 끝날 때까지 대기하지 않는다. App API는 `question_generation_jobs` 행을 영속 queue로 사용하고 202를 반환한다. Vercel Cron은 매분 내부 worker GET route를 호출하고, `FOR UPDATE SKIP LOCKED`로 최대 한 건을 claim해 AI API에 요청한다. 운영 처리량이 늘면 managed queue/outbox로 교체하되 job state machine과 claim 보호는 유지한다.

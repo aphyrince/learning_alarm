@@ -417,7 +417,9 @@ tested in this workspace.
 
 Create two Vercel projects from the repository and set their Root Directory to
 `apps/app-api` and `apps/ai-question-api` respectively. Vercel detects each Fastify
-application from `src/server.ts`; each `vercel.json` sets a 180-second function maximum.
+application from `src/server.ts`; do not add `src/server.ts` to `functions`, which only
+matches deployed function files. Set each project's **Function Max Duration** to 180
+seconds in Vercel Settings > Functions, if supported by the plan.
 Each API also serves its OpenAPI 3.0 document at `/openapi.json`, which can be imported
 into Swagger UI or other OpenAPI tooling.
 The App API configuration runs the authenticated worker GET route every minute in
@@ -443,7 +445,7 @@ Configure AI Question API environment variables per environment:
 
 Keep the AI job deadline (`AI_JOB_TIMEOUT_MS`, default 100 seconds) and App-to-AI
 deadline (`AI_QUESTION_API_TIMEOUT_MS`, default 120 seconds) below the configured
-function maximum, and confirm the Vercel plan supports 180-second functions. Cron jobs
+function maximum. Confirm the Vercel plan supports the configured duration. Cron jobs
 run only on production deployments. Preview deployments should use separate Neon
 branches and provider credentials. For higher throughput than one job per minute,
 replace the scheduled trigger with a managed queue while retaining the PostgreSQL
