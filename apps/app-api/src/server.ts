@@ -272,14 +272,18 @@ async function start() {
 // const vercelApp = isVercel ? createServer().app : undefined;
 // export default vercelApp;
 
-let vercelApp: ReturnType<typeof createServer>['app'] | undefined;
+let vercelApp: ReturnType<typeof createServer>['app'] | ReturnType<typeof Fastify> | undefined;
 if (isVercel) {
     try {
         vercelApp = createServer().app;
-        console.log('[boot] server created');
     } catch (error) {
-        console.error('[boot-failure]', error);
-        throw error;
+        const fallback = Fastify();
+        fallback.setNotFoundHandler((_request, reply) =>
+            reply.code(500).send({
+                bootError: error instanceof Error ? error.message : String(error),
+            }),
+        );
+        vercelApp = fallback;
     }
 }
 export default vercelApp;
