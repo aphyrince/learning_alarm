@@ -1,9 +1,0 @@
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "crons": [
-    {
-      "path": "/internal/v1/question-generation-jobs/process",
-      "schedule": "* * * * *"
-    }
-  ]
-}
