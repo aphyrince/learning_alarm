@@ -53,7 +53,7 @@ import {
 import { createPreparationPayments } from './modules/recommendations/preparation-payments.js';
 import { createPreparationService } from './modules/recommendations/preparations.js';
 import { createNoticeRepository, createNoticeService } from './modules/notices/notices.js';
-
+console.log('[boot] module loaded');
 const isVercel = Boolean(process.env.VERCEL);
 
 function createServer() {
@@ -177,53 +177,60 @@ function createServer() {
         }),
         jobTtlHours: config.QUESTION_GENERATION_JOB_TTL_HOURS,
     });
-    const app = buildApp({
-        logLevel: config.LOG_LEVEL,
-        databaseCheck: database.checkConnection,
-        authService,
-        ...(socialService === undefined ? {} : { socialService }),
-        featureConfig: buildFeatureConfig({
-            socialAuthMode: config.SOCIAL_AUTH_MODE,
-            socialProviders: socialProviderFlags,
-            naverClientId: config.NAVER_CLIENT_ID,
-            emailDeliveryEnabled: config.EMAIL_DELIVERY_MODE !== 'disabled',
-            storeMode: config.STORE_PURCHASE_MODE,
-            stores: storePurchase?.stores ?? { ios: false, android: false },
-            mockCoinPurchases: config.MOCK_COIN_PURCHASES === 'enabled',
-        }),
-        ...(storePurchase === undefined ? {} : { storePurchase: storePurchase.storePurchase }),
-        emailService,
-        userService: createUserService(userRepository),
-        noticeService: createNoticeService(createNoticeRepository(database.db)),
-        alarmService: createAlarmService(alarmRepository),
-        questionService: createQuestionService(
-            questionRepository,
-            undefined,
-            config.QUESTION_CORRECT_REWARD_COINS,
-        ),
-        coinService: createCoinService(
-            coinRepository,
-            config.ALARM_PENALTY_COINS,
-            config.MOCK_COIN_PURCHASES === 'enabled',
-        ),
-        productService: createProductService(
-            createProductRepository(database.db),
-            config.STORE_PURCHASE_MODE !== 'disabled',
-        ),
-        refundAdminService: createRefundAdminService(createRefundAdminRepository(database.db)),
-        productAdminService: createProductAdminService(createProductAdminRepository(database.db)),
-        questionPriceService: createQuestionPriceService(
-            createQuestionPriceRepository(database.db),
-        ),
-        preparationService: createPreparationService(
-            createPreparationPayments(database.db),
+    const app = buildApp(
+        {
+            logLevel: config.LOG_LEVEL,
+            databaseCheck: database.checkConnection,
+            authService,
+            ...(socialService === undefined ? {} : { socialService }),
+            featureConfig: buildFeatureConfig({
+                socialAuthMode: config.SOCIAL_AUTH_MODE,
+                socialProviders: socialProviderFlags,
+                naverClientId: config.NAVER_CLIENT_ID,
+                emailDeliveryEnabled: config.EMAIL_DELIVERY_MODE !== 'disabled',
+                storeMode: config.STORE_PURCHASE_MODE,
+                stores: storePurchase?.stores ?? { ios: false, android: false },
+                mockCoinPurchases: config.MOCK_COIN_PURCHASES === 'enabled',
+            }),
+            ...(storePurchase === undefined ? {} : { storePurchase: storePurchase.storePurchase }),
+            emailService,
+            userService: createUserService(userRepository),
+            noticeService: createNoticeService(createNoticeRepository(database.db)),
+            alarmService: createAlarmService(alarmRepository),
+            questionService: createQuestionService(
+                questionRepository,
+                undefined,
+                config.QUESTION_CORRECT_REWARD_COINS,
+            ),
+            coinService: createCoinService(
+                coinRepository,
+                config.ALARM_PENALTY_COINS,
+                config.MOCK_COIN_PURCHASES === 'enabled',
+            ),
+            productService: createProductService(
+                createProductRepository(database.db),
+                config.STORE_PURCHASE_MODE !== 'disabled',
+            ),
+            refundAdminService: createRefundAdminService(createRefundAdminRepository(database.db)),
+            productAdminService: createProductAdminService(
+                createProductAdminRepository(database.db),
+            ),
+            questionPriceService: createQuestionPriceService(
+                createQuestionPriceRepository(database.db),
+            ),
+            preparationService: createPreparationService(
+                createPreparationPayments(database.db),
+                recommendationService,
+            ),
+            generationJobService,
             recommendationService,
-        ),
-        generationJobService,
-        recommendationService,
-        ...(config.AI_SERVICE_TOKEN === undefined ? {} : { serviceToken: config.AI_SERVICE_TOKEN }),
-        ...(config.CRON_SECRET === undefined ? {} : { cronSecret: config.CRON_SECRET }),
-    }, Fastify);
+            ...(config.AI_SERVICE_TOKEN === undefined
+                ? {}
+                : { serviceToken: config.AI_SERVICE_TOKEN }),
+            ...(config.CRON_SECRET === undefined ? {} : { cronSecret: config.CRON_SECRET }),
+        },
+        Fastify,
+    );
     app.addHook('onClose', async () => {
         await database.pool.end();
     });
@@ -262,7 +269,19 @@ async function start() {
 }
 
 // Vercel runs the exported Fastify instance itself; a listening server is only for local runs.
-const vercelApp = isVercel ? createServer().app : undefined;
+// const vercelApp = isVercel ? createServer().app : undefined;
+// export default vercelApp;
+
+let vercelApp: ReturnType<typeof createServer>['app'] | undefined;
+if (isVercel) {
+    try {
+        vercelApp = createServer().app;
+        console.log('[boot] server created');
+    } catch (error) {
+        console.error('[boot-failure]', error);
+        throw error;
+    }
+}
 export default vercelApp;
 
 if (!isVercel) {
