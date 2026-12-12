@@ -77,7 +77,11 @@ export default function ProfileScreen() {
                     </View>
                 )}
 
-                {logout.isError && <Text className='text-danger'>로그아웃에 실패했습니다.</Text>}
+                {logout.isError && (
+                    <Text className='text-danger'>
+                        서버 로그아웃에 실패했지만 이 기기에서는 로그아웃되었습니다.
+                    </Text>
+                )}
                 {deleteAccount.isError && (
                     <Text className='text-danger'>계정 삭제에 실패했습니다.</Text>
                 )}

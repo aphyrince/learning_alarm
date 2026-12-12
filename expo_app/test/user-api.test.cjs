@@ -168,7 +168,7 @@ test('server error code is available for distinguishing insufficient balance', a
         (error) => error.status === 409 && error.code === 'INSUFFICIENT_BALANCE');
 });
 
-test('logout sends token and clears storage only after success or 401', async () => {
+test('logout clears local storage even when the server logout request fails', async () => {
     const api = createApi();
     api.setFetch(async () => loginResponse());
     await api.login('test', 'password1');
@@ -176,7 +176,16 @@ test('logout sends token and clears storage only after success or 401', async ()
         throw new Error('offline');
     });
     await assert.rejects(api.logout(), /offline/);
-    assert.equal(api.storage.size, 1);
+    assert.equal(api.storage.size, 0);
+
+    api.setFetch(async () => loginResponse());
+    await api.login('test', 'password1');
+    api.setFetch(async () => jsonResponse({ error: 'server error' }, 500));
+    await assert.rejects(api.logout(), (error) => error.status === 500);
+    assert.equal(api.storage.size, 0);
+
+    api.setFetch(async () => loginResponse());
+    await api.login('test', 'password1');
     api.setFetch(async (url, options) => {
         assert.equal(url, 'https://api.example.test/auth/logout');
         assert.equal(options.headers.Authorization, 'Bearer secret-token');
