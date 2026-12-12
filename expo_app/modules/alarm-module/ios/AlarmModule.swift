@@ -376,10 +376,25 @@ private enum AlarmKitBridge {
 }
 #endif
 
-public final class AlarmModule: Module, AVAudioPlayerDelegate {
+private final class AlarmPreviewPlayerDelegate: NSObject, AVAudioPlayerDelegate {
+  private let onFinish: (AVAudioPlayer, Bool) -> Void
+
+  init(onFinish: @escaping (AVAudioPlayer, Bool) -> Void) {
+    self.onFinish = onFinish
+  }
+
+  func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+    onFinish(player, flag)
+  }
+}
+
+public final class AlarmModule: Module {
   private var observer: NSObjectProtocol?
   private var updates: Task<Void, Never>?
   private var previewPlayer: AVAudioPlayer?
+  private lazy var previewPlayerDelegate = AlarmPreviewPlayerDelegate { [weak self] player, flag in
+    self?.audioPlayerDidFinishPlaying(player, successfully: flag)
+  }
   private var previousPreviewAudioSession: (
     category: AVAudioSession.Category,
     mode: AVAudioSession.Mode,
@@ -458,7 +473,7 @@ public final class AlarmModule: Module, AVAudioPlayerDelegate {
           try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
           try session.setActive(true)
           let player = try AlarmKitBridge.makePreviewPlayer(type: soundType, volume: soundVolume)
-          player.delegate = self
+          player.delegate = self.previewPlayerDelegate
           guard player.play() else {
             throw NSError(domain: "AlarmModule", code: 2, userInfo: [NSLocalizedDescriptionKey: "Could not play sound preview"])
           }
