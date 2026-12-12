@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { buildApp } from '../dist/app.js';
+import { buildApp } from '../dist/application.js';
 
 test('refund administration requires the database-backed administrator role', async (t) => {
     const userId = randomUUID();

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { z } from 'zod';
-import { buildApp } from '../dist/app.js';
+import { buildApp } from '../dist/application.js';
 
 const app = buildApp({ logger: false, databaseCheck: async () => {} });
 app.get('/invalid-test', async () => z.string().parse(42));

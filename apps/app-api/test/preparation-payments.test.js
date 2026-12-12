@@ -8,7 +8,7 @@ import { createPreparationPayments } from '../dist/modules/recommendations/prepa
 import { createCoinRepository } from '../dist/modules/coins/repository.js';
 import { createCoinService } from '../dist/modules/coins/service.js';
 import { createNoticeRepository, createNoticeService } from '../dist/modules/notices/notices.js';
-import { buildApp } from '../dist/app.js';
+import { buildApp } from '../dist/application.js';
 
 async function setup(t, balance) {
     const client = new PGlite();

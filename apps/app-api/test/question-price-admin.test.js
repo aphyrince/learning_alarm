@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
-import { buildApp } from '../dist/app.js';
+import { buildApp } from '../dist/application.js';
 import { HttpError } from '../dist/lib/http-error.js';
 import { createQuestionPriceRepository, createQuestionPriceService } from '../dist/modules/recommendations/price-admin.js';
 

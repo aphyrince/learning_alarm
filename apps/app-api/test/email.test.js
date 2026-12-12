@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { buildApp } from '../dist/app.js';
+import { buildApp } from '../dist/application.js';
 import { hashPassword, verifyPassword } from '../dist/lib/password.js';
 import { createMockEmailProvider, createResendEmailProvider } from '../dist/modules/auth/email-provider.js';
 import { createEmailService } from '../dist/modules/auth/email-service.js';

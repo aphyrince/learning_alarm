@@ -1,4 +1,4 @@
-import { buildApp } from './app.js';
+import { buildApp } from './application.js';
 import { loadConfig } from './config/env.js';
 import { createQuestionGenerationService } from './modules/generation/create-service.js';
 import { createRecommendationAnalysisService } from './modules/generation/recommendation.js';

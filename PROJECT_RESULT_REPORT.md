@@ -294,7 +294,7 @@ erDiagram
 | [expo_app/src/features/question/api/recommendations.ts](./expo_app/src/features/question/api/recommendations.ts) | 문제 준비 요청과 상태 polling |
 | [expo_app/src/app/execution/solving.tsx](./expo_app/src/app/execution/solving.tsx) | 답안 저장·제출·실패 재시도·결과 복구 |
 | [apps/app-api/src/server.ts](./apps/app-api/src/server.ts) | App API 구성, 저장소/서비스 연결, 환경별 시작 |
-| [apps/app-api/src/app.ts](./apps/app-api/src/app.ts) | 라우트 등록, 인증 hook, 공통 오류·health/readiness 처리 |
+| [apps/app-api/src/application.ts](./apps/app-api/src/application.ts) | 라우트 등록, 인증 hook, 공통 오류·health/readiness 처리 |
 | [apps/app-api/src/db/schema/index.ts](./apps/app-api/src/db/schema/index.ts) | Drizzle 데이터 모델 공개 진입점 |
 | [apps/app-api/src/modules/recommendations/preparations.ts](./apps/app-api/src/modules/recommendations/preparations.ts) | 알람 문제 준비, 가격 예약·환불/보류·재개 |
 | [apps/app-api/src/modules/generation-jobs/service.ts](./apps/app-api/src/modules/generation-jobs/service.ts) | 사용자 job 저장, worker claim, AI 요청 및 결과 저장 흐름 |

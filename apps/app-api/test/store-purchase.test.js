@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { buildApp } from '../dist/app.js';
+import { buildApp } from '../dist/application.js';
 import { HttpError } from '../dist/lib/http-error.js';
 import { createStorePurchaseService } from '../dist/modules/payments/store-service.js';
 

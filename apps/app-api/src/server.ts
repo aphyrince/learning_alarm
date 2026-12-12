@@ -1,4 +1,4 @@
-import { buildApp } from './app.js';
+import { buildApp } from './application.js';
 import { loadConfig, enabledSocialProviders } from './config/env.js';
 import { buildFeatureConfig } from './modules/config/features.js';
 import { createDatabase } from './db/client.js';

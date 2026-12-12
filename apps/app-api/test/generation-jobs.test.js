@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { buildApp } from '../dist/app.js';
+import { buildApp } from '../dist/application.js';
 import { HttpError } from '../dist/lib/http-error.js';
 import { createAiQuestionClient } from '../dist/modules/generation-jobs/ai-client.js';
 import { createGenerationJobService } from '../dist/modules/generation-jobs/service.js';

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { buildApp } from '../dist/app.js';
+import { buildApp } from '../dist/application.js';
 import { createAuthService } from '../dist/modules/auth/service.js';
 import { createMockSocialProvider } from '../dist/modules/auth/social-provider.js';
 import { createSocialService } from '../dist/modules/auth/social-service.js';

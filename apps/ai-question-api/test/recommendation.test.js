@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { loadConfig } from '../dist/config/env.js';
 import { createRecommendationAnalysisService } from '../dist/modules/generation/recommendation.js';
-import { buildApp } from '../dist/app.js';
+import { buildApp } from '../dist/application.js';
 import { createQuestionGenerationService } from '../dist/modules/generation/create-service.js';
 
 const topic = { studyPrompt: '자료구조', difficulty: '보통' };

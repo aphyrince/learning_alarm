@@ -12,7 +12,7 @@ import { createQ3cGenerationService, models } from './q3c-pipeline.js';
 import { createClaimedTestJob } from './q3c-job.js';
 import { estimateUsageCosts } from './q3c-cost.js';
 import { readRequestByteLimits } from '../../integration-tests/q3b-provider-guard.js';
-import { buildApp as buildAppApi } from '../dist/app.js';
+import { buildApp as buildAppApi } from '../dist/application.js';
 import { createAuthRepository } from '../dist/modules/auth/repository.js';
 import { createAuthService } from '../dist/modules/auth/service.js';
 import { createUserRepository } from '../dist/modules/users/repository.js';
@@ -23,7 +23,7 @@ import { createAiQuestionClient } from '../dist/modules/generation-jobs/ai-clien
 import { users, sessions } from '../dist/db/schema/users.js';
 import { alarms } from '../dist/db/schema/alarms.js';
 import { questionGenerationJobs, questions } from '../dist/db/schema/questions.js';
-import { buildApp as buildAiApp } from '../../ai-question-api/dist/app.js';
+import { buildApp as buildAiApp } from '../../ai-question-api/dist/application.js';
 const state = { stage: 'preflight', calls: { openai: 0, anthropic: 0, gemini: 0 } };
 let pool, lockClient, app, aiApp, guard, execution;
 
