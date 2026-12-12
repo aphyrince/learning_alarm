@@ -29,7 +29,7 @@
         "dotenv": "^18.0.10",
         "drizzle-kit": "^0.31.11",
         "tsx": "^4.23.15",
-        "typescript": "^7.0.2"
+        "typescript": "5.9"
     },
     "overrides": {
         "@esbuild-kit/core-utils": {
