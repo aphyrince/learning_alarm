@@ -181,3 +181,90 @@ test('coin API enforces owner scope, fixed spend policy, idempotency, and paymen
     assert.equal(purchase.statusCode, 503);
     assert.equal(purchase.json().error.code, 'PAYMENT_PROVIDER_UNAVAILABLE');
 });
+
+test('mock coin purchases only appear and succeed for allowlisted accounts', async (t) => {
+    const allowedUserId = randomUUID();
+    const deniedUserId = randomUUID();
+    const purchaseCalls = [];
+    const repository = {
+        async mockPurchase(userId, input) {
+            purchaseCalls.push({ userId, input });
+            return {
+                status: 'created',
+                balance: input.coins,
+                transaction: {
+                    id: randomUUID(),
+                    userId,
+                    amount: input.coins,
+                    type: 'charge',
+                    description: '개발용 테스트 코인 충전',
+                    createdAt: new Date(),
+                },
+                payment: {
+                    id: randomUUID(),
+                    userId,
+                    productId: input.productId,
+                    amount: 0,
+                    status: 'succeeded',
+                    transactionId: 'mock-transaction',
+                    createdAt: new Date(),
+                },
+            };
+        },
+    };
+    const service = createCoinService(repository, 100, true, new Set([allowedUserId]));
+    const app = buildApp({
+        logger: false,
+        authService: {
+            async authenticate(token) {
+                if (token === 'allowed') return { userId: allowedUserId, role: 'user' };
+                if (token === 'denied') return { userId: deniedUserId, role: 'user' };
+                throw new HttpError(401, 'INVALID_SESSION', 'Invalid or expired session.');
+            },
+        },
+        userService: {
+            async getById() {
+                throw new HttpError(404, 'USER_NOT_FOUND', 'User not found.');
+            },
+            async deleteAccount() {},
+        },
+        coinService: service,
+    });
+    t.after(() => app.close());
+
+    const allowedHeaders = { authorization: 'Bearer allowed' };
+    const deniedHeaders = { authorization: 'Bearer denied' };
+    const allowedProducts = await app.inject({
+        method: 'GET',
+        url: '/v1/coin-products',
+        headers: allowedHeaders,
+    });
+    const deniedProducts = await app.inject({
+        method: 'GET',
+        url: '/v1/coin-products',
+        headers: deniedHeaders,
+    });
+    assert.equal(allowedProducts.json()[0].purchaseMode, 'mock');
+    assert.equal(deniedProducts.json()[0].purchaseMode, 'disabled');
+
+    const deniedPurchase = await app.inject({
+        method: 'POST',
+        url: '/v1/payments',
+        headers: deniedHeaders,
+        payload: { requestId: randomUUID(), productId: 'coin_50' },
+    });
+    assert.equal(deniedPurchase.statusCode, 403);
+    assert.equal(deniedPurchase.json().error.code, 'MOCK_PURCHASE_NOT_ALLOWED');
+    assert.equal(purchaseCalls.length, 0);
+
+    const allowedPurchase = await app.inject({
+        method: 'POST',
+        url: '/v1/payments',
+        headers: allowedHeaders,
+        payload: { requestId: randomUUID(), productId: 'coin_50' },
+    });
+    assert.equal(allowedPurchase.statusCode, 200);
+    assert.equal(allowedPurchase.json().balance, 50);
+    assert.equal(purchaseCalls.length, 1);
+    assert.equal(purchaseCalls[0].userId, allowedUserId);
+});

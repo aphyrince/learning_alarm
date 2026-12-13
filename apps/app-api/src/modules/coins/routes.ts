@@ -19,9 +19,13 @@ interface CoinRouteOptions {
 }
 
 export const coinRoutes: FastifyPluginAsync<CoinRouteOptions> = async (app, { service }) => {
-    app.get('/coin-products', async () =>
-        service.getProducts().map((product) => coinProductResponseSchema.parse(product)),
-    );
+    app.get('/coin-products', async (request) => {
+        if (!request.userId)
+            throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+        return service
+            .getProducts(request.userId)
+            .map((product) => coinProductResponseSchema.parse(product));
+    });
 
     app.get('/coin-account', async (request) => {
         if (!request.userId)

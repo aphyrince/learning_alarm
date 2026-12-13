@@ -83,7 +83,8 @@ requires keys for all three model providers.
 | `LOG_LEVEL`                         |                    No | `info`                        | Pino level: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, or `silent`.                                                                                                                                                         |
 | `DATABASE_URL`                      |          App API: Yes | None                          | PostgreSQL connection URL. Use Neon pooled endpoint and `sslmode=require` in deployed environments.                                                                                                                                  |
 | `DATABASE_MAX_CONNECTIONS`          |           App API: No | `1`                           | Per-instance PostgreSQL pool size, integer 1–5. Keep low for serverless deployments.                                                                                                                                                 |
-| `MOCK_COIN_PURCHASES`               |           App API: No | `disabled`                    | Set to `enabled` only on a trusted local development server with a loopback PostgreSQL URL. Credits are fictitious and recorded in the ledger; no store payment occurs. Forbidden outside development and with non-loopback DB URLs. |
+| `MOCK_COIN_PURCHASES`               |           App API: No | `disabled`                    | Enables fictitious credits with no store payment. In development, requires a loopback PostgreSQL URL. In production, requires `MOCK_COIN_PURCHASE_USER_IDS`; only those accounts can see or redeem mock products. Keep `STORE_PURCHASE_MODE=disabled`. |
+| `MOCK_COIN_PURCHASE_USER_IDS`       |           App API: No | None                          | Comma-separated user UUID allowlist required when mock purchases are enabled in production. Never use a broad/global production mock switch. |
 | `LOCAL_QUESTION_WORKER`             |           App API: No | `disabled`                    | Set to `enabled` to process local queued generation jobs automatically. Requires development mode, a loopback DB, and `AI_SERVICE_TOKEN`; never enabled for serverless deployments.                                                  |
 | `DATABASE_IDLE_TIMEOUT_MS`          |           App API: No | `10000`                       | Close idle pool connections after this many milliseconds, integer 1000–60000.                                                                                                                                                        |
 | `DATABASE_CONNECT_TIMEOUT_MS`       |           App API: No | `10000`                       | Connection timeout in milliseconds, integer 500–30000.                                                                                                                                                                               |
@@ -192,7 +193,7 @@ it to decide what to show; if the endpoint is unreachable the app treats everyth
 | ------------------ | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Social login       | `SOCIAL_AUTH_MODE=disabled`: no social buttons, social routes are not registered                             | `mock`: the login screen shows "개발용 … 로그인" buttons using the fixed `development-*` credentials | `live` + `APPLE_CLIENT_IDS`, `GOOGLE_CLIENT_IDS`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` (use `SOCIAL_AUTH_PROVIDERS` to enable only some) |
 | Email verification | `EMAIL_DELIVERY_MODE=disabled`: the app blocks registration because mail cannot be sent                     | `mock`: the six-digit code is printed to the server console as `[mock-email] … code=…`               | `resend` + `EMAIL_PROVIDER_API_KEY` + `EMAIL_FROM`                                                                                           |
-| Purchases          | `STORE_PURCHASE_MODE=disabled`: current behavior; `MOCK_COIN_PURCHASES=enabled` keeps the "테스트 충전" flow | `sandbox` + `APPLE_IAP_BUNDLE_ID` and/or the Google Play settings                                    | `live` + the same store settings                                                                                                             |
+| Purchases          | `STORE_PURCHASE_MODE=disabled`: current behavior; `MOCK_COIN_PURCHASES=enabled` enables local test credits (loopback DB) or allowlisted production test accounts | `sandbox` + `APPLE_IAP_BUNDLE_ID` and/or the Google Play settings                                    | `live` + the same store settings                                                                                                             |
 
 `GET /v1/features` returns `socialAuth.{mode, providers, naverClientId}`,
 `emailVerification.{enabled, codeLength, resendCooldownSeconds, codeTtlSeconds, maxAttempts}`
@@ -357,13 +358,13 @@ Expo Go and a successful config parse do not validate native purchase flows.
    by the next recovery. Subscriptions are not supported.
 
 The login and charge screens implement these steps (see "Feature switches" above); none of
-them has been exercised against real providers or on a device. The legacy
-charge screen can optionally issue fictitious local credits when `MOCK_COIN_PURCHASES=enabled`.
-It is disabled by default and must never be used for real purchases. Any authenticated
-account on a mock-enabled server can request test credits, so do not expose that server
-to untrusted users or connect it to real user data. Restart App API after changing the
-setting. No Apple, Google, Naver, App Store or Play sandbox credentials were configured
-or tested here.
+them has been exercised against real providers or on a device. The legacy charge screen can
+issue fictitious credits when `MOCK_COIN_PURCHASES=enabled`. In production, set
+`MOCK_COIN_PURCHASE_USER_IDS` to a comma-separated allowlist of test account UUIDs; product
+listing and crediting are both checked server-side, and non-allowlisted users cannot redeem
+mock credits. Keep `STORE_PURCHASE_MODE=disabled` while this is enabled. Restart App API
+after changing the settings. No Apple, Google, Naver, App Store or Play sandbox credentials
+were configured or tested here.
 
 References: [Expo Apple authentication](https://docs.expo.dev/versions/latest/sdk/apple-authentication/),
 [Expo OAuth](https://docs.expo.dev/guides/authentication/),

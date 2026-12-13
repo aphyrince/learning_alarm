@@ -56,6 +56,7 @@ const configSchema = z
         NAVER_CLIENT_SECRET: z.string().trim().min(1).optional(),
         STORE_PURCHASE_MODE: z.enum(['disabled', 'sandbox', 'live']).default('disabled'),
         MOCK_COIN_PURCHASES: z.enum(['disabled', 'enabled']).default('disabled'),
+        MOCK_COIN_PURCHASE_USER_IDS: z.string().trim().optional(),
         LOCAL_QUESTION_WORKER: z.enum(['disabled', 'enabled']).default('disabled'),
         APPLE_IAP_BUNDLE_ID: z.string().trim().min(1).optional(),
         APPLE_IAP_APP_ID: z.string().trim().regex(/^\d+$/).optional(),
@@ -65,18 +66,53 @@ const configSchema = z
         GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT: z.string().trim().min(3).optional(),
     })
     .superRefine((config, context) => {
+        const mockPurchaseUserIds = config.MOCK_COIN_PURCHASE_USER_IDS?.split(',').map((id) =>
+            id.trim(),
+        );
+        const hasInvalidMockPurchaseUserIds = mockPurchaseUserIds?.some(
+            (id) => !id || !z.uuid().safeParse(id).success,
+        );
+        if (hasInvalidMockPurchaseUserIds) {
+            context.addIssue({
+                code: 'custom',
+                path: ['MOCK_COIN_PURCHASE_USER_IDS'],
+                message: 'Must be a comma-separated list of user UUIDs.',
+            });
+        }
+        if (
+            config.MOCK_COIN_PURCHASE_USER_IDS !== undefined &&
+            config.MOCK_COIN_PURCHASES !== 'enabled'
+        ) {
+            context.addIssue({
+                code: 'custom',
+                path: ['MOCK_COIN_PURCHASE_USER_IDS'],
+                message: 'Requires MOCK_COIN_PURCHASES=enabled.',
+            });
+        }
         if (config.MOCK_COIN_PURCHASES === 'enabled') {
             const host = URL.canParse(config.DATABASE_URL)
                 ? new URL(config.DATABASE_URL).hostname.replace(/^\[|\]$/g, '')
                 : '';
-            if (
+            const localDevelopment =
                 config.NODE_ENV !== 'development' ||
-                !['localhost', '127.0.0.1', '::1'].includes(host)
-            ) {
+                !['localhost', '127.0.0.1', '::1'].includes(host);
+            const productionWithAllowlist =
+                config.NODE_ENV === 'production' &&
+                (mockPurchaseUserIds?.length ?? 0) > 0 &&
+                !hasInvalidMockPurchaseUserIds;
+            if (config.STORE_PURCHASE_MODE !== 'disabled') {
                 context.addIssue({
                     code: 'custom',
                     path: ['MOCK_COIN_PURCHASES'],
-                    message: 'Mock purchases require development mode and a loopback database.',
+                    message: 'Mock purchases cannot be enabled together with store purchases.',
+                });
+            }
+            if (localDevelopment && !productionWithAllowlist) {
+                context.addIssue({
+                    code: 'custom',
+                    path: ['MOCK_COIN_PURCHASES'],
+                    message:
+                        'Mock purchases require development with a loopback database, or production with MOCK_COIN_PURCHASE_USER_IDS.',
                 });
             }
         }
@@ -241,6 +277,13 @@ function isServiceAccountJson(value: string): boolean {
 }
 
 export type AppConfig = z.infer<typeof configSchema>;
+
+export function parseMockPurchaseUserIds(
+    value: string | undefined,
+): ReadonlySet<string> | undefined {
+    if (value === undefined) return undefined;
+    return new Set(value.split(',').map((id) => id.trim().toLowerCase()));
+}
 
 export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     const result = configSchema.safeParse(source);

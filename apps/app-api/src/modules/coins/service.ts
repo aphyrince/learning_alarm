@@ -11,7 +11,15 @@ export function createCoinService(
     repository: CoinRepository,
     alarmPenaltyCoins: number,
     mockPurchases = false,
+    mockPurchaseUserIds?: ReadonlySet<string>,
 ) {
+    function canMockPurchase(userId: string): boolean {
+        return (
+            mockPurchases &&
+            (!mockPurchaseUserIds || mockPurchaseUserIds.has(userId.toLowerCase()))
+        );
+    }
+
     return {
         async getAccount(userId: string) {
             const account = await repository.getAccount(userId);
@@ -28,10 +36,14 @@ export function createCoinService(
             return repository.listPayments(userId, limit, skip);
         },
 
-        getProducts() {
+        getProducts(userId?: string) {
+            const userCanMock =
+                mockPurchases &&
+                (!mockPurchaseUserIds ||
+                    (userId !== undefined && mockPurchaseUserIds.has(userId.toLowerCase())));
             return products.map((product) => ({
                 ...product,
-                purchaseMode: mockPurchases ? ('mock' as const) : ('disabled' as const),
+                purchaseMode: userCanMock ? ('mock' as const) : ('disabled' as const),
             }));
         },
 
@@ -69,6 +81,13 @@ export function createCoinService(
                     503,
                     'PAYMENT_PROVIDER_UNAVAILABLE',
                     'Payments are unavailable until a payment provider is configured.',
+                );
+            }
+            if (!canMockPurchase(userId)) {
+                throw new HttpError(
+                    403,
+                    'MOCK_PURCHASE_NOT_ALLOWED',
+                    'This account is not allowed to use mock purchases.',
                 );
             }
             const product = products.find((item) => item.productId === input.productId);

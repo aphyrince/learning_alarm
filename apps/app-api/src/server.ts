@@ -1,7 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import Fastify from 'fastify';
 import { buildApp } from './application.js';
-import { loadConfig, enabledSocialProviders } from './config/env.js';
+import {
+    enabledSocialProviders,
+    loadConfig,
+    parseMockPurchaseUserIds,
+} from './config/env.js';
 import { buildFeatureConfig } from './modules/config/features.js';
 import { createDatabase } from './db/client.js';
 import { createAuthRepository } from './modules/auth/repository.js';
@@ -207,6 +211,7 @@ function createServer() {
                 coinRepository,
                 config.ALARM_PENALTY_COINS,
                 config.MOCK_COIN_PURCHASES === 'enabled',
+                parseMockPurchaseUserIds(config.MOCK_COIN_PURCHASE_USER_IDS),
             ),
             productService: createProductService(
                 createProductRepository(database.db),

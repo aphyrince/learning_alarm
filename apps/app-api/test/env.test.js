@@ -31,11 +31,52 @@ test('App API config provides safe development defaults', () => {
     );
 });
 
-test('mock coin purchases require explicit development mode and a loopback database', () => {
+test('mock coin purchases require local development or a production user allowlist', () => {
     const config = { DATABASE_URL: 'postgresql://test:test@localhost:5432/test', MOCK_COIN_PURCHASES: 'enabled' };
     assert.doesNotThrow(() => loadConfig(config));
     assert.throws(() => loadConfig({ ...config, NODE_ENV: 'test' }), /MOCK_COIN_PURCHASES/);
     assert.throws(() => loadConfig({ ...config, DATABASE_URL: 'postgresql://test:test@remote.example/test' }), /MOCK_COIN_PURCHASES/);
+
+    const production = {
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://test:test@db.example/test',
+        AI_SERVICE_TOKEN: 's'.repeat(32),
+        CRON_SECRET: 'c'.repeat(32),
+        MOCK_COIN_PURCHASES: 'enabled',
+    };
+    assert.throws(() => loadConfig(production), /MOCK_COIN_PURCHASES/);
+    assert.throws(
+        () => loadConfig({ ...production, MOCK_COIN_PURCHASE_USER_IDS: 'not-a-uuid' }),
+        /MOCK_COIN_PURCHASE_USER_IDS/,
+    );
+    assert.throws(
+        () => loadConfig({ ...production, MOCK_COIN_PURCHASE_USER_IDS: ' ' }),
+        /MOCK_COIN_PURCHASE_USER_IDS/,
+    );
+    assert.throws(
+        () => loadConfig({
+            ...production,
+            MOCK_COIN_PURCHASES: 'disabled',
+            MOCK_COIN_PURCHASE_USER_IDS: '00000000-0000-4000-8000-000000000001',
+        }),
+        /MOCK_COIN_PURCHASE_USER_IDS/,
+    );
+    assert.doesNotThrow(() =>
+        loadConfig({
+            ...production,
+            MOCK_COIN_PURCHASE_USER_IDS: '00000000-0000-4000-8000-000000000001',
+        }),
+    );
+    assert.throws(
+        () =>
+            loadConfig({
+                ...production,
+                MOCK_COIN_PURCHASE_USER_IDS: '00000000-0000-4000-8000-000000000001',
+                STORE_PURCHASE_MODE: 'live',
+                APPLE_IAP_BUNDLE_ID: 'com.example.app',
+            }),
+        /MOCK_COIN_PURCHASES/,
+    );
 });
 
 test('local question worker requires a local development database and service token', () => {
