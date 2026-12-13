@@ -191,8 +191,15 @@ export function buildApp(
         app.register(featureRoutes, { prefix: '/v1', config: options.featureConfig });
     }
     if (options.authService) {
-        app.register(authRoutes, { prefix: '/v1', service: options.authService });
-        app.register(authRoutes, { service: options.authService });
+        app.register(authRoutes, {
+            prefix: '/v1',
+            service: options.authService,
+            ...(options.emailService ? { emailService: options.emailService } : {}),
+        });
+        app.register(authRoutes, {
+            service: options.authService,
+            ...(options.emailService ? { emailService: options.emailService } : {}),
+        });
     }
     if (options.socialService) {
         app.register(socialPublicRoutes, { prefix: '/v1', service: options.socialService });

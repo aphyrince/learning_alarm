@@ -170,7 +170,8 @@ test('auth routes preserve legacy paths and protect user-owned endpoints', async
         url: '/auth/signup',
         payload: { name: 'api-user', email: 'api@example.com', password: 'long enough password' },
     });
-    assert.equal(signup.statusCode, 201);
+    assert.equal(signup.statusCode, 503);
+    assert.equal(repository.users.size, 0);
 
     const missingEmail = await app.inject({
         method: 'POST',
@@ -185,6 +186,11 @@ test('auth routes preserve legacy paths and protect user-owned endpoints', async
     });
     assert.equal(nameLogin.statusCode, 400);
 
+    await authService.signup({
+        name: 'api-user',
+        email: 'api@example.com',
+        password: 'long enough password',
+    }, 'test-setup');
     const login = await app.inject({
         method: 'POST',
         url: '/v1/auth/login',

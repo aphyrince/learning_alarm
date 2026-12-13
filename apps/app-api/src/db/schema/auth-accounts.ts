@@ -83,3 +83,25 @@ export const emailTokens = pgTable(
         check('email_tokens_purpose_valid', sql`${table.purpose} IN ('verify', 'reset')`),
     ],
 );
+
+export const pendingSignups = pgTable(
+    'pending_signups',
+    {
+        email: varchar('email', { length: 254 }).primaryKey(),
+        name: varchar('name', { length: 64 }).notNull(),
+        normalizedName: varchar('normalized_name', { length: 64 }).notNull(),
+        passwordHash: varchar('password_hash', { length: 255 }).notNull(),
+        codeHash: varchar('code_hash', { length: 64 }).notNull(),
+        expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+        createdAt: createdAt(),
+        updatedAt: updatedAt(),
+    },
+    (table) => [
+        index('pending_signups_expires_idx').on(table.expiresAt),
+        check('pending_signups_name_not_empty', sql`length(trim(${table.name})) > 0`),
+        check(
+            'pending_signups_normalized_name_not_empty',
+            sql`length(trim(${table.normalizedName})) > 0`,
+        ),
+    ],
+);

@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { createAttemptBodySchema } from './modules/questions/schemas.js';
 import { createAlarmBodySchema, updateAlarmBodySchema } from './modules/alarms/schemas.js';
-import { loginBodySchema, signupBodySchema } from './modules/auth/schemas.js';
+import {
+    loginBodySchema,
+    signupBodySchema,
+    signupVerificationBodySchema,
+} from './modules/auth/schemas.js';
 import {
     socialAppleBody,
     socialCodeBody,
@@ -142,6 +146,7 @@ export const openApiDocument = {
             AdminCoinProduct: schema(productInputSchema),
             RefundDecision: schema(decisionSchema),
             SignupRequest: schema(signupBodySchema),
+            SignupVerificationRequest: schema(signupVerificationBodySchema),
             LoginRequest: schema(loginBodySchema),
             SocialAppleRequest: schema(socialAppleBody),
             SocialGoogleRequest: schema(socialIdentityTokenBody),
@@ -195,7 +200,19 @@ export const openApiDocument = {
                 summary: 'Create an account',
                 requestBody: requestBody('SignupRequest'),
                 responses: {
-                    '201': jsonResponse('Account created.'),
+                    '202': jsonResponse('Verification code sent.'),
+                    '400': errorResponse,
+                    '409': errorResponse,
+                },
+            },
+        },
+        '/v1/auth/signup/verify-code': {
+            post: {
+                tags: ['Authentication'],
+                summary: 'Complete signup after email verification',
+                requestBody: requestBody('SignupVerificationRequest'),
+                responses: {
+                    '204': { description: 'Email verified and account created.' },
                     '400': errorResponse,
                     '409': errorResponse,
                 },

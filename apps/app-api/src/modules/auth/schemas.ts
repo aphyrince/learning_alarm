@@ -17,6 +17,13 @@ export const loginBodySchema = z
     .strict();
 
 export const signupResponseSchema = publicUserSchema;
+export const signupInitiationResponseSchema = z.object({ email: z.email() });
+export const signupVerificationBodySchema = z
+    .object({
+        email: z.string().trim().pipe(z.email().max(254)),
+        code: z.string().regex(/^\d{6}$/),
+    })
+    .strict();
 
 export const loginResponseSchema = z.object({
     token: z.string().min(1),

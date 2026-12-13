@@ -1,7 +1,7 @@
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lte, or, sql } from 'drizzle-orm';
 import type { AppDatabase } from '../../db/client.js';
 import { authRateLimits } from '../../db/schema/auth-rate-limits.js';
-import { authAccounts } from '../../db/schema/auth-accounts.js';
+import { authAccounts, pendingSignups } from '../../db/schema/auth-accounts.js';
 import { coinAccounts } from '../../db/schema/coins.js';
 import { sessions, userSettings, users } from '../../db/schema/users.js';
 import { HttpError } from '../../lib/http-error.js';
@@ -95,6 +95,123 @@ export function createAuthRepository(db: AppDatabase) {
                 ...(inserted.email === null ? {} : { email: inserted.email }),
                 createdAt: inserted.createdAt,
             };
+        },
+
+        async createPendingSignup(input: {
+            name: string;
+            normalizedName: string;
+            email: string;
+            passwordHash: string;
+            codeHash: string;
+            expiresAt: Date;
+            now: Date;
+        }): Promise<void> {
+            await db.transaction(async (tx) => {
+                await tx.delete(pendingSignups).where(lte(pendingSignups.expiresAt, input.now));
+                const [existing] = await tx
+                    .select({ id: users.id })
+                    .from(users)
+                    .where(
+                        or(
+                            eq(users.normalizedName, input.normalizedName),
+                            and(
+                                sql`lower(${users.email}) = ${input.email}`,
+                                isNull(users.deletedAt),
+                            ),
+                        ),
+                    )
+                    .limit(1);
+                if (existing) {
+                    throw new HttpError(
+                        409,
+                        'ACCOUNT_EXISTS',
+                        'An account with these details already exists.',
+                    );
+                }
+
+                await tx
+                    .insert(pendingSignups)
+                    .values({
+                        email: input.email,
+                        name: input.name,
+                        normalizedName: input.normalizedName,
+                        passwordHash: input.passwordHash,
+                        codeHash: input.codeHash,
+                        expiresAt: input.expiresAt,
+                    })
+                    .onConflictDoUpdate({
+                        target: pendingSignups.email,
+                        set: {
+                            name: input.name,
+                            normalizedName: input.normalizedName,
+                            passwordHash: input.passwordHash,
+                            codeHash: input.codeHash,
+                            expiresAt: input.expiresAt,
+                            updatedAt: input.now,
+                        },
+                    });
+            });
+        },
+
+        async completePendingSignup(
+            email: string,
+            codeHash: string,
+            now: Date,
+        ): Promise<PublicUser | null> {
+            return db.transaction(async (tx) => {
+                const [pending] = await tx
+                    .select()
+                    .from(pendingSignups)
+                    .where(
+                        and(
+                            eq(pendingSignups.email, email),
+                            eq(pendingSignups.codeHash, codeHash),
+                            gt(pendingSignups.expiresAt, now),
+                        ),
+                    )
+                    .for('update');
+                if (!pending) return null;
+
+                const [user] = await tx
+                    .insert(users)
+                    .values({
+                        name: pending.name,
+                        normalizedName: pending.normalizedName,
+                        email: pending.email,
+                        passwordHash: pending.passwordHash,
+                        emailVerifiedAt: now,
+                    })
+                    .onConflictDoNothing()
+                    .returning({
+                        id: users.id,
+                        name: users.name,
+                        email: users.email,
+                        createdAt: users.createdAt,
+                    });
+                if (!user) {
+                    throw new HttpError(
+                        409,
+                        'ACCOUNT_EXISTS',
+                        'An account with these details already exists.',
+                    );
+                }
+
+                await tx.insert(userSettings).values({ userId: user.id });
+                await tx.insert(coinAccounts).values({ userId: user.id });
+                await tx.insert(authAccounts).values({
+                    userId: user.id,
+                    provider: 'email',
+                    providerAccountId: user.id,
+                });
+                await tx.delete(pendingSignups).where(eq(pendingSignups.email, email));
+
+                return {
+                    id: user.id,
+                    name: user.name,
+                    ...(user.email === null ? {} : { email: user.email }),
+                    createdAt: user.createdAt,
+                };
+            });
         },
 
         async findUserForLogin(email: string): Promise<LoginUserRecord | null> {

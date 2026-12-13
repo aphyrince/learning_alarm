@@ -2,33 +2,41 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { HttpError } from '../../lib/http-error.js';
 import type { AuthService } from './service.js';
+import type { EmailService } from './email-service.js';
 import {
     loginBodySchema,
     loginResponseSchema,
     signupBodySchema,
-    signupResponseSchema,
+    signupInitiationResponseSchema,
 } from './schemas.js';
 
 interface AuthRouteOptions {
     service: AuthService;
+    emailService?: EmailService;
 }
 
 const bearerToken = z.string().regex(/^Bearer ([A-Za-z0-9_-]+)$/);
 
-export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (app, { service }) => {
+export const authRoutes: FastifyPluginAsync<AuthRouteOptions> = async (
+    app,
+    { service, emailService },
+) => {
     app.post('/auth/signup', async (request, reply) => {
         const body = signupBodySchema.parse(request.body);
-        const user = signupResponseSchema.parse(
-            await service.signup(
-                {
-                    name: body.name,
-                    password: body.password,
-                    email: body.email,
-                },
+        if (!emailService) {
+            throw new HttpError(
+                503,
+                'EMAIL_DELIVERY_UNAVAILABLE',
+                'Email delivery is unavailable.',
+            );
+        }
+        const result = signupInitiationResponseSchema.parse(
+            await emailService.startSignup(
+                { name: body.name, password: body.password, email: body.email },
                 request.ip,
             ),
         );
-        return reply.code(201).send(user);
+        return reply.code(202).send(result);
     });
 
     app.post('/auth/login', async (request) => {

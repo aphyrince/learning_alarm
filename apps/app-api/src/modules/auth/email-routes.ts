@@ -2,6 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { HttpError } from '../../lib/http-error.js';
 import type { EmailService } from './email-service.js';
+import { signupVerificationBodySchema } from './schemas.js';
 
 const token = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const password = z.string().min(8).max(128);
@@ -25,6 +26,11 @@ export const emailPublicRoutes: FastifyPluginAsync<{ service: EmailService }> = 
     app,
     { service },
 ) => {
+    app.post('/auth/signup/verify-code', async (request, reply) => {
+        const body = signupVerificationBodySchema.parse(request.body);
+        await service.completeSignup(body.email, body.code, request.ip);
+        return reply.code(204).send();
+    });
     app.post('/auth/email/verify', async (request, reply) => {
         const body = verifyEmailBody.parse(request.body);
         await service.verify(body.token, request.ip);

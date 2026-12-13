@@ -167,6 +167,70 @@ test('email verification codes expire and lock out after repeated wrong attempts
     );
 });
 
+test('signup creates a user only after the email code is verified', async (t) => {
+    const pending = new Map();
+    const users = new Map();
+    const authRepository = {
+        async consumeRateLimit() { return true; },
+        async createPendingSignup(input) { pending.set(input.email, input); },
+        async completePendingSignup(email, codeHash, now) {
+            const signup = pending.get(email);
+            if (!signup || signup.codeHash !== codeHash || signup.expiresAt <= now) return null;
+            pending.delete(email);
+            const user = {
+                id: randomUUID(),
+                name: signup.name,
+                email,
+                createdAt: now,
+            };
+            users.set(email, user);
+            return user;
+        },
+    };
+    const provider = createMockEmailProvider('test');
+    const service = createEmailService({
+        repository: {},
+        authRepository,
+        provider,
+    });
+    const app = buildApp({
+        logger: false,
+        authService: { async authenticate() { return { userId: randomUUID(), role: 'user' }; } },
+        userService: { async getById() {}, async deleteAccount() {} },
+        emailService: service,
+    });
+    t.after(() => app.close());
+
+    const start = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/signup',
+        payload: { name: 'new-user', email: 'NEW@example.com', password: 'long enough password' },
+    });
+    assert.equal(start.statusCode, 202);
+    assert.deepEqual(start.json(), { email: 'new@example.com' });
+    assert.equal(users.size, 0);
+
+    const code = provider.messages[0].code;
+    const invalid = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/signup/verify-code',
+        payload: { email: 'new@example.com', code: '000000' === code ? '000001' : '000000' },
+    });
+    assert.equal(invalid.statusCode, 400);
+    assert.equal(users.size, 0);
+
+    const verified = await app.inject({
+        method: 'POST',
+        url: '/v1/auth/signup/verify-code',
+        payload: { email: 'new@example.com', code },
+    });
+    assert.equal(verified.statusCode, 204);
+    assert.equal(users.size, 1);
+    await assert.rejects(service.completeSignup('new@example.com', code, '127.0.0.1'), {
+        code: 'INVALID_EMAIL_CODE',
+    });
+});
+
 test('email code routes require a session, validate the code and report delivery availability', async (t) => {
     const { user, service } = codeFixture();
     const noDelivery = createEmailService({

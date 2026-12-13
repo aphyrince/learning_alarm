@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { HttpError } from '../../lib/http-error.js';
 import { hashPassword, verifyPassword } from '../../lib/password.js';
+import type { PublicUser } from '../users/schemas.js';
 import type { AuthRepository } from './repository.js';
 import type { EmailProvider } from './email-provider.js';
 import type { EmailRepository } from './email-repository.js';
@@ -21,6 +22,14 @@ function hash(value: string) {
 
 function codeHash(userId: string, code: string) {
     return hash(`verify-code:${userId}:${code}`);
+}
+
+function signupCodeHash(email: string, code: string) {
+    return hash(`signup-code:${email}:${code}`);
+}
+
+function normalizeName(name: string): string {
+    return name.trim().normalize('NFKC').toLowerCase();
 }
 
 function newCode() {
@@ -117,6 +126,80 @@ export function createEmailService(options: {
     }
 
     return {
+        async startSignup(
+            input: { name: string; password: string; email: string },
+            ip: string,
+        ): Promise<{ email: string }> {
+            await limit(`signup:${ip}`);
+            if (!options.provider) {
+                throw new HttpError(
+                    503,
+                    'EMAIL_DELIVERY_UNAVAILABLE',
+                    'Email delivery is unavailable.',
+                );
+            }
+
+            const name = input.name.trim();
+            const email = input.email.trim().toLowerCase();
+            const passwordHash = await hashPassword(input.password);
+            const code = newCode();
+            const timestamp = now();
+            await options.authRepository.createPendingSignup({
+                name,
+                normalizedName: normalizeName(name),
+                email,
+                passwordHash,
+                codeHash: signupCodeHash(email, code),
+                expiresAt: new Date(
+                    timestamp.getTime() + emailVerificationPolicy.codeTtlSeconds * 1000,
+                ),
+                now: timestamp,
+            });
+
+            try {
+                await options.provider.send({
+                    to: email,
+                    purpose: 'verify',
+                    token: randomBytes(32).toString('base64url'),
+                    code,
+                });
+            } catch {
+                throw new HttpError(
+                    503,
+                    'EMAIL_DELIVERY_UNAVAILABLE',
+                    'Email delivery is unavailable.',
+                );
+            }
+            return { email };
+        },
+        async completeSignup(email: string, code: string, ip: string): Promise<PublicUser> {
+            const normalizedEmail = email.trim().toLowerCase();
+            await limit(`signup-verify-ip:${ip}`);
+            await limit(`signup-verify-email:${normalizedEmail}`);
+            if (
+                !(await options.authRepository.consumeRateLimit(
+                    hash(`signup-verify-code:${normalizedEmail}`),
+                    emailVerificationPolicy.maxAttempts,
+                    emailVerificationPolicy.attemptWindowSeconds * 1000,
+                    now(),
+                ))
+            ) {
+                throw new HttpError(
+                    429,
+                    'TOO_MANY_CODE_ATTEMPTS',
+                    'Too many incorrect codes. Try again later.',
+                );
+            }
+            const user = await options.authRepository.completePendingSignup(
+                normalizedEmail,
+                signupCodeHash(normalizedEmail, code),
+                now(),
+            );
+            if (!user) {
+                throw new HttpError(400, 'INVALID_EMAIL_CODE', 'Invalid or expired email code.');
+            }
+            return user;
+        },
         async resend(userId: string, ip: string) {
             await limit(`email-resend:${ip}:${userId}`);
             const user = await options.repository.findUser(userId);
