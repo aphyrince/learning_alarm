@@ -107,7 +107,8 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
     const studyPromptMissing = form.studyPrompt.trim() === '';
     const challengeValid = /^\d{1,3}$/.test(challengePercent) && Number(challengePercent) <= 100;
     const prepareTiming = prepareTimingOf(form);
-    const customDifficultyMissing = form.difficulty === '커스텀' && (form.customDifficulty ?? '').trim() === '';
+    const customDifficultyMissing =
+        form.difficulty === '커스텀' && (form.customDifficulty ?? '').trim() === '';
     const supportsSoundSettings =
         (Platform.OS === 'android' || Platform.OS === 'ios') && usesNativeAlarm();
     const soundVolume = form.soundVolume ?? 100;
@@ -133,7 +134,13 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
         }));
 
     const submit = () => {
-        if (studyPromptMissing || !challengeValid || !prepareHoursValid || customDifficultyMissing || silent) {
+        if (
+            studyPromptMissing ||
+            !challengeValid ||
+            !prepareHoursValid ||
+            customDifficultyMissing ||
+            silent
+        ) {
             setShowError(true);
             return;
         }
@@ -196,11 +203,6 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
                         ))}
                     </View>
                 </Field>
-                <Text className='text-foreground-secondary'>
-                    {usesNativeAlarm()
-                        ? '알람 권한을 허용해야 예약할 수 있습니다. 기기 설정에 따라 알람 표시가 제한될 수 있습니다.'
-                        : '이 기기에서는 알림을 사용하므로 소리와 진동의 지속 재생을 보장하지 않습니다.'}
-                </Text>
                 <Field label='알람음과 진동'>
                     {supportsSoundSettings ? (
                         <View className='gap-4'>
@@ -210,7 +212,9 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
                                         key={value}
                                         label={label}
                                         selected={(form.soundType ?? 'alarm') === value}
-                                        onPress={() => setForm((prev) => ({ ...prev, soundType: value }))}
+                                        onPress={() =>
+                                            setForm((prev) => ({ ...prev, soundType: value }))
+                                        }
                                     />
                                 ))}
                             </View>
@@ -232,9 +236,11 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
                             <LevelSlider
                                 label='소리 크기'
                                 value={soundVolume}
-                                onChange={(value) => setForm((prev) => ({ ...prev, soundVolume: value }))}
+                                onChange={(value) =>
+                                    setForm((prev) => ({ ...prev, soundVolume: value }))
+                                }
                             />
-                            {Platform.OS === 'android' ? (
+                            {Platform.OS === 'android' && (
                                 <>
                                     <Field label='진동 여부'>
                                         <View className='flex flex-row gap-2'>
@@ -275,16 +281,7 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
                                         />
                                     )}
                                 </>
-                            ) : (
-                                <Text className='text-foreground-secondary'>
-                                    진동은 iOS와 기기 설정이 제어하므로 알람마다 켜거나 끌 수 없습니다.
-                                </Text>
                             )}
-                            <Text className='text-foreground-secondary'>
-                                {Platform.OS === 'ios'
-                                    ? '알람 소리와 볼륨은 이 알람에만 적용됩니다. 볼륨은 음원 크기 비율이며 실제 음량은 기기의 시스템 음량에도 영향을 받습니다.'
-                                    : '소리 크기는 기기의 알람 볼륨에 대한 비율이며, 0%면 진동만 울립니다. 진동 세기를 조절할 수 없는 기기에서는 기본 세기로 진동합니다.'}
-                            </Text>
                             {showError && silent && (
                                 <Text className='text-danger'>
                                     소리와 진동이 모두 꺼지면 알람을 알 수 없어요. 하나는 켜 주세요.
@@ -340,7 +337,8 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
                                 accessibilityLabel='커스텀 난이도 설명'
                             />
                             <Text className='text-foreground-secondary'>
-                                원하는 난이도를 자유롭게 적어 주세요. 이 설명에 맞춰 문제를 만듭니다.
+                                원하는 난이도를 자유롭게 적어 주세요. 이 설명에 맞춰 문제를
+                                만듭니다.
                             </Text>
                             {showError && customDifficultyMissing && (
                                 <Text className='text-danger'>커스텀 난이도를 입력해 주세요.</Text>
