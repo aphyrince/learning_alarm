@@ -49,6 +49,48 @@ export function createGenerationJobService(options: GenerationJobServiceOptions)
     const now = options.now ?? (() => new Date());
     const staleAfterMs = options.staleAfterMs ?? 5 * 60 * 1000;
 
+    const processJob = async (onlyJobId?: string): Promise<ProcessedGenerationJob | null> => {
+        const startedAt = now();
+        const job = await options.repository.claimNext(
+            startedAt,
+            new Date(startedAt.getTime() - staleAfterMs),
+            onlyJobId,
+        );
+        if (!job) return null;
+
+        const excludedQuestions = await options.repository.recentQuestions(job.userId, job.studyPrompt);
+        let result: AiGenerationResult;
+        try {
+            result = await options.aiClient.generate({
+                jobId: job.id,
+                requestId: job.requestId,
+                studyPrompt: job.studyPrompt,
+                difficulty: job.difficulty,
+                ...(excludedQuestions.length ? { excludedQuestions } : {}),
+                ...(job.customDifficulty === undefined
+                    ? {}
+                    : { customDifficulty: job.customDifficulty }),
+            });
+        } catch (error) {
+            const failureCode = toFailureCode(error);
+            await options.repository.fail(job.id, failureCode, now());
+            return { jobId: job.id, status: 'failed', failureCode };
+        }
+
+        if (
+            result.question.prompt !== job.studyPrompt ||
+            result.question.difficulty !== job.difficulty
+        ) {
+            const failureCode = 'AI_INVALID_RESPONSE';
+            await options.repository.fail(job.id, failureCode, now());
+            return { jobId: job.id, status: 'failed', failureCode };
+        }
+
+        const completed = await options.repository.complete(job.id, result, now());
+        if (!completed) return { jobId: job.id, status: 'failed', failureCode: 'DUPLICATE_QUESTION' };
+        return { jobId: job.id, status: 'succeeded' };
+    };
+
     return {
         async create(userId: string, input: CreateGenerationJobInput) {
             const requestHash = createHash('sha256')
@@ -83,44 +125,11 @@ export function createGenerationJobService(options: GenerationJobServiceOptions)
         },
 
         async processNext(): Promise<ProcessedGenerationJob | null> {
-            const startedAt = now();
-            const job = await options.repository.claimNext(
-                startedAt,
-                new Date(startedAt.getTime() - staleAfterMs),
-            );
-            if (!job) return null;
+            return processJob();
+        },
 
-            const excludedQuestions = await options.repository.recentQuestions(job.userId, job.studyPrompt);
-            let result: AiGenerationResult;
-            try {
-                result = await options.aiClient.generate({
-                    jobId: job.id,
-                    requestId: job.requestId,
-                    studyPrompt: job.studyPrompt,
-                    difficulty: job.difficulty,
-                    ...(excludedQuestions.length ? { excludedQuestions } : {}),
-                    ...(job.customDifficulty === undefined
-                        ? {}
-                        : { customDifficulty: job.customDifficulty }),
-                });
-            } catch (error) {
-                const failureCode = toFailureCode(error);
-                await options.repository.fail(job.id, failureCode, now());
-                return { jobId: job.id, status: 'failed', failureCode };
-            }
-
-            if (
-                result.question.prompt !== job.studyPrompt ||
-                result.question.difficulty !== job.difficulty
-            ) {
-                const failureCode = 'AI_INVALID_RESPONSE';
-                await options.repository.fail(job.id, failureCode, now());
-                return { jobId: job.id, status: 'failed', failureCode };
-            }
-
-            const completed = await options.repository.complete(job.id, result, now());
-            if (!completed) return { jobId: job.id, status: 'failed', failureCode: 'DUPLICATE_QUESTION' };
-            return { jobId: job.id, status: 'succeeded' };
+        async processJob(jobId: string): Promise<ProcessedGenerationJob | null> {
+            return processJob(jobId);
         },
     };
 }

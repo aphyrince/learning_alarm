@@ -214,23 +214,13 @@ test('App API requires the shared AI service token in production', () => {
     const databaseUrl = 'postgresql://test:test@localhost:5432/test';
     assert.throws(
         () => loadConfig({ NODE_ENV: 'production', DATABASE_URL: databaseUrl }),
-        /AI_SERVICE_TOKEN|CRON_SECRET/,
+        /AI_SERVICE_TOKEN/,
     );
     assert.doesNotThrow(() =>
         loadConfig({
             NODE_ENV: 'production',
             DATABASE_URL: databaseUrl,
             AI_SERVICE_TOKEN: 's'.repeat(48),
-            CRON_SECRET: 'c'.repeat(48),
         }),
-    );
-    assert.throws(
-        () =>
-            loadConfig({
-                NODE_ENV: 'production',
-                DATABASE_URL: databaseUrl,
-                AI_SERVICE_TOKEN: 's'.repeat(48),
-            }),
-        /CRON_SECRET/,
     );
 });

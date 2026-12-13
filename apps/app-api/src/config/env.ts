@@ -140,13 +140,6 @@ const configSchema = z
                 message: 'AI_SERVICE_TOKEN is required in production.',
             });
         }
-        if (config.NODE_ENV === 'production' && !config.CRON_SECRET) {
-            context.addIssue({
-                code: 'custom',
-                path: ['CRON_SECRET'],
-                message: 'CRON_SECRET is required in production.',
-            });
-        }
         if (config.NODE_ENV === 'production' && config.SOCIAL_AUTH_MODE === 'mock') {
             context.addIssue({
                 code: 'custom',

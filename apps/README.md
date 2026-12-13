@@ -107,7 +107,7 @@ requires keys for all three model providers.
 | `GOOGLE_PLAY_RTDN_AUDIENCE`         |           App API: No | None                          | Pub/Sub push endpoint URL (OIDC audience) for Google refund notifications. Set together with the next value.                                                                                                                         |
 | `GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT`  |           App API: No | None                          | Service account email the push subscription uses to sign its OIDC token.                                                                                                                                                             |
 | `AI_SERVICE_TOKEN`                  | Both APIs: Production | None                          | Shared server-to-server bearer secret, at least 32 characters. Set the same value in both deployments; never expose to Expo.                                                                                                         |
-| `CRON_SECRET`                       |   App API: Production | None                          | Separate Vercel Cron bearer secret, at least 32 characters. Vercel sends it as `Authorization: Bearer ...`.                                                                                                                          |
+| `CRON_SECRET`                       |   App API: Optional   | None                          | Optional bearer secret for manually scheduled worker calls. Expo-driven preparation polling does not require Cron or this variable.                                                                                                 |
 | `AI_QUESTION_API_URL`               |           App API: No | `http://127.0.0.1:3002`       | AI Question API base URL used by the App API worker.                                                                                                                                                                                 |
 | `AI_QUESTION_API_TIMEOUT_MS`        |           App API: No | `120000`                      | App-to-AI request deadline in milliseconds, integer 1000–160000.                                                                                                                                                                     |
 | `QUESTION_GENERATION_JOB_TTL_HOURS` |           App API: No | `24`                          | Lifetime for queued generation jobs, integer 1–168. Expired and stale jobs fail instead of retrying to avoid duplicate provider charges.                                                                                             |
@@ -423,9 +423,10 @@ matches deployed function files. Set each project's **Function Max Duration** to
 seconds in Vercel Settings > Functions, if supported by the plan.
 Each API also serves its OpenAPI 3.0 document at `/openapi.json`, which can be imported
 into Swagger UI or other OpenAPI tooling.
-The App API configuration runs the authenticated worker GET route every minute in
-production. It claims and processes at most one database job per invocation; the
-PostgreSQL job row remains the durable queue if an invocation fails.
+While a preparation is pending, Expo polls
+`GET /v1/question-preparations/{localAlarmId}`. The authenticated request claims and
+processes only that preparation's queued job, then returns the generated question;
+Expo stops polling once it receives `ready`. No Vercel Cron configuration is needed.
 
 Configure App API environment variables per environment:
 
@@ -434,7 +435,7 @@ Configure App API environment variables per environment:
   traffic; migrations are not run from serverless function startup.
 - `AI_QUESTION_API_URL`: deployed AI Question API origin.
 - `AI_SERVICE_TOKEN`: the same random secret configured on the AI Question API.
-- `CRON_SECRET`: a different random secret; Vercel sends it as a Bearer token.
+- `CRON_SECRET`: optional; only needed if an external/manual worker trigger uses the GET route.
 - `NODE_ENV=production`.
 
 Configure AI Question API environment variables per environment:
@@ -446,11 +447,12 @@ Configure AI Question API environment variables per environment:
 
 Keep the AI job deadline (`AI_JOB_TIMEOUT_MS`, default 100 seconds) and App-to-AI
 deadline (`AI_QUESTION_API_TIMEOUT_MS`, default 120 seconds) below the configured
-function maximum. Confirm the Vercel plan supports the configured duration. Cron jobs
-run only on production deployments. Preview deployments should use separate Neon
-branches and provider credentials. For higher throughput than one job per minute,
-replace the scheduled trigger with a managed queue while retaining the PostgreSQL
-claim/lease flow. No Vercel project has been linked or deployed from this workspace.
+function maximum. Vercel Hobby Fluid Functions allow up to 300 seconds by default;
+Expo's authenticated preparation polling drives queued generation without Cron.
+Preview deployments should use separate Neon branches and provider credentials.
+For higher throughput, replace request-driven processing with a managed queue while
+retaining the PostgreSQL claim/lease flow. No Vercel project has been linked or
+deployed from this workspace.
 
 ## Phase 1–12 scope
 
@@ -486,14 +488,15 @@ or modified.
 
 The App API accepts authenticated, idempotent `POST /v1/question-generation-jobs`
 requests referencing an enabled, owned alarm, returns `202`, and provides owner-scoped
-status polling. A database-backed worker claims queued jobs with `FOR UPDATE SKIP LOCKED`,
-calls the AI API with the shared server token, validates the response again, and stores
-the question and job success atomically. The internal worker endpoint is
-`POST /internal/v1/question-generation-jobs/process`; it processes one job per call and
-requires the same `x-service-token`. The Vercel Cron GET route is protected by the
-separate `CRON_SECRET` and configured for production once per minute. Local development
-can invoke the worker endpoint manually or set `LOCAL_QUESTION_WORKER=enabled` after
-configuring the same `AI_SERVICE_TOKEN` on both servers. Uncertain AI failures become terminal instead
+status polling. For paid alarm preparations, each authenticated status poll claims only
+that preparation's queued job with `FOR UPDATE SKIP LOCKED`, calls the AI API with the
+shared server token, validates the response again, and stores the question and job
+success atomically. The response includes the question as soon as it is ready, and the
+Expo client stops polling. This request-driven worker does not need Vercel Cron; one
+poll can remain open while generation runs (up to `AI_JOB_TIMEOUT_MS`, 100 seconds by
+default). The internal worker endpoint remains available for manual/local processing.
+Local development can also set `LOCAL_QUESTION_WORKER=enabled` after configuring the
+same `AI_SERVICE_TOKEN` on both servers. Uncertain AI failures become terminal instead
 of retrying the same job, to avoid duplicate billable generations.
 
 ### Question recommendations

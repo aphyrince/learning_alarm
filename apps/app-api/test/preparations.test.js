@@ -43,9 +43,10 @@ async function setup(t, balance = 2) {
         aiClient: { async tags() { return ['stack']; }, async match(_input, candidates) { return candidates[0]?.id ?? null; } },
         jobTtlHours: 24,
     });
-    const service = createPreparationService(createPreparationPayments(db), recommendations);
+    const payments = createPreparationPayments(db);
+    const service = createPreparationService(payments, recommendations);
     const attempts = createQuestionService(createQuestionRepository(db));
-    return { client, userId, questionId, service, attempts, recommendations };
+    return { client, userId, questionId, service, attempts, recommendations, payments };
 }
 
 const request = (localAlarmId = randomUUID()) => ({
@@ -340,4 +341,67 @@ test('queued AI generation becomes a ready paid preparation and worker failure r
     const failed = await service.get(userId, secondInput.localAlarmId);
     assert.equal(failed.status, 'failed');
     assert.equal(await balance(client), 3);
+});
+
+test('preparation status polling processes its queued job and returns the generated question', async (t) => {
+    const { client, userId, recommendations } = await setup(t, 6);
+    await client.query('delete from question_tags');
+    let generationCount = 0;
+    const worker = createGenerationJobService({
+        repository: createGenerationJobRepository(drizzle(client)),
+        jobTtlHours: 24,
+        aiClient: {
+            async generate(job) {
+                generationCount += 1;
+                return {
+                    question: {
+                        topic: '자료구조',
+                        prompt: job.studyPrompt,
+                        question: `생성한 스택 질문 (${generationCount})의 답은 무엇인가요?`,
+                        selections: ['먼저', '나중에'],
+                        answer: '나중에',
+                        explanation: '스택은 후입선출 구조입니다.',
+                        difficulty: job.difficulty,
+                    },
+                    generationAttempts: 1,
+                    providerUsage: [],
+                };
+            },
+        },
+    });
+    const service = createPreparationService(
+        createPreparationPayments(drizzle(client)),
+        recommendations,
+        { processQueuedJob: worker.processJob },
+    );
+    const firstInput = request();
+    const secondInput = request();
+    const firstPending = await service.create(userId, firstInput);
+    const secondPending = await service.create(userId, secondInput);
+    assert.equal(firstPending.recommendation.status, 'queued');
+    assert.equal(secondPending.recommendation.status, 'queued');
+
+    const secondReady = await service.get(userId, secondInput.localAlarmId);
+    assert.equal(secondReady.status, 'ready');
+    assert.equal(secondReady.recommendation.status, 'ready');
+    assert.equal(
+        secondReady.recommendation.question.question,
+        '생성한 스택 질문 (1)의 답은 무엇인가요?',
+    );
+    assert.equal(generationCount, 1);
+    const firstJob = await client.query(
+        'select status from question_generation_jobs where id = $1',
+        [firstPending.recommendation.jobId],
+    );
+    assert.equal(firstJob.rows[0].status, 'queued');
+
+    const firstReady = await service.get(userId, firstInput.localAlarmId);
+    assert.equal(firstReady.status, 'ready');
+    assert.equal(firstReady.recommendation.question.question, '생성한 스택 질문 (2)의 답은 무엇인가요?');
+    assert.equal(generationCount, 2);
+
+    const repeated = await service.get(userId, secondInput.localAlarmId);
+    assert.equal(repeated.status, 'ready');
+    assert.equal(generationCount, 2);
+    assert.equal(await balance(client), 2);
 });

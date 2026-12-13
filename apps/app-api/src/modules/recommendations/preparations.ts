@@ -5,6 +5,7 @@ import { HttpError } from '../../lib/http-error.js';
 import type { RecommendationService } from './service.js';
 import type { createPreparationPayments } from './preparation-payments.js';
 import { recommendationInputSchema, recommendationResponseSchema } from './schemas.js';
+import type { ProcessedGenerationJob } from '../generation-jobs/service.js';
 
 export const preparationRequestSchema = z.object({
     localAlarmId: z.uuid(),
@@ -34,6 +35,9 @@ const hashOf = (input: Pick<z.infer<typeof preparationRequestSchema>, 'studyProm
 export function createPreparationService(
     payments: ReturnType<typeof createPreparationPayments>,
     recommendations: RecommendationService,
+    options: {
+        processQueuedJob?: (jobId: string) => Promise<ProcessedGenerationJob | null>;
+    } = {},
 ) {
     return {
         async create(userId: string, input: z.infer<typeof preparationRequestSchema>) {
@@ -96,7 +100,15 @@ export function createPreparationService(
                     requestPrice: preparation.requestPrice, penalty: preparation.penalty,
                 });
             }
-            const recommendation = await recommendations.get(userId, preparation.recommendationId);
+            let recommendation = await recommendations.get(userId, preparation.recommendationId);
+            if (
+                recommendation.status === 'queued' &&
+                recommendation.jobId &&
+                options.processQueuedJob
+            ) {
+                await options.processQueuedJob(recommendation.jobId);
+                recommendation = await recommendations.get(userId, preparation.recommendationId);
+            }
             if (recommendation.status === 'failed' || recommendation.status === 'cancelled') {
                 await payments.fail(userId, preparation.id);
                 return preparationSchema.parse({

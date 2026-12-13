@@ -40,7 +40,7 @@
 
 - **크로스플랫폼과 네이티브 기능의 결합:** 공통 앱 UI에 OS 알람 기능을 모듈로 연결한다. 앱 코드 재사용성과 네이티브 알람 제어를 함께 취하는 구조지만, OS별 빌드·실기기 검증 비용이 따른다.
 - **생성형 AI와 구조화 검증:** 자유 형식 응답을 그대로 노출하기보다 Zod 구조 검증, 독립 모델 검토, 토큰·동시성·시간 제한 및 재생성 상한을 둔다. 모델 검증은 오류 가능성을 낮추는 방어층이지 정확성을 보증하지 않는다.
-- **서버리스와 영속 작업 저장:** 요청이 긴 문제 생성은 PostgreSQL job 상태와 별도 worker 호출로 처리한다. 현재 README는 Vercel Cron이 분당 최대 1건 처리하는 구조를 설명하므로 처리량 확대 시 별도 큐/worker 전략 검토가 필요하다.
+- **서버리스와 영속 작업 저장:** 문제 생성 작업은 PostgreSQL에 저장되며, Expo의 인증된 준비 상태 polling이 해당 작업을 claim해 처리한다. 생성 요청은 최대 100초까지 열릴 수 있고 Vercel Cron에는 의존하지 않는다. 동시 요청이 늘면 별도 큐/worker 전략을 검토한다.
 - **결제 원장과 멱등 처리:** 잔액 projection, 불변 거래 원장, 요청 키 및 DB 트랜잭션을 활용해 재시도·중복 결제 위험을 줄인다. 운영 스토어 Sandbox 및 실제 PostgreSQL에서 확인하는 절차가 남아 있다.
 
 ## 3. 요구사항 분석
@@ -92,12 +92,10 @@
 flowchart LR
     U[사용자] --> APP[Expo 앱]
     APP --> OS[Android 알람 모듈 / iOS AlarmKit 또는 알림]
-    APP -->|HTTPS Bearer API| API[App API - Fastify]
+    APP -->|HTTPS Bearer API / 상태 polling| API[App API - Fastify]
     API --> DB[(PostgreSQL / Neon)]
     API -->|인증된 내부 요청| AI[AI Question API - Fastify]
     AI --> LLM[OpenAI / Anthropic / Gemini]
-    API --> CRON[Vercel Cron / Worker]
-    CRON --> API
     STORE[App Store / Google Play] -->|알림·구매 증빙| API
     OAUTH[Apple / Google / Naver] --> APP
     APP -->|인증 코드·토큰| API
@@ -114,27 +112,26 @@ sequenceDiagram
     participant OS as OS 알람
     participant API as App API
     participant DB as PostgreSQL
-    participant Worker as Cron/Worker
     participant AI as AI Question API
     participant Model as 생성·검증 모델
     OS->>App: 알람 발생 및 정지 이벤트
     App->>API: 문제 준비 요청(localAlarmId, requestId, 설정)
     API->>DB: 준비 비용 예약, preparation 저장
     API->>DB: 추천/생성 job 저장
-    Worker->>DB: 대기 job claim
-    Worker->>AI: 서버 간 인증된 생성 요청
+    App->>API: 준비 상태 polling
+    API->>DB: 해당 사용자 job claim
+    API->>AI: 서버 간 인증된 생성 요청
     AI->>Model: 생성 및 독립 검증
     Model-->>AI: 구조화 응답
-    AI-->>Worker: 검증된 문제와 사용량
-    Worker->>DB: 문제·job 결과 저장
-    App->>API: 준비 상태 polling
+    AI-->>API: 검증된 문제와 사용량
+    API->>DB: 문제·job 결과 저장
     API-->>App: 공개 문제(정답 제외)
     App->>API: 답안·requestId 제출
     API->>DB: 채점, 풀이·원장·잔액 상태 갱신
     API-->>App: 정오·정답·해설·처리 결과
 ```
 
-오프라인 상태, 준비 실패, 코인 부족, 응답 유실 및 앱 재시작 시에는 기존 저장 상태·요청 ID 기반 복구 경로가 적용된다. AI 작업은 서버 설정에 따라 worker가 처리한다. README에는 Vercel Cron의 처리량이 현재 분당 최대 한 작업으로 설명되어 있으므로 운영 부하와 SLA는 별도 검증 대상이다.
+오프라인 상태, 준비 실패, 코인 부족, 응답 유실 및 앱 재시작 시에는 기존 저장 상태·요청 ID 기반 복구 경로가 적용된다. 문제 생성은 Expo의 인증된 상태 polling 요청이 해당 job을 처리하며, 문제가 준비되면 앱의 polling이 종료된다.
 
 ### 4.3 UI/UX 정의서
 
@@ -327,7 +324,7 @@ erDiagram
 5. AI Provider별 호출/실패·토큰 예산·비용 경보를 확인하고, 전체 배포 인스턴스 기준 사용자별 사용량 제한을 추가 검토한다.
 6. 알람 서버 동기화, 풀이 이력·데이터 보존, 계정 삭제 및 개인정보 정책을 확정한다. 현재 모바일 알람은 로컬 저장 중심이며 일부 이력·설정 경로는 완전한 동기화가 아니다.
 7. 환불 부분 회수 및 스토어 review 이벤트를 위한 운영자 조회·재처리·종결 절차와 감사 로그를 검증한다.
-8. Vercel Staging에서 두 API, 별도 DB, readiness, Cron 처리량, 환경변수 및 관측/경보를 검증한 다음 출시 승인 게이트를 정의한다.
+8. Vercel Staging에서 두 API, 별도 DB, readiness, polling 기반 생성 시간, 함수 실행 제한, 환경변수 및 관측/경보를 검증한 다음 출시 승인 게이트를 정의한다.
 
 ## 8. 참고 자료
 

@@ -227,6 +227,7 @@ function createServer() {
             preparationService: createPreparationService(
                 createPreparationPayments(database.db),
                 recommendationService,
+                { processQueuedJob: generationJobService.processJob },
             ),
             generationJobService,
             recommendationService,

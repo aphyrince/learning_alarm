@@ -864,7 +864,7 @@ export const openApiDocument = {
         '/internal/v1/question-generation-jobs/process': {
             get: {
                 tags: ['Generation jobs'],
-                summary: 'Process the next queued job (Vercel Cron)',
+                summary: 'Manually process the next queued job',
                 security: [{ cronBearer: [] }],
                 responses: {
                     '200': jsonResponse('Job processed.'),
