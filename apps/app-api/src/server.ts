@@ -303,10 +303,26 @@
 
 // export default app;
 
+// import type { IncomingMessage, ServerResponse } from 'node:http';
+
+// export default function handler(_req: IncomingMessage, res: ServerResponse) {
+//     res.statusCode = 200;
+//     res.setHeader('content-type', 'application/json');
+//     res.end(JSON.stringify({ ok: true, node: process.version }));
+// }
+
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-export default function handler(_req: IncomingMessage, res: ServerResponse) {
-    res.statusCode = 200;
-    res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify({ ok: true, node: process.version }));
+export default async function handler(req: IncomingMessage, res: ServerResponse) {
+    try {
+        const { default: Fastify } = await import('fastify');
+        const app = Fastify();
+        app.get('/v1/features', async () => ({ ok: true, via: 'fastify' }));
+        await app.ready();
+        app.server.emit('request', req, res);
+    } catch (error) {
+        res.statusCode = 500;
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ error: error instanceof Error ? error.stack : String(error) }));
+    }
 }
