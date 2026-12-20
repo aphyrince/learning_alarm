@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Platform, ScrollView, Text, TouchableOpacity } from 'react-native';
-import PageHeader from '@/shared/PageHeader';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import PageLayout from '@/shared/PageLayout';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 import cn from '@/lib/utils/cn';
@@ -13,6 +13,7 @@ type Outcome = { kind: 'success' | 'error'; message: string };
 
 // App Store / Google Play 결제. 서버가 스토어에 직접 확인하고 코인을 지급한 뒤에만 거래를 완료한다.
 export default function StoreChargeScreen() {
+    const { t } = useTranslation();
     const { balance } = useCoin();
     const { products, prices, purchase, recovery } = useStorePurchase(true);
     const [selected, setSelected] = useState<string | null>(null);
@@ -39,9 +40,7 @@ export default function StoreChargeScreen() {
             const credit = await purchase.mutateAsync(selectedProduct);
             setOutcome({
                 kind: 'success',
-                message: credit.replayed
-                    ? '이미 처리된 결제입니다. 잔액을 갱신했습니다.'
-                    : '충전이 완료되었습니다.',
+                message: t(credit.replayed ? 'coin.alreadyProcessed' : 'coin.chargeDone'),
             });
         } catch (error) {
             const message = purchaseErrorMessage(error);
@@ -55,16 +54,15 @@ export default function StoreChargeScreen() {
     };
 
     return (
-        <PageLayout>
-            <PageHeader text='코인 충전' />
+        <PageLayout title={t('coin.charge')}>
             <BalanceCard balance={balance.data} isError={balance.isError} />
 
-            <Text className='text-foreground text-xl'>구매 상품</Text>
-            {products.isPending && <Text className='text-foreground-secondary'>불러오는 중...</Text>}
-            {products.isError && <Text className='text-danger'>상품을 불러오지 못했습니다.</Text>}
+            <Text className='text-foreground text-xl'>{t('coin.products')}</Text>
+            {products.isPending && <Text className='text-foreground-secondary'>{t('common.loading')}</Text>}
+            {products.isError && <Text className='text-danger'>{t('coin.productsFailed')}</Text>}
             {products.isSuccess && available.length === 0 && (
                 <Text className='text-foreground-secondary'>
-                    이 기기에서 구매할 수 있는 상품이 없습니다.
+                    {t('coin.productsEmpty')}
                 </Text>
             )}
             <ScrollView contentContainerClassName='gap-4' className='flex-grow-0'>
@@ -80,7 +78,7 @@ export default function StoreChargeScreen() {
                             onPress={() => handleSelect(product.productId)}
                         >
                             <Text className='flex-1 text-foreground text-xl'>
-                                코인 {product.coins}개
+                                {t('coin.amount', { coins: product.coins })}
                             </Text>
                             <Text className='text-foreground text-xl'>
                                 {(storeId && prices.data?.[storeId]) || ''}
@@ -92,12 +90,12 @@ export default function StoreChargeScreen() {
 
             {recovery.isPending && (
                 <Text className='text-foreground-secondary'>
-                    완료되지 않은 결제를 확인하는 중입니다...
+                    {t('coin.recovering')}
                 </Text>
             )}
             {recovery.isSuccess && recovery.data > 0 && (
                 <Text className='text-success'>
-                    이전에 완료되지 않은 결제 {recovery.data}건을 반영했습니다.
+                    {t('coin.recovered', { count: recovery.data })}
                 </Text>
             )}
             {outcome && (
@@ -107,13 +105,13 @@ export default function StoreChargeScreen() {
             )}
             {purchase.isPending && (
                 <Text className='text-foreground-secondary'>
-                    결제를 처리하는 중입니다. 앱을 닫지 말고 기다려 주세요.
+                    {t('coin.processing')}
                 </Text>
             )}
             <ConFirmButton
                 isPending={purchase.isPending}
                 disabled={!selectedProduct || busy}
-                text='결제하기'
+                text={t('coin.pay')}
                 onPress={handlePurchase}
             />
         </PageLayout>

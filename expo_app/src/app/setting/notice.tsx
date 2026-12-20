@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, Text, TextInput } from 'react-native';
-import PageHeader from '@/shared/PageHeader';
+import { ScrollView, Text } from 'react-native';
 import PageLayout from '@/shared/PageLayout';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import NoticeCard from '@/features/notice/components/NoticeCard';
 import { useNotices } from '@/features/notice/hooks/useNotice';
 
 export default function NoticeScreen() {
+    const { t } = useTranslation();
     const { data, isPending, isError } = useNotices();
     const [keyword, setKeyword] = useState('');
 
@@ -20,19 +21,11 @@ export default function NoticeScreen() {
     }, [data, keyword]);
 
     return (
-        <PageLayout>
-            <PageHeader text='공지사항' />
-            <TextInput
-                className='w-full py-2 text-xl text-foreground border-b border-border focus:border-primary'
-                value={keyword}
-                onChangeText={setKeyword}
-                placeholder='검색'
-                textAlignVertical='center'
-            />
-            {isPending && <Text className='text-foreground-secondary'>불러오는 중...</Text>}
-            {isError && <Text className='text-danger'>공지사항을 불러오지 못했습니다.</Text>}
+        <PageLayout title={t('setting.notice')} onSearch={setKeyword}>
+            {isPending && <Text className='text-foreground-secondary'>{t('common.loading')}</Text>}
+            {isError && <Text className='text-danger'>{t('notice.loadFailed')}</Text>}
             {data && notices.length === 0 && (
-                <Text className='text-foreground-secondary'>공지사항이 없습니다.</Text>
+                <Text className='text-foreground-secondary'>{t('notice.empty')}</Text>
             )}
             <ScrollView contentContainerClassName='gap-4 pb-16'>
                 {notices.map((notice) => (

@@ -3,12 +3,27 @@ package expo.modules.alarm
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.PowerManager
 import android.util.Log
 
 class AlarmReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
+    if (intent.action == AlarmStore.ACTION_RESUME) resume(context) else fire(context, intent)
+  }
+
+  /** 재부팅 등으로 끊긴 울림을 이어 간다. */
+  private fun resume(context: Context) {
+    if (AlarmStore.ringing(context) == null) return
+    try {
+      AlarmWakeLock.acquire(context)
+      AlarmService.start(context)
+    } catch (error: Exception) {
+      AlarmWakeLock.release()
+      Log.e("LearningAlarm", "Failed to resume alarm", error)
+    }
+  }
+
+  private fun fire(context: Context, intent: Intent) {
     val id = intent.getStringExtra("alarmId") ?: return
     val triggerAt = intent.getLongExtra("triggerAt", 0)
     var fired = false
@@ -16,8 +31,7 @@ class AlarmReceiver : BroadcastReceiver() {
       if (!AlarmStore.fired(context, id, triggerAt)) return
       fired = true
       AlarmWakeLock.acquire(context)
-      val service = Intent(context, AlarmService::class.java)
-      if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(service) else context.startService(service)
+      AlarmService.start(context)
     } catch (error: Exception) {
       AlarmWakeLock.release()
       Log.e("LearningAlarm", "Failed to start alarm", error)
@@ -54,6 +68,8 @@ class AlarmRestoreReceiver : BroadcastReceiver() {
       )) return
     try {
       AlarmStore.restore(context)
+      // Android 15부터 BOOT_COMPLETED에서 재생 서비스를 직접 시작할 수 없어 정확한 알람을 거친다.
+      AlarmStore.scheduleResume(context)
     } catch (error: Exception) {
       Log.e("LearningAlarm", "Failed to restore alarms", error)
     }

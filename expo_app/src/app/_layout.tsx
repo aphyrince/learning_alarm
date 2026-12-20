@@ -12,12 +12,26 @@ function AlarmNotificationSync() {
     return null;
 }
 
+const fullScreen = { headerShown: false } as const;
+
 export default function RootLayout() {
     return (
         <QueryProvider>
             <ThemeProvider>
                 <AlarmNotificationSync />
-                <Stack screenOptions={{ headerShown: false }} />
+                {/* 제목은 각 화면의 PageLayout이 정한다. */}
+                <Stack
+                    screenOptions={{
+                        title: '',
+                        headerShadowVisible: false,
+                        headerBackButtonDisplayMode: 'minimal',
+                    }}
+                >
+                    <Stack.Screen name='(tabs)' options={fullScreen} />
+                    <Stack.Screen name='execution/ringing' options={fullScreen} />
+                    <Stack.Screen name='execution/solving' options={fullScreen} />
+                    <Stack.Screen name='execution/arithmetic' options={fullScreen} />
+                </Stack>
             </ThemeProvider>
         </QueryProvider>
     );

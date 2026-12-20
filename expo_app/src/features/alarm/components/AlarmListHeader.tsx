@@ -3,15 +3,16 @@ import { useAlarms } from '../hooks/useAlarms';
 import useAlarmReordering from '../hooks/useAlarmReordering';
 import { Check, SlidersHorizontal } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import cn from '@/lib/utils/cn';
 
 export default function AlarmListHeader() {
+    const { t } = useTranslation();
     const { alarms, sortByTime } = useAlarms();
     const reordering = useAlarmReordering((s) => s.reordering);
     const toggleReordering = useAlarmReordering((s) => s.toggleReordering);
-    const primary = useUnstableNativeVariable('--color-primary');
     const foreground = useUnstableNativeVariable('--color-foreground');
-    const foreground_primary = useUnstableNativeVariable('--color-foreground-primary');
+    const foreground_primary = useUnstableNativeVariable('--color-primary-foreground');
 
     return (
         <View className='min-h-12 flex flex-row justify-end items-center'>
@@ -23,12 +24,13 @@ export default function AlarmListHeader() {
                             className='py-[0.4rem] px-4 rounded-full bg-primary'
                         >
                             <Text className='text-lg text-primary-foreground font-bold'>
-                                시간순 정렬
+                                {t('alarm.sortByTime')}
                             </Text>
                         </TouchableOpacity>
                     )}
                     <TouchableOpacity
                         onPress={toggleReordering}
+                        accessibilityLabel={t('alarm.reorder')}
                         className={cn(reordering && 'py-2 px-4 rounded-full bg-primary')}
                     >
                         {reordering ? (

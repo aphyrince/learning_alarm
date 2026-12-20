@@ -28,8 +28,6 @@ function setup({ native = true, exactAlarm = true, syncFails = false } = {}) {
             calls.push(['cancelMissing', Array.from(ids)]);
             for (const id of scheduled) if (!ids.includes(id)) scheduled.delete(id);
         },
-        stopRinging: async (id) => calls.push(['stop', id]),
-        acknowledgeStop: async (id) => calls.push(['acknowledge', id]),
     };
     const notifications = {
         SchedulableTriggerInputTypes: { WEEKLY: 'weekly', DATE: 'date' },
@@ -44,7 +42,13 @@ function setup({ native = true, exactAlarm = true, syncFails = false } = {}) {
         'expo-notifications': notifications,
         '../../../../modules/alarm-module/src': {
             usesNativeAlarm: () => native,
+            hasAlarmModule: () => native,
             getAlarmModule: () => nativeModule,
+        },
+        '@/lib/i18n': { t: (key) => key },
+        '../utils/sound': {
+            soundSettingsOf: ({ soundType = 'alarm', soundVolume = 100, vibrationStrength = 100 }) =>
+                ({ soundType, soundVolume, vibrationStrength }),
         },
         '../utils/time': {
             parseTime: () => ({ hour: 7, minute: 30 }),
@@ -69,8 +73,11 @@ test('native sync migrates old notifications and schedules only enabled alarms',
     assert.deepEqual(calls, [
         ['sync', [{
             id: 'a', title: 'study', hour: 7, minute: 30, weekdays: [1, 3],
-            enabled: true, state: 'scheduled', pendingStop: false,
             soundType: 'alarm', soundVolume: 100, vibrationStrength: 100,
+            labels: {
+                channel: 'native.channel', ringing: 'native.ringing',
+                audioError: 'native.audioError', solve: 'native.solve',
+            },
         }]],
         ['cancel', 'old:1'],
     ]);
@@ -98,12 +105,59 @@ test('native scheduling failure does not cancel the old notifications', async ()
     assert.deepEqual(calls, []);
 });
 
-test('native stop and acknowledgement do not cancel repeating reservations', async () => {
-    const { scheduler, calls } = setup();
-    await scheduler.stopRinging(alarm, alarm.id);
-    await scheduler.acknowledgeAlarmStop(alarm.id);
-    assert.deepEqual(calls, [['stop', 'a'], ['acknowledge', 'a']]);
-    assert.equal((await scheduler.findFiredOneShotAlarms([alarm])).length, 0);
+// 실제 ringing.ts를 네이티브 호출만 기록하는 대역과 함께 불러온다.
+function loadRinging({ native = true, silencedAt } = {}) {
+    const source = fs.readFileSync(path.join(__dirname, '../src/features/execution/ringing.ts'), 'utf8');
+    const code = ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const calls = [];
+    const record = (name) => async (...args) => { calls.push([name, ...args.map((arg) => arg?.id ?? arg)]); };
+    const dependencies = {
+        'react-native': { Vibration: { vibrate() {}, cancel() {} } },
+        '@/features/alarm/hooks/useAlarmStore': {
+            useAlarmStore: { getState: () => ({ disableFiredOneShot: (_, id) => calls.push(['disable', id]) }) },
+        },
+        '@/features/alarm/notifications/scheduler': { postponeNags: record('postpone'), resetNags: record('reset') },
+        '@/features/alarm/utils/sound': { soundSettingsOf: () => 'sound' },
+        '../../../modules/alarm-module/src': {
+            hasAlarmModule: () => true,
+            usesNativeAlarm: () => native,
+            getAlarmModule: () => ({
+                keepRinging: record('keepRinging'),
+                stopInAppRinging: record('stopInApp'),
+                stopOccurrence: record('stop'),
+                acknowledgeOccurrence: record('acknowledge'),
+            }),
+        },
+        './occurrences': { getOccurrence: async () => ({ silencedAt }), markSilenced: record('silenced') },
+    };
+    const module = { exports: {} };
+    vm.runInNewContext(code, {
+        module, exports: module.exports, Promise,
+        require: (name) => {
+            if (!(name in dependencies)) throw new Error(`Unexpected dependency ${name}`);
+            return dependencies[name];
+        },
+    });
+    return { ringing: module.exports, calls };
+}
+
+test('solving a one-shot alarm disables it before the native alarm is stopped', async () => {
+    const { ringing, calls } = loadRinging();
+    await ringing.silenceAlarm({ alarmId: 'a', occurrenceId: 'one', alarm: { ...alarm, repeatDays: [] } });
+    assert.deepEqual(calls, [['disable', 'a'], ['stop', 'a', 'one'], ['acknowledge', 'one']]);
+});
+
+test('without native scheduling an unsolved alarm keeps postponing its nags until it is silenced', async () => {
+    const target = { alarmId: 'a', occurrenceId: 'one', alarm };
+    const unsolved = loadRinging({ native: false });
+    await unsolved.ringing.keepRinging(target);
+    assert.deepEqual(unsolved.calls, [['keepRinging', 'a', 'sound'], ['postpone', 'a']]);
+
+    const solved = loadRinging({ native: false, silencedAt: 1 });
+    await solved.ringing.keepRinging(target);
+    assert.deepEqual(solved.calls, []);
 });
 
 test('native alarm capability requires both a supported platform and the linked module', () => {
@@ -187,6 +241,7 @@ test('permission denial still reconciles deleted Android alarms in the sync hook
                 Platform: { OS: 'android' },
             },
             '../../../../modules/alarm-module/src': { usesNativeAlarm: () => true, getAlarmModule: () => native },
+            '@/lib/i18n': { t: (key) => key },
             '@/features/user/hooks/useUser': { useUser: () => ({ data: { id: 'user' }, isPending: false }) },
             '@/lib/api/request': { ApiError: class ApiError extends Error {} },
             '@/features/user/api/session/session': {
@@ -256,6 +311,7 @@ test('preparation sync reuses requests, replaces conflicts and retains terminal 
                 Linking: {}, Platform: { OS: 'ios' },
             },
             '../../../../modules/alarm-module/src': { usesNativeAlarm: () => false },
+            '@/lib/i18n': { t: (key) => key },
             '@/features/user/hooks/useUser': { useUser: () => ({ data: { id: 'user' }, isPending: false }) },
             '@/features/settings/hooks/useSettingStore': { useSettingStore: (selector) => selector({ notificationsEnabled: true }) },
             './useAlarmStore': { useAlarmStore, selectPendingQuestionSync: (item, userId) => item.pendingQuestionSyncByUser[userId] },
@@ -306,6 +362,7 @@ test('a failed user lookup preserves reservations while a saved session exists',
             react: { useEffect: (fn) => { fn(); }, useRef: (value) => ({ current: value }), useState: (value) => [value, () => {}] },
             'react-native': { Alert: { alert() {} }, AppState: { addEventListener: () => ({ remove() {} }) }, Linking: {}, Platform: { OS: 'ios' } },
             '../../../../modules/alarm-module/src': { usesNativeAlarm: () => false },
+            '@/lib/i18n': { t: (key) => key },
             '@/features/user/hooks/useUser': { useUser: () => ({ data: undefined, isPending: false }) },
             '@/features/settings/hooks/useSettingStore': { useSettingStore: (selector) => selector({ notificationsEnabled: true }) },
             './useAlarmStore': { useAlarmStore, selectPendingQuestionSync: () => ({}) },
@@ -372,7 +429,7 @@ test('iOS notification and its nag map to one occurrence, while the next week is
     assert.notEqual(first.occurrenceId, next.occurrenceId);
 });
 
-test('solving recovery acknowledges the saved occurrence before navigation', async () => {
+test('an unsolved alarm reopens its question without being turned off', async () => {
     const source = fs.readFileSync(path.join(__dirname, '../src/features/alarm/hooks/useAlarmNotificationNavigation.ts'), 'utf8');
     const code = ts.transpileModule(source, {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -383,7 +440,6 @@ test('solving recovery acknowledges the saved occurrence before navigation', asy
             { id: 'deleted', occurrenceId: 'old', state: 'stopped' },
             { id: 'a', occurrenceId: 'one', state: 'stopped' },
         ],
-        acknowledgeOccurrence: async (id) => calls.push(['ack', id]),
         addListener: () => ({ remove() {} }),
     };
     const dependencies = {
@@ -402,7 +458,10 @@ test('solving recovery acknowledges the saved occurrence before navigation', asy
         './useAlarmStoreHydrated': { useAlarmStoreHydrated: () => true },
         '@/features/execution/occurrences': {
             listOccurrences: async () => [{ occurrenceId: 'one', alarmId: 'a', state: 'solving' }],
+            isFinished: () => false,
+            isSolving: () => true,
         },
+        '@/features/execution/ringing': { silenceAlarm: async ({ occurrenceId }) => calls.push(['silence', occurrenceId]) },
         '@/features/execution/hooks/useExecutionStore': { useExecutionStore: (selector) => selector({ setOutcome() {} }) },
         '@/features/user/hooks/useUser': { useUser: () => ({ data: { id: 'user' } }) },
     };
@@ -416,7 +475,7 @@ test('solving recovery acknowledges the saved occurrence before navigation', asy
     });
     module.exports.useAlarmNotificationNavigation();
     await new Promise((resolve) => setImmediate(resolve));
-    assert.deepEqual(calls, [['ack', 'one'], ['push', 'one']]);
+    assert.deepEqual(calls, [['push', 'one']]);
 });
 
 test('a saved result is completed and restored before opening the result screen', async () => {
@@ -448,6 +507,7 @@ test('a saved result is completed and restored before opening the result screen'
             completeOccurrence: async (id) => calls.push(['complete', id]),
             restoreOutcome: () => ({ alarmId: 'deleted' }),
         },
+        '@/features/execution/ringing': { silenceAlarm: async ({ occurrenceId }) => calls.push(['silence', occurrenceId]) },
         '@/features/execution/hooks/useExecutionStore': {
             useExecutionStore: (selector) => selector({ setOutcome: (result) => calls.push(['outcome', result.alarmId]) }),
         },
@@ -473,6 +533,6 @@ test('older iOS keeps notification scheduling and does not call native module', 
     await scheduler.syncNotifications([alarm]);
     assert.equal(calls.filter(([kind]) => kind === 'schedule').length, 11);
     assert.equal(calls.some(([kind]) => kind === 'sync'), false);
-    await scheduler.stopRinging(alarm, alarm.id);
+    await scheduler.resetNags(alarm.id, alarm);
     assert.equal(calls.some(([kind]) => kind === 'dismiss'), true);
 });

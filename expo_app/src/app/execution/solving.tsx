@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAlarms } from '@/features/alarm/hooks/useAlarms';
 import { useAlarmStoreHydrated } from '@/features/alarm/hooks/useAlarmStoreHydrated';
@@ -9,6 +10,7 @@ import {
     type ExecutionResult,
     useExecutionStore,
 } from '@/features/execution/hooks/useExecutionStore';
+import { useKeepRinging } from '@/features/execution/hooks/useKeepRinging';
 import { usePreventBack } from '@/features/execution/hooks/usePreventBack';
 import { useUser } from '@/features/user/hooks/useUser';
 import { useGeneratedQuestion } from '@/features/question/hooks/useGeneratedQuestion';
@@ -19,8 +21,8 @@ import ConFirmButton from '@/features/user/components/ConFirmButton';
 import { useAlarmStore } from '@/features/alarm/hooks/useAlarmStore';
 import {
     completeOccurrence,
-    cancelOccurrence,
     getOccurrence,
+    isSolving,
     replaceGenerationRequest,
     saveQuestion,
     saveSelection,
@@ -31,35 +33,40 @@ import {
     type ExecutionOccurrence,
     type SavedScore,
 } from '@/features/execution/occurrences';
+import { silenceAlarm } from '@/features/execution/ringing';
+import { difficultyLabel } from '@/features/question/utils/difficulty';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
 
+// 문제가 이 시간 안에 오지 않으면 계산 문제로 끌 수 있게 한다.
+const SLOW_LOADING_MS = 20_000;
+
+// 학습 문제를 푸는 화면. 결과가 저장될 때까지 알람은 계속 울린다.
 export default function SolvingScreen() {
     usePreventBack();
+    const { t } = useTranslation();
     const { alarmId, occurrenceId } = useLocalSearchParams<{
         alarmId: string;
-        occurrenceId?: string;
+        occurrenceId: string;
     }>();
     const hydrated = useAlarmStoreHydrated();
-    const { alarms } = useAlarms();
-    const alarm = alarms.find((item) => item.id === alarmId);
+    const alarm = useAlarms().alarms.find((item) => item.id === alarmId);
     const userId = useUser().data?.id;
     const [occurrence, setOccurrence] = useState<ExecutionOccurrence | null>(null);
     const [occurrenceError, setOccurrenceError] = useState(false);
     const [savingSelection, setSavingSelection] = useState(false);
     const selectionSaving = useRef(false);
     const generated = useGeneratedQuestion(
-        hydrated && (!occurrenceId || (occurrence && !occurrence.question)) ? alarmId : undefined,
-        occurrenceId ? occurrence?.studyPrompt : hydrated ? (alarm?.studyPrompt ?? '') : undefined,
-        occurrenceId ? occurrence?.difficulty : hydrated ? (alarm?.difficulty ?? '') : undefined,
-        occurrenceId ? (occurrence?.challengePercent ?? 0) : (alarm?.challengePercent ?? 0),
-        occurrenceId ? occurrence?.generationRequestId : undefined,
-        occurrenceId ? occurrence?.customDifficulty : alarm?.customDifficulty,
+        hydrated && occurrence && !occurrence.question ? alarmId : undefined,
+        occurrence?.studyPrompt,
+        occurrence?.difficulty,
+        occurrence?.challengePercent ?? 0,
+        occurrence?.generationRequestId,
+        occurrence?.customDifficulty,
     );
-    const question = occurrenceId
-        ? occurrence?.question && {
-              ...occurrence.question,
-              createdAt: new Date(occurrence.question.createdAt),
-          }
-        : generated.question;
+    const question = occurrence?.question && {
+        ...occurrence.question,
+        createdAt: new Date(occurrence.question.createdAt),
+    };
     const { submit } = useQuestionAttempt();
     const setOutcome = useExecutionStore((state) => state.setOutcome);
 
@@ -71,11 +78,12 @@ export default function SolvingScreen() {
     const [processing, setProcessing] = useState(false);
     const [submitFailed, setSubmitFailed] = useState(false);
     const startedAt = useRef(Date.now());
-    const requestId = useRef(randomUUID());
-    const retriedGeneration = useRef<string | null>(null);
+    const [loadingSlowly, setLoadingSlowly] = useState(false);
+    const loading = !question && !generated.isError && !occurrenceError;
+    useKeepRinging(alarmId, occurrenceId, alarm);
 
     useEffect(() => {
-        if (!occurrenceId || !hydrated || !userId) return;
+        if (!hydrated || !userId) return;
         let active = true;
         getOccurrence(occurrenceId)
             .then(async (record) => {
@@ -83,6 +91,7 @@ export default function SolvingScreen() {
                 if (!record || record.alarmId !== alarmId || record.userId !== userId)
                     throw new Error('Invalid solving occurrence.');
                 if (record.state === 'result_saved' || record.state === 'completed') {
+                    await silenceAlarm({ alarmId, occurrenceId, alarm });
                     if (!record.result || record.resultViewedAt) {
                         router.replace('/');
                         return;
@@ -97,11 +106,7 @@ export default function SolvingScreen() {
                     }
                     return;
                 }
-                if (
-                    !['solving', 'submitting', 'submitted'].includes(record.state) ||
-                    record.dismissed
-                )
-                    throw new Error('Invalid solving occurrence.');
+                if (!isSolving(record)) throw new Error('Invalid solving occurrence.');
                 setOccurrence(record);
                 scored.current = record.scored ?? null;
                 setSelected(record.selected ?? null);
@@ -126,7 +131,7 @@ export default function SolvingScreen() {
     }, [occurrenceId, hydrated, alarmId, userId, setOutcome]);
 
     useEffect(() => {
-        if (!occurrenceId || !occurrence || occurrence.question || !generated.question) return;
+        if (!occurrence || occurrence.question || !generated.question) return;
         let active = true;
         saveQuestion(occurrenceId, generated.question, generated.preparationId)
             .then((record) => {
@@ -145,8 +150,10 @@ export default function SolvingScreen() {
     }, [occurrenceId, occurrence, generated.question]);
 
     useEffect(() => {
-        if (!occurrenceId && question) startedAt.current = Date.now();
-    }, [occurrenceId, question]);
+        if (!loading) return;
+        const timer = setTimeout(() => setLoadingSlowly(true), SLOW_LOADING_MS);
+        return () => clearTimeout(timer);
+    }, [loading]);
 
     const finish = async (input: AttemptInput) => {
         if (!question || processingRef.current) return;
@@ -169,7 +176,7 @@ export default function SolvingScreen() {
                     correctAnswer: attempt.correctAnswer,
                     explanation: attempt.explanation,
                 };
-                if (occurrenceId) await saveScore(occurrenceId, score);
+                await saveScore(occurrenceId, score);
                 scored.current = score;
             }
             const result: ExecutionResult = input.giveUp
@@ -189,19 +196,18 @@ export default function SolvingScreen() {
                 solveTime: input.solveTime,
                 deducted: 0,
             };
-            if (input.preparationId && userId) {
-                useAlarmStore.getState().enqueueQuestionPreparation(userId, alarmId);
-            }
-            if (occurrenceId) {
-                await saveResult(occurrenceId, outcome);
-                await completeOccurrence(occurrenceId);
-            }
+            await saveResult(occurrenceId, outcome);
+            await completeOccurrence(occurrenceId);
+            // 문제를 다 풀었으므로 이제 알람을 끈다.
+            await silenceAlarm({ alarmId, occurrenceId, alarm });
+            if (userId) useAlarmStore.getState().enqueueQuestionPreparation(userId, alarmId);
             setOutcome(outcome);
             router.replace({
                 pathname: '/execution/completed',
-                params: occurrenceId ? { occurrenceId } : {},
+                params: { occurrenceId },
             });
-        } catch {
+        } catch (error) {
+            console.error(error);
             setSubmitFailed(true);
         } finally {
             processingRef.current = false;
@@ -210,15 +216,15 @@ export default function SolvingScreen() {
     };
 
     const start = async (answer: string | null) => {
-        if (!question || pendingRef.current) return;
-        const preparationId = occurrenceId ? occurrence?.preparationId : generated.preparationId;
+        if (!question || !occurrence || pendingRef.current) return;
+        const { preparationId, submissionRequestId } = occurrence;
         if (!preparationId) {
             console.error('The question has no paid preparation.');
             setOccurrenceError(true);
             return;
         }
-        const input: AttemptInput = {
-            requestId: occurrence?.submissionRequestId ?? requestId.current,
+        const input = {
+            requestId: submissionRequestId,
             questionId: question.id,
             preparationId,
             submittedAnswer: answer,
@@ -232,16 +238,12 @@ export default function SolvingScreen() {
         pendingRef.current = input;
         setPending(input);
         try {
-            if (occurrenceId) {
-                if (!input.requestId) throw new Error('Missing submission request ID.');
-                setOccurrence(
-                    await saveSubmission(occurrenceId, {
-                        ...input,
-                        requestId: input.requestId,
-                        solvedAt: input.solvedAt.toISOString(),
-                    }),
-                );
-            }
+            setOccurrence(
+                await saveSubmission(occurrenceId, {
+                    ...input,
+                    solvedAt: input.solvedAt.toISOString(),
+                }),
+            );
             void finish(input);
         } catch (error) {
             console.error(error);
@@ -251,45 +253,28 @@ export default function SolvingScreen() {
         }
     };
 
+    // 실패한 요청 ID로는 같은 결과만 돌아오므로 새 요청으로 바꾼다.
     const retryQuestion = async () => {
         try {
-            if (occurrenceId && generated.isError) {
-                if (!occurrence || retriedGeneration.current === occurrence.generationRequestId)
-                    return;
-                retriedGeneration.current = occurrence.generationRequestId;
-                setOccurrence(await replaceGenerationRequest(occurrenceId, randomUUID()));
-            } else {
-                generated.retry();
-            }
+            setOccurrence(await replaceGenerationRequest(occurrenceId, randomUUID()));
         } catch (error) {
-            retriedGeneration.current = null;
             console.error(error);
             setOccurrenceError(true);
         }
     };
 
-    const leaveWithoutQuestion = async () => {
-        if (occurrenceId) {
-            try {
-                await cancelOccurrence(occurrenceId);
-            } catch (error) {
-                console.error('Could not cancel the unavailable question occurrence.', error);
-            }
-        }
-        router.replace('/');
-    };
+    const switchToArithmetic = () =>
+        router.replace({
+            pathname: '/execution/arithmetic',
+            params: { alarmId, occurrenceId, reason: 'unavailable' },
+        });
 
     const selectAnswer = async (selection: string) => {
         if (selectionSaving.current) return;
-        if (!occurrenceId) {
-            setSelected(selection);
-            return;
-        }
         selectionSaving.current = true;
         setSavingSelection(true);
         try {
-            const record = await saveSelection(occurrenceId, selection);
-            setOccurrence(record);
+            setOccurrence(await saveSelection(occurrenceId, selection));
             setSelected(selection);
         } catch (error) {
             console.error(error);
@@ -300,35 +285,36 @@ export default function SolvingScreen() {
         }
     };
 
-    if (occurrenceError) {
+    if (occurrenceError || (generated.isError && !question)) {
         return (
             <SafeAreaView className='flex-1 bg-background items-center justify-center gap-4 p-4'>
-                <Text className='text-danger'>
-                    풀이 상태를 저장하거나 복구하지 못했어요. 앱을 다시 열어 주세요.
+                <Text className='text-foreground text-center'>
+                    {t(occurrenceError ? 'solving.stateFailed' : 'solving.loadFailed')}
                 </Text>
-                <ConFirmButton text='알람 끄고 나가기' onPress={() => void leaveWithoutQuestion()} />
+                {!occurrenceError && (
+                    <ConFirmButton text={t('common.retry')} onPress={() => void retryQuestion()} />
+                )}
+                <ConFirmButton
+                    text={t('solving.useArithmetic')}
+                    variant='outline'
+                    onPress={switchToArithmetic}
+                />
             </SafeAreaView>
         );
     }
 
-    if (generated.isError && !question) {
+    if (!question) {
         return (
             <SafeAreaView className='flex-1 bg-background items-center justify-center gap-4 p-4'>
-                <Text className='text-foreground'>문제를 불러오지 못했어요. 알람은 이미 꺼졌습니다.</Text>
-                <ConFirmButton text='다시 시도' onPress={() => void retryQuestion()} />
-                <ConFirmButton text='알람 끄고 나가기' variant='danger' onPress={() => void leaveWithoutQuestion()} />
-            </SafeAreaView>
-        );
-    }
-
-    if (!hydrated || !question || (occurrenceId ? !occurrence : generated.isPending)) {
-        return (
-            <SafeAreaView className='flex-1 bg-background items-center justify-center gap-4'>
                 <ActivityIndicator />
-                <Text className='text-foreground-secondary'>문제를 준비하고 있어요</Text>
-                {hydrated ? (
-                    <ConFirmButton text='알람 끄고 나가기' variant='danger' onPress={() => void leaveWithoutQuestion()} />
-                ) : null}
+                <Text className='text-foreground-secondary'>{t('solving.preparing')}</Text>
+                {loadingSlowly && (
+                    <ConFirmButton
+                        text={t('solving.useArithmetic')}
+                        variant='outline'
+                        onPress={switchToArithmetic}
+                    />
+                )}
             </SafeAreaView>
         );
     }
@@ -337,47 +323,50 @@ export default function SolvingScreen() {
         <SafeAreaView className='flex-1 bg-background'>
             <ScrollView contentContainerClassName='p-4 gap-4'>
                 <Text className='text-foreground-secondary'>
-                    {question.topic} · {question.difficulty}
+                    {question.topic} · {difficultyLabel(question.difficulty, t)}
                 </Text>
                 <Text className='text-foreground text-2xl font-semibold'>{question.question}</Text>
-                <Text className='text-danger text-sm'>
-                    정답이면 예약된 페널티 코인을 돌려드려요.
-                </Text>
+                <Text className='text-danger text-sm'>{t('solving.refundNotice')}</Text>
                 <View className='gap-3'>
-                    {question.selections.map((selection) => (
-                        <SelectionRow
-                            key={selection}
-                            label={selection}
-                            selected={selected === selection}
-                            disabled={pending !== null || savingSelection}
-                            onPress={() => void selectAnswer(selection)}
-                        />
+                    {question.selections.map((selection, index) => (
+                        <Animated.View key={selection} entering={FadeInDown.delay(index * 60)}>
+                            <SelectionRow
+                                label={selection}
+                                selected={selected === selection}
+                                disabled={pending !== null || savingSelection}
+                                onPress={() => void selectAnswer(selection)}
+                            />
+                        </Animated.View>
                     ))}
                 </View>
                 {submitFailed ? (
-                    <Text className='text-danger text-center'>
-                        결과 저장 또는 코인 차감에 실패했어요. 다시 시도해 주세요.
-                    </Text>
+                    <Text className='text-danger text-center'>{t('solving.submitFailed')}</Text>
                 ) : null}
             </ScrollView>
             <View className='p-4 pb-8 gap-3'>
                 {submitFailed && pending ? (
-                    <ConFirmButton
-                        text='다시 시도'
-                        size='lg'
-                        onPress={() => void finish(pending)}
-                    />
+                    <>
+                        <ConFirmButton
+                            text={t('common.retry')}
+                            onPress={() => void finish(pending)}
+                        />
+                        <ConFirmButton
+                            text={t('solving.useArithmetic')}
+                            variant='outline'
+                            onPress={switchToArithmetic}
+                        />
+                    </>
                 ) : (
                     <>
                         <ConFirmButton
-                            text='제출하기'
+                            text={t('solving.submit')}
                             size='lg'
                             isPending={processing}
                             disabled={selected === null || pending !== null || savingSelection}
                             onPress={() => void start(selected)}
                         />
                         <ConFirmButton
-                            text='포기하기'
+                            text={t('solving.giveUp')}
                             variant='danger'
                             size='lg'
                             disabled={pending !== null || savingSelection}

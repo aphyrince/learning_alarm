@@ -8,9 +8,11 @@ import { useLogin } from '@/features/user/hooks/useLogin';
 import { getFeatures } from '@/features/config/api/features';
 import { router } from 'expo-router';
 import { z } from 'zod';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { ApiError } from '@/lib/api/request';
 
 export default function SignupScreen() {
+    const { t } = useTranslation();
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
@@ -30,26 +32,26 @@ export default function SignupScreen() {
         const trimmedName = name.trim();
         const trimmedEmail = email.trim();
         if (!trimmedName || trimmedName.length > 64) {
-            setErrorMessage('이름을 1자 이상 64자 이하로 입력해 주세요.');
+            setErrorMessage(t('signup.nameInvalid'));
             return;
         }
         if (!z.email().max(254).safeParse(trimmedEmail).success) {
-            setErrorMessage('올바른 이메일 주소를 입력해 주세요.');
+            setErrorMessage(t('signup.emailInvalid'));
             return;
         }
         if (password.length < 8 || password.length > 128) {
-            setErrorMessage('비밀번호는 8자 이상 128자 이하로 입력해 주세요.');
+            setErrorMessage(t('signup.passwordInvalid'));
             return;
         }
         if (password !== passwordConfirm) {
-            setErrorMessage('비밀번호 확인이 일치하지 않습니다.');
+            setErrorMessage(t('signup.passwordMismatch'));
             return;
         }
         setChecking(true);
         const features = await getFeatures();
         setChecking(false);
         if (!features.emailVerification.enabled) {
-            setErrorMessage('현재 인증 메일을 보낼 수 없습니다. 잠시 후 다시 시도해 주세요.');
+            setErrorMessage(t('signup.mailUnavailable'));
             return;
         }
         try {
@@ -58,8 +60,8 @@ export default function SignupScreen() {
         } catch (error) {
             console.error(error);
             setErrorMessage(error instanceof ApiError && error.status === 409
-                ? '이미 사용 중인 이름 또는 이메일입니다.'
-                : '회원가입에 실패했습니다. 입력 내용과 서버 연결을 확인해 주세요.');
+                ? t('user.nameOrEmailTaken')
+                : t('signup.failed'));
             return;
         }
     };
@@ -72,8 +74,8 @@ export default function SignupScreen() {
         } catch (error) {
             console.error(error);
             setErrorMessage(error instanceof ApiError && error.status === 400
-                ? '인증번호가 올바르지 않거나 만료되었습니다.'
-                : '이메일 인증에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+                ? t('signup.codeInvalid')
+                : t('signup.verifyFailed'));
             return;
         }
         try {
@@ -81,7 +83,7 @@ export default function SignupScreen() {
             router.replace('/');
         } catch (error) {
             console.error(error);
-            setErrorMessage('이메일 인증이 완료되었습니다. 로그인 화면에서 로그인해 주세요.');
+            setErrorMessage(t('signup.loginAfterVerify'));
         }
     };
 
@@ -92,26 +94,26 @@ export default function SignupScreen() {
         } catch (error) {
             console.error(error);
             setErrorMessage(error instanceof ApiError && error.status === 409
-                ? '이미 사용 중인 이름 또는 이메일입니다.'
-                : '인증번호를 다시 보내지 못했습니다. 잠시 후 다시 시도해 주세요.');
+                ? t('user.nameOrEmailTaken')
+                : t('signup.resendFailed'));
         }
     };
 
     return (
-        <AuthLayout title='함께 시작해요' subtitle='계정을 만들고 매일의 배움을 시작해 보세요.'>
+        <AuthLayout title={t('signup.title')} subtitle={t('signup.subtitle')}>
             <View className='gap-5'>
                 {emailVerified ? (
                     <>
-                        <Text className='text-success'>이메일 인증이 완료되었습니다.</Text>
-                        <ConFirmButton size='md' onPress={() => router.replace('/user/login')} text='로그인하기' />
+                        <Text className='text-success'>{t('user.verified')}</Text>
+                        <ConFirmButton size='md' onPress={() => router.replace('/user/login')} text={t('signup.goLogin')} />
                     </>
                 ) : verificationPending ? (
                     <>
                         <Text className='text-foreground-secondary'>
-                            {email.trim()}로 보낸 인증번호를 입력해 주세요. 인증 완료 전까지 계정은 생성되지 않습니다.
+                            {t('signup.codeSent', { email: email.trim() })}
                         </Text>
                         <InputCard
-                            label='인증번호'
+                            label={t('user.code')}
                             value={verificationCode}
                             onChangeText={(value) => setVerificationCode(value.replace(/\D/g, '').slice(0, 6))}
                             placeholder='000000'
@@ -124,42 +126,42 @@ export default function SignupScreen() {
                             isPending={verifyPending || loginPending}
                             disabled={verificationCode.length !== 6}
                             onPress={handleVerify}
-                            text='이메일 인증하고 가입하기'
+                            text={t('signup.verify')}
                         />
                         <TouchableOpacity disabled={isPending} onPress={handleResend} className='items-center py-2'>
-                            <Text className='text-primary'>인증번호 다시 받기</Text>
+                            <Text className='text-primary'>{t('signup.resend')}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => router.replace('/user/login')} className='items-center py-2'>
-                            <Text className='text-foreground-secondary'>가입 취소</Text>
+                            <Text className='text-foreground-secondary'>{t('signup.cancel')}</Text>
                         </TouchableOpacity>
                     </>
                 ) : (
                     <>
                         <InputCard
-                            label='이름'
+                            label={t('user.name')}
                             value={name}
                             onChangeText={setName}
-                            placeholder='이름을 입력하세요.'
+                            placeholder={t('signup.namePlaceholder')}
                         />
                         <InputCard
-                            label='이메일'
+                            label={t('user.email')}
                             value={email}
                             onChangeText={setEmail}
                             placeholder='example@test.com'
                             keyboardType='email-address'
                         />
                         <InputCard
-                            label='비밀번호'
+                            label={t('user.password')}
                             value={password}
                             onChangeText={setPassword}
-                            placeholder='비밀번호 (최소 8자)'
+                            placeholder={t('signup.passwordPlaceholder')}
                             secure
                         />
                         <InputCard
-                            label='비밀번호 확인'
+                            label={t('signup.passwordConfirm')}
                             value={passwordConfirm}
                             onChangeText={setPasswordConfirm}
-                            placeholder='비밀번호 확인'
+                            placeholder={t('signup.passwordConfirm')}
                             secure
                         />
                         {errorMessage ? <Text className='text-danger'>{errorMessage}</Text> : null}
@@ -167,7 +169,7 @@ export default function SignupScreen() {
                             size='md'
                             isPending={isPending || checking}
                             onPress={handleSignup}
-                            text='인증 메일 받고 가입하기'
+                            text={t('signup.submit')}
                         />
                         <TouchableOpacity
                             disabled={checking || isPending || loginPending}
@@ -175,8 +177,8 @@ export default function SignupScreen() {
                             className='items-center py-2'
                         >
                             <Text className='text-foreground-secondary'>
-                                이미 계정이 있나요?{' '}
-                                <Text className='text-primary font-semibold'>로그인</Text>
+                                {t('signup.haveAccount')}{' '}
+                                <Text className='text-primary font-semibold'>{t('user.login')}</Text>
                             </Text>
                         </TouchableOpacity>
                     </>

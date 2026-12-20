@@ -1,3 +1,4 @@
+import { t, type TranslationKey } from '@/lib/i18n';
 import type { Features, SocialProvider } from '@/features/config/schemas';
 
 export interface SocialOption {
@@ -17,10 +18,10 @@ export type SocialCredential =
     | { kind: 'idToken'; idToken: string; displayName?: string }
     | { kind: 'code'; code: string };
 
-export const socialLabels: Record<SocialProvider, string> = {
-    apple: 'Apple로 계속하기',
-    google: 'Google로 계속하기',
-    naver: '네이버로 계속하기',
+const labelKeys: Record<SocialProvider, TranslationKey> = {
+    apple: 'social.apple',
+    google: 'social.google',
+    naver: 'social.naver',
 };
 
 // 서버 mock 소셜 공급자가 등록해 둔 개발용 자격 증명.
@@ -53,8 +54,9 @@ export function listSocialOptions(
     const options: SocialOption[] = [];
     const add = (provider: SocialProvider, usable: boolean) => {
         if (!providers[provider]) return;
-        if (mode === 'mock') options.push({ provider, label: `개발용 ${socialLabels[provider]}`, mock: true });
-        else if (usable) options.push({ provider, label: socialLabels[provider], mock: false });
+        const label = t(labelKeys[provider]);
+        if (mode === 'mock') options.push({ provider, label: t('social.mock', { label }), mock: true });
+        else if (usable) options.push({ provider, label, mock: false });
     };
     add('apple', platform === 'ios');
     add('google', (platform === 'ios' || platform === 'android') && !!clients.googleClientId);
@@ -98,11 +100,11 @@ export function parseNaverCallback(url: string, expectedState: string): string {
     const query = url.split('#')[0]?.split('?')[1] ?? '';
     const params = new URLSearchParams(query);
     if (params.get('error')) {
-        throw new SocialLoginError('cancelled', '네이버 로그인이 취소되었습니다.');
+        throw new SocialLoginError('cancelled', t('social.cancelled', { name: 'Naver' }));
     }
     const code = params.get('code');
     if (!code || params.get('state') !== expectedState) {
-        throw new SocialLoginError('failed', '네이버 로그인 응답이 올바르지 않습니다.');
+        throw new SocialLoginError('failed', t('social.invalidResponse', { name: 'Naver' }));
     }
     return code;
 }
@@ -139,8 +141,8 @@ export function socialErrorMessage(error: unknown): string | null {
         return error.message;
     }
     const status = (error as { status?: unknown } | null)?.status;
-    if (status === 401) return '소셜 로그인 인증에 실패했습니다. 다시 시도해 주세요.';
-    if (status === 429) return '시도 횟수가 많습니다. 잠시 후 다시 시도해 주세요.';
-    if (status === 404 || status === 503) return '현재 이 소셜 로그인을 사용할 수 없습니다.';
-    return '소셜 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.';
+    if (status === 401) return t('social.unauthorized');
+    if (status === 429) return t('common.tooManyRequests');
+    if (status === 404 || status === 503) return t('social.unavailable');
+    return t('social.failed');
 }

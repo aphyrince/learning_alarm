@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { FlatList, Text, TextInput, View } from 'react-native';
+import { FlatList, TextInput } from 'react-native';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import PageLayout from '@/shared/PageLayout';
 import QuestionCard from '@/features/question/components/QuestionCard';
 import { useQuestions } from '@/features/question/hooks/useQuestion';
@@ -8,6 +9,7 @@ import { latestAttemptByQuestion } from '@/features/question/utils/attempts';
 import EmptyQuestionCard from '@/features/question/components/EmptyQuestionCard';
 
 export default function QuestionsScreen() {
+    const { t } = useTranslation();
     const questions = useQuestions();
     const { attempts } = useQuestionAttempt();
     const [keyword, setKeyword] = useState('');
@@ -33,7 +35,7 @@ export default function QuestionsScreen() {
                 className='w-full py-2 text-xl text-foreground border-b border-border focus:border-primary'
                 value={keyword}
                 onChangeText={setKeyword}
-                placeholder='분야, 주제, 문제 검색'
+                placeholder={t('question.searchPlaceholder')}
                 textAlignVertical='center'
             />
             <FlatList
@@ -42,6 +44,7 @@ export default function QuestionsScreen() {
                 renderItem={({ item }) => (
                     <QuestionCard question={item} attempt={latest.get(item.id)} />
                 )}
+                contentInsetAdjustmentBehavior='automatic'
                 contentContainerStyle={{ gap: 16, paddingBottom: 80 }}
                 refreshing={questions.isRefetching}
                 onRefresh={() => {

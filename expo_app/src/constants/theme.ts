@@ -73,6 +73,9 @@ const darkColors = {
     '--color-info': '#38BDF8',
 };
 
+// 네이티브 헤더와 탭처럼 CSS 변수를 쓸 수 없는 곳에서 쓴다.
+export const palettes = { light: lightColors, dark: darkColors };
+
 export const themes = {
     light: vars(lightColors),
     dark: vars(darkColors),

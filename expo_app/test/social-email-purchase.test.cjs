@@ -11,7 +11,7 @@ const cache = new Map();
 // 순수 로직 모듈만 TypeScript에서 바로 불러온다. (React Native 모듈은 불러오지 않는다)
 function load(file) {
     if (cache.has(file)) return cache.get(file).exports;
-    const source = fs.readFileSync(`${file}.ts`, 'utf8');
+    const source = fs.readFileSync(fs.existsSync(`${file}.ts`) ? `${file}.ts` : path.join(file, 'index.ts'), 'utf8');
     const js = ts.transpileModule(source, {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText;
@@ -20,7 +20,10 @@ function load(file) {
     const localRequire = (id) => {
         if (id === 'zod') return require('zod');
         if (id.startsWith('@/')) return load(path.resolve(srcDir, id.slice(2)));
-        if (id.startsWith('.')) return load(path.resolve(path.dirname(file), id));
+        if (id.startsWith('.')) {
+            const base = fs.existsSync(`${file}.ts`) ? path.dirname(file) : file;
+            return load(path.resolve(base, id));
+        }
         throw new Error(`Unexpected import: ${id}`);
     };
     vm.runInThisContext(`(function (exports, require, module) {${js}\n})`)(
@@ -42,6 +45,22 @@ const featuresWith = (socialAuth, purchases = { mode: 'disabled' }) => ({
     purchases,
 });
 const all = { apple: true, google: true, naver: true };
+
+test('every language fills in the same parameters and messages follow the active language', () => {
+    const locale = (name) => load(path.join(srcDir, `lib/i18n/locales/${name}`)).default;
+    const paramsOf = (text) => [...new Set(text.match(/\{\w+\}/g))].sort();
+    const ko = locale('ko');
+    for (const dictionary of [locale('en'), locale('ja')]) {
+        for (const [key, text] of Object.entries(ko)) {
+            assert.deepEqual(paramsOf(dictionary[key]), paramsOf(text), key);
+        }
+    }
+
+    const i18n = load(path.join(srcDir, 'lib/i18n'));
+    i18n.setActiveLanguage('en');
+    assert.match(social.socialErrorMessage({ status: 401 }), /could not be verified/);
+    i18n.setActiveLanguage('ko');
+});
 
 test('feature config is parsed strictly and falls back to everything off', () => {
     assert.equal(config.disabledFeatures.socialAuth.mode, 'disabled');

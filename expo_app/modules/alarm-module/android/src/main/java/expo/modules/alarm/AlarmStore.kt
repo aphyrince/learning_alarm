@@ -11,9 +11,20 @@ import org.json.JSONObject
 import java.util.Calendar
 import java.util.UUID
 
+private const val RESUME_DELAY_MS = 3000L
+
+internal val JSONObject.isRinging: Boolean get() = optString("state") == "ringing"
+internal val JSONObject.soundVolume: Int get() = optInt("soundVolume", 100).coerceIn(0, 100)
+internal val JSONObject.vibrationStrength: Int get() = optInt("vibrationStrength", 100).coerceIn(0, 100)
+
+/** 앱의 언어 설정에 맞춰 예약할 때 함께 저장한 문구. */
+internal fun JSONObject.label(key: String, fallback: String): String =
+  optJSONObject("labels")?.optString(key)?.takeIf { it.isNotEmpty() } ?: fallback
+
 internal object AlarmStore {
   private const val PREFS = "learning_alarm_native"
   const val CHANGED = "expo.modules.alarm.CHANGED"
+  const val ACTION_RESUME = "expo.modules.alarm.RESUME"
 
   private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
   private fun read(context: Context): JSONObject = JSONObject(prefs(context).getString("alarms", "{}")!!)
@@ -57,6 +68,8 @@ internal object AlarmStore {
       .sortedWith(compareBy({ it.optLong("triggeredAt") }, { it.getString("occurrenceId") })).toList()
   }
 
+  fun ringing(context: Context): JSONObject? = pendingOccurrences(context).firstOrNull { it.isRinging }
+
   private fun pending(context: Context, id: String, triggerAt: Long = 0): PendingIntent {
     val intent = Intent(context, AlarmReceiver::class.java)
       .setData(Uri.parse("learning-alarm://alarm/$id"))
@@ -68,6 +81,18 @@ internal object AlarmStore {
   fun canSchedule(context: Context): Boolean {
     val manager = context.getSystemService(AlarmManager::class.java)
     return Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms()
+  }
+
+  /** 아직 문제를 풀지 않은 알람이 있으면 잠시 뒤 다시 울리게 한다. */
+  fun scheduleResume(context: Context) {
+    if (ringing(context) == null || !canSchedule(context)) return
+    val intent = Intent(context, AlarmReceiver::class.java).setAction(ACTION_RESUME)
+    val resume = PendingIntent.getBroadcast(
+      context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    context.getSystemService(AlarmManager::class.java).setExactAndAllowWhileIdle(
+      AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + RESUME_DELAY_MS, resume
+    )
   }
 
   private fun next(alarm: JSONObject, now: Long): Long {
@@ -98,6 +123,10 @@ internal object AlarmStore {
     )
   }
 
+  private fun sameLabels(old: JSONObject?, new: JSONObject): Boolean =
+    old != null && old.length() == new.length() &&
+      new.keys().asSequence().all { old.optString(it) == new.optString(it) }
+
   @Synchronized fun schedule(context: Context, input: Map<String, Any>) {
     val id = input["id"] as? String ?: error("Missing alarm ID")
     UUID.fromString(id)
@@ -108,14 +137,16 @@ internal object AlarmStore {
     val data = read(context)
     val old = data.optJSONObject(id)
     val title = input["title"] as? String ?: "학습 알람"
-    val soundType = (input["soundType"] as? String)?.takeIf { it in setOf("alarm", "notification", "ringtone") } ?: "alarm"
+    val soundType = (input["soundType"] as? String)?.takeIf { it in AlarmSound.types } ?: "alarm"
     val soundVolume = ((input["soundVolume"] as? Number)?.toInt() ?: 100).coerceIn(0, 100)
     val vibrationStrength = ((input["vibrationStrength"] as? Number)?.toInt() ?: 100).coerceIn(0, 100)
+    val labels = JSONObject(input["labels"] as? Map<*, *> ?: emptyMap<String, String>())
     val unchanged = old != null &&
       old.optInt("hour") == hour && old.optInt("minute") == minute &&
       old.optString("title") == title && old.optJSONArray("weekdays")?.toString() == JSONArray(days).toString() &&
       old.optString("soundType", "alarm") == soundType && old.optInt("soundVolume", 100) == soundVolume &&
-      old.optInt("vibrationStrength", 100) == vibrationStrength
+      old.optInt("vibrationStrength", 100) == vibrationStrength &&
+      sameLabels(old.optJSONObject("labels"), labels)
     if (unchanged && ((old!!.optBoolean("enabled") && old.optBoolean("registered", true)) ||
         (!old.optBoolean("enabled") && (old.optString("state") in setOf("ringing", "failed") || old.optBoolean("pendingStop")))) return
     check(canSchedule(context)) { "Exact alarm permission is not granted" }
@@ -123,6 +154,7 @@ internal object AlarmStore {
       .put("id", id).put("title", title).put("hour", hour).put("minute", minute)
       .put("weekdays", JSONArray(days)).put("enabled", true)
       .put("soundType", soundType).put("soundVolume", soundVolume).put("vibrationStrength", vibrationStrength)
+      .put("labels", labels)
       .put("state", old?.optString("state", "scheduled") ?: "scheduled")
       .put("pendingStop", old?.optBoolean("pendingStop", false) ?: false)
     if (old?.has("occurrenceId") == true) alarm.put("occurrenceId", old.getString("occurrenceId"))
@@ -176,30 +208,31 @@ internal object AlarmStore {
     return true
   }
 
-  @Synchronized fun stopped(context: Context, id: String, occurrenceId: String? = null) {
+  @Synchronized fun stopped(context: Context, id: String, occurrenceId: String) =
+    transition(context, id, occurrenceId, from = "ringing", to = "stopped")
+
+  @Synchronized fun startFailed(context: Context, id: String, occurrenceId: String? = null) {
+    val target = occurrenceId ?: get(context, id)?.optString("occurrenceId") ?: return
+    transition(context, id, target, from = "ringing", to = "failed")
+  }
+
+  /** 서비스를 시작하지 못했던 알람을 다시 울릴 수 있는 상태로 되돌린다. */
+  @Synchronized fun reviveFailed(context: Context) {
+    pendingOccurrences(context).filter { it.optString("state") == "failed" }.forEach {
+      transition(context, it.getString("id"), it.getString("occurrenceId"), from = "failed", to = "ringing")
+    }
+  }
+
+  private fun transition(context: Context, id: String, occurrenceId: String, from: String, to: String) {
     pendingOccurrences(context)
     val data = read(context)
     val occurrences = readOccurrences(context)
-    val alarm = data.optJSONObject(id)
-    val target = occurrenceId ?: alarm?.optString("occurrenceId") ?: return
-    val occurrence = occurrences.optJSONObject(target) ?: return
-    if (occurrence.optString("id") != id || occurrence.optString("state") != "ringing") return
-    occurrence.put("state", "stopped").put("pendingStop", true)
-    if (alarm?.optString("occurrenceId") == target) {
-      alarm.put("state", "stopped").put("pendingStop", true)
+    val occurrence = occurrences.optJSONObject(occurrenceId) ?: return
+    if (occurrence.optString("id") != id || occurrence.optString("state") != from) return
+    val current = data.optJSONObject(id)?.takeIf { it.optString("occurrenceId") == occurrenceId }
+    listOfNotNull(occurrence, current).forEach {
+      it.put("state", to).put("pendingStop", to == "stopped")
     }
-    write(context, data, occurrences)
-  }
-
-  @Synchronized fun startFailed(context: Context, id: String, occurrenceId: String? = null) {
-    val data = read(context)
-    val occurrences = readOccurrences(context)
-    val alarm = data.optJSONObject(id)
-    val target = occurrenceId ?: alarm?.optString("occurrenceId") ?: return
-    val occurrence = occurrences.optJSONObject(target) ?: return
-    if (occurrence.optString("id") != id || occurrence.optString("state") != "ringing") return
-    occurrence.put("state", "failed").put("pendingStop", false)
-    if (alarm?.optString("occurrenceId") == target) alarm.put("state", "failed").put("pendingStop", false)
     write(context, data, occurrences)
   }
 
@@ -219,22 +252,6 @@ internal object AlarmStore {
       changed = true
     }
     if (changed) write(context, data, occurrences)
-  }
-
-  @Synchronized fun acknowledge(context: Context, id: String) {
-    val data = read(context)
-    val alarm = data.optJSONObject(id) ?: return
-    val occurrenceId = alarm.optString("occurrenceId")
-    if (occurrenceId.isNotEmpty()) {
-      pendingOccurrences(context)
-      acknowledgeOccurrence(context, occurrenceId)
-      return
-    }
-    alarm.put("pendingStop", false)
-    alarm.remove("occurrenceId")
-    alarm.remove("triggeredAt")
-    if (alarm.optBoolean("enabled")) alarm.put("state", "scheduled") else data.remove(id)
-    write(context, data)
   }
 
   @Synchronized fun acknowledgeOccurrence(context: Context, occurrenceId: String) {

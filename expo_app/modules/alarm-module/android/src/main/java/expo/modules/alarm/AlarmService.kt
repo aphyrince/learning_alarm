@@ -7,248 +7,251 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
-import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import org.json.JSONObject
 
+private const val NOTIFICATION_ID = 781042
+private const val CHANNEL_ID = "native_alarm"
+private const val SOUND_RETRY_MS = 5000L
+
+/**
+ * 울리는 알람의 소리와 진동을 담당한다. 앱 화면과 무관하게 동작하며,
+ * 문제를 풀어 앱이 stopAlarm을 호출할 때까지 멈추지 않는다.
+ */
 class AlarmService : Service() {
   private var player: MediaPlayer? = null
-  private var resourcesStarted = false
-  private val handler = Handler(Looper.getMainLooper())
-  private val retrySound = Runnable { startSound() }
-  private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-    if (change == AudioManager.AUDIOFOCUS_GAIN) {
-      handler.removeCallbacks(retrySound)
-      startSound()
-    } else if (change == AudioManager.AUDIOFOCUS_LOSS ||
-      change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-      player?.release()
-      player = null
-      soundFailed("Audio focus lost")
-    }
-  }
+  private var ringingOccurrenceId: String? = null
   private var focus: AudioFocusRequest? = null
   private var wakeLock: PowerManager.WakeLock? = null
+  private val handler = Handler(Looper.getMainLooper())
+  private val retrySound = Runnable { startSound() }
   private val audio by lazy { getSystemService(AudioManager::class.java) }
-  private val vibrator: Vibrator by lazy {
-    if (Build.VERSION.SDK_INT >= 31) getSystemService(VibratorManager::class.java).defaultVibrator
-    else {
-      @Suppress("DEPRECATION")
-      getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+  private val vibrator by lazy { AlarmVibrator(this) }
+  private val volumeGuard by lazy { AlarmVolumeGuard(this) }
+  private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+    when (change) {
+      AudioManager.AUDIOFOCUS_GAIN -> {
+        handler.removeCallbacks(retrySound)
+        startSound()
+      }
+      AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+        releasePlayer()
+        soundFailed("Audio focus lost")
+      }
     }
   }
 
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    val ringing = AlarmStore.pendingOccurrences(this).firstOrNull { it.optString("state") == "ringing" }
-    if (ringing == null) {
+    val alarm = AlarmStore.ringing(this)
+    if (alarm == null) {
       AlarmWakeLock.release()
       stopSelf()
       return START_NOT_STICKY
     }
-    try {
-      startForeground(781042, notification(
-        ringing.getString("id"), ringing.getString("occurrenceId"), ringing.getString("title"),
-        ringing.optString("audioError").isNotEmpty()
-      ))
-      if (!resourcesStarted) {
-        resourcesStarted = true
-        startResources()
-        startSound()
-      }
+    return try {
+      startForeground(NOTIFICATION_ID, notification(alarm))
+      startRinging(alarm)
+      START_STICKY
     } catch (error: Exception) {
       Log.e("LearningAlarm", "Could not start alarm service", error)
-      try {
-        AlarmStore.pendingOccurrences(this).filter { it.optString("state") == "ringing" }
-          .forEach { AlarmStore.startFailed(this, it.getString("id"), it.getString("occurrenceId")) }
-      } catch (storageError: Exception) {
-        Log.e("LearningAlarm", "Could not save alarm service failure", storageError)
-      }
-      AlarmWakeLock.release()
+      markStartFailed()
       stopSelf()
-      return START_NOT_STICKY
+      START_NOT_STICKY
+    } finally {
+      AlarmWakeLock.release()
     }
-    AlarmWakeLock.release()
-    return START_STICKY
   }
 
-  private fun notification(id: String, occurrenceId: String, title: String, audioError: Boolean = false): Notification {
-    val manager = getSystemService(NotificationManager::class.java)
-    if (Build.VERSION.SDK_INT >= 26) {
-      val channel = NotificationChannel("native_alarm", "학습 알람", NotificationManager.IMPORTANCE_HIGH)
-      channel.setSound(null, null)
-      channel.enableVibration(false)
-      manager.createNotificationChannel(channel)
-    }
-    fun activity(action: String): PendingIntent {
-      val intent = Intent(this, AlarmActivity::class.java)
-        .setAction(action).setData(Uri.parse("learning-alarm://$action/$id/$occurrenceId"))
-        .putExtra("alarmId", id)
-        .putExtra("occurrenceId", occurrenceId)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-      return PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    }
-    return NotificationCompat.Builder(this, "native_alarm")
-      .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-      .setContentTitle(title).setContentText(if (audioError) "알람 소리 재생 실패: 다시 시도 중" else "알람이 울리고 있습니다")
-      .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX)
-      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setOngoing(true)
-      .setContentIntent(activity("show"))
-      .setFullScreenIntent(activity("show"), true)
-      .addAction(0, "알람 끄기", activity("stop"))
-      .build()
+  override fun onDestroy() {
+    stopRinging()
+    super.onDestroy()
+  }
+
+  /** 여러 알람이 겹치면 먼저 울린 알람의 설정을 쓰고, 그 문제를 풀면 다음 알람의 설정으로 바꾼다. */
+  private fun startRinging(alarm: JSONObject) {
+    val occurrenceId = alarm.getString("occurrenceId")
+    if (ringingOccurrenceId == occurrenceId) return
+    stopRinging()
+    ringingOccurrenceId = occurrenceId
+    isActive = true
+    wakeLock = getSystemService(PowerManager::class.java)
+      .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "learningalarm:ringing").also { it.acquire() }
+    vibrator.start(alarm.vibrationStrength)
+    if (alarm.soundVolume > 0) volumeGuard.start()
+    startSound()
+  }
+
+  private fun stopRinging() {
+    isActive = false
+    ringingOccurrenceId = null
+    handler.removeCallbacks(retrySound)
+    releasePlayer()
+    vibrator.stop()
+    volumeGuard.stop()
+    abandonAudioFocus()
+    wakeLock?.let { if (it.isHeld) it.release() }
+    wakeLock = null
   }
 
   private fun startSound() {
-    if (player != null || !resourcesStarted) return
-    val ringing = AlarmStore.pendingOccurrences(this).firstOrNull { it.optString("state") == "ringing" } ?: return
-    val volume = ringing.optInt("soundVolume", 100).coerceIn(0, 100)
+    if (player != null || ringingOccurrenceId == null) return
+    val alarm = AlarmStore.ringing(this) ?: return
     // 소리 크기를 0으로 정한 알람은 진동만 사용한다.
-    if (volume == 0) {
+    if (alarm.soundVolume == 0) {
       AlarmStore.setAudioError(this, null)
       return
     }
-    val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
-      .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-    val focusResult = if (Build.VERSION.SDK_INT >= 26) {
-      if (focus == null) {
-        focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-          .setAudioAttributes(attributes)
-          .setOnAudioFocusChangeListener(focusListener, handler).build()
-      }
-      audio.requestAudioFocus(focus!!)
-    } else {
-      @Suppress("DEPRECATION")
-      audio.requestAudioFocus(focusListener, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-    }
-    if (focusResult != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+    if (!requestAudioFocus()) {
       soundFailed("Audio focus request failed")
       return
     }
-    val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-    val notificationUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-    val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-    // 고른 소리를 먼저 시도하고, 재생할 수 없으면 나머지 기본음으로 대체한다.
-    val uris = when (ringing.optString("soundType", "alarm")) {
-      "notification" -> listOfNotNull(notificationUri, alarmUri, ringtoneUri)
-      "ringtone" -> listOfNotNull(ringtoneUri, alarmUri, notificationUri)
-      else -> listOfNotNull(alarmUri, notificationUri, ringtoneUri)
-    }.distinct()
-    for (uri in uris) {
-      val mediaPlayer = try {
-        MediaPlayer()
-      } catch (error: Exception) {
-        Log.e("LearningAlarm", "Could not initialize alarm player", error)
-        continue
-      }
-      try {
-        mediaPlayer.apply {
-          setAudioAttributes(attributes)
-          setDataSource(this@AlarmService, uri)
-          isLooping = true
-          setVolume(volume / 100f, volume / 100f)
-          setOnErrorListener { failed, what, extra ->
-            if (player === failed) {
-              player = null
-              failed.release()
-              soundFailed("Playback error ($what, $extra)")
-            }
-            true
-          }
-          prepare()
-          start()
-        }
-      } catch (error: Exception) {
-        mediaPlayer.release()
-        Log.e("LearningAlarm", "Could not play alarm sound $uri", error)
-        continue
-      }
-      player = mediaPlayer
-      AlarmStore.setAudioError(this, null)
-      updateNotification(false)
+    val created = AlarmSound.createPlayer(
+      this, alarm.optString("soundType", "alarm"), alarm.soundVolume, looping = true
+    )
+    if (created == null) {
+      soundFailed("Alarm audio could not start")
       return
     }
-    soundFailed("Alarm audio could not start")
+    created.setOnErrorListener { failed, what, extra ->
+      if (player === failed) {
+        releasePlayer()
+        soundFailed("Playback error ($what, $extra)")
+      }
+      true
+    }
+    created.start()
+    player = created
+    AlarmStore.setAudioError(this, null)
+    updateNotification()
+  }
+
+  private fun releasePlayer() {
+    player?.release()
+    player = null
   }
 
   private fun soundFailed(message: String) {
     Log.e("LearningAlarm", message)
     AlarmStore.setAudioError(this, message)
-    updateNotification(true)
+    updateNotification()
     handler.removeCallbacks(retrySound)
-    if (resourcesStarted) handler.postDelayed(retrySound, 5000)
+    if (ringingOccurrenceId != null) handler.postDelayed(retrySound, SOUND_RETRY_MS)
   }
 
-  private fun updateNotification(audioError: Boolean) {
-    val alarm = AlarmStore.pendingOccurrences(this).firstOrNull { it.optString("state") == "ringing" } ?: return
-    getSystemService(NotificationManager::class.java).notify(
-      781042, notification(alarm.getString("id"), alarm.getString("occurrenceId"), alarm.getString("title"), audioError)
-    )
-  }
-
-  private fun startResources() {
-    val strength = AlarmStore.pendingOccurrences(this).firstOrNull { it.optString("state") == "ringing" }
-      ?.optInt("vibrationStrength", 100)?.coerceIn(0, 100) ?: 100
-    if (strength > 0) {
-      val pattern = longArrayOf(0, 700, 500)
-      if (Build.VERSION.SDK_INT >= 26) {
-        val effect = if (vibrator.hasAmplitudeControl()) {
-          val amplitude = (strength * 255 / 100).coerceAtLeast(1)
-          VibrationEffect.createWaveform(pattern, intArrayOf(0, amplitude, 0), 0)
-        } else {
-          VibrationEffect.createWaveform(pattern, 0)
-        }
-        vibrator.vibrate(effect)
-      } else {
-        @Suppress("DEPRECATION")
-        vibrator.vibrate(pattern, 0)
-      }
+  private fun requestAudioFocus(): Boolean {
+    val result = if (Build.VERSION.SDK_INT >= 26) {
+      val request = focus ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+        .setAudioAttributes(AlarmSound.attributes)
+        .setOnAudioFocusChangeListener(focusListener, handler)
+        .build()
+        .also { focus = it }
+      audio.requestAudioFocus(request)
+    } else {
+      @Suppress("DEPRECATION")
+      audio.requestAudioFocus(focusListener, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
     }
-    wakeLock = getSystemService(PowerManager::class.java)
-      .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "learningalarm:ringing").also { it.acquire() }
+    return result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
   }
 
-  override fun onDestroy() {
-    resourcesStarted = false
-    handler.removeCallbacks(retrySound)
-    player?.release()
-    player = null
-    vibrator.cancel()
-    if (Build.VERSION.SDK_INT >= 26) focus?.let { audio.abandonAudioFocusRequest(it) }
-    else {
+  private fun abandonAudioFocus() {
+    if (Build.VERSION.SDK_INT >= 26) {
+      focus?.let(audio::abandonAudioFocusRequest)
+    } else {
       @Suppress("DEPRECATION")
       audio.abandonAudioFocus(focusListener)
     }
-    wakeLock?.let { if (it.isHeld) it.release() }
-    wakeLock = null
-    super.onDestroy()
+  }
+
+  private fun updateNotification() {
+    val alarm = AlarmStore.ringing(this) ?: return
+    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(alarm))
+  }
+
+  /** 알림에는 끄기 버튼을 두지 않는다. 눌러서 앱을 열고 문제를 풀어야 한다. */
+  private fun notification(alarm: JSONObject): Notification {
+    createChannel(alarm.label("channel", "Study alarm"))
+    val text = if (alarm.optString("audioError").isEmpty()) {
+      alarm.label("ringing", "Solve the question to turn off the alarm")
+    } else {
+      alarm.label("audioError", "Retrying the alarm sound")
+    }
+    val openAlarm = openAlarmIntent(alarm)
+    return NotificationCompat.Builder(this, CHANNEL_ID)
+      .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+      .setContentTitle(alarm.getString("title"))
+      .setContentText(text)
+      .setCategory(NotificationCompat.CATEGORY_ALARM)
+      .setPriority(NotificationCompat.PRIORITY_MAX)
+      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+      .setOngoing(true)
+      .setOnlyAlertOnce(true)
+      .setContentIntent(openAlarm)
+      .setFullScreenIntent(openAlarm, true)
+      .setDeleteIntent(repostIntent())
+      .addAction(0, alarm.label("solve", "Solve"), openAlarm)
+      .build()
+  }
+
+  private fun createChannel(name: String) {
+    if (Build.VERSION.SDK_INT < 26) return
+    val channel = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_HIGH)
+    channel.setSound(null, null)
+    channel.enableVibration(false)
+    getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+  }
+
+  private fun openAlarmIntent(alarm: JSONObject): PendingIntent {
+    val id = alarm.getString("id")
+    val occurrenceId = alarm.getString("occurrenceId")
+    val intent = Intent(this, AlarmActivity::class.java)
+      .setData(Uri.parse("learning-alarm://show/$id/$occurrenceId"))
+      .putExtra("occurrenceId", occurrenceId)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    return PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+  }
+
+  /** Android 14부터는 진행 중 알림도 밀어서 지울 수 있으므로, 지우면 다시 띄운다. */
+  private fun repostIntent(): PendingIntent = PendingIntent.getService(
+    this, 0, Intent(this, AlarmService::class.java),
+    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+  )
+
+  private fun markStartFailed() {
+    try {
+      AlarmStore.pendingOccurrences(this).filter { it.isRinging }
+        .forEach { AlarmStore.startFailed(this, it.getString("id"), it.getString("occurrenceId")) }
+    } catch (error: Exception) {
+      Log.e("LearningAlarm", "Could not save alarm service failure", error)
+    }
   }
 
   companion object {
-    fun stopAlarm(context: Context, id: String, occurrenceId: String? = null) {
+    /** 서비스가 지금 알람을 울리고 있는지. */
+    @Volatile var isActive = false
+      private set
+
+    fun start(context: Context) {
+      val intent = Intent(context, AlarmService::class.java)
+      if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+    }
+
+    fun stopAlarm(context: Context, id: String, occurrenceId: String) {
       check(Looper.myLooper() == Looper.getMainLooper()) { "Alarm stop must run on the main thread" }
       AlarmStore.stopped(context, id, occurrenceId)
-      val ringing = AlarmStore.pendingOccurrences(context).any { it.optString("state") == "ringing" }
-      if (ringing) {
-        val intent = Intent(context, AlarmService::class.java)
-        if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
-      } else {
-        context.stopService(Intent(context, AlarmService::class.java))
-      }
+      if (AlarmStore.ringing(context) != null) start(context)
+      else context.stopService(Intent(context, AlarmService::class.java))
     }
   }
 }

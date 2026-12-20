@@ -45,10 +45,3 @@ export function preparePlan(alarm: Alarm, now = new Date()): 'now' | 'later' | '
     if (timing === 'after_solve') return 'now';
     return prepareStartAt(alarm, now) <= now.getTime() ? 'now' : 'later';
 }
-
-export function prepareTimingLabel(alarm: PrepareSettings): string {
-    const timing = prepareTimingOf(alarm);
-    if (timing === 'none') return '자동 준비 안 함';
-    if (timing === 'before_alarm') return `알람 ${prepareHoursOf(alarm)}시간 전`;
-    return '문제 풀이 직후';
-}

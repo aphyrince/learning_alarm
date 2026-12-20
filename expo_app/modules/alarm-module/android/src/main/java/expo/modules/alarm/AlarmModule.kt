@@ -5,9 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.media.AudioAttributes
 import android.media.MediaPlayer
-import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -18,9 +16,12 @@ import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
+private const val PREVIEW_MS = 4000L
+
 class AlarmModule : Module() {
   private var receiver: BroadcastReceiver? = null
   private var previewPlayer: MediaPlayer? = null
+  private var previewVibrator: AlarmVibrator? = null
   private val previewHandler = Handler(Looper.getMainLooper())
   private val stopPreview = Runnable { stopSoundPreview() }
   private val context: Context get() = appContext.reactContext ?: error("React context unavailable")
@@ -29,45 +30,22 @@ class AlarmModule : Module() {
     previewHandler.removeCallbacks(stopPreview)
     previewPlayer?.release()
     previewPlayer = null
+    previewVibrator?.stop()
+    previewVibrator = null
   }
 
-  private fun previewSound(soundType: String, soundVolume: Double) {
-    require(soundType in setOf("alarm", "notification", "ringtone")) { "Invalid sound type" }
-    require(soundVolume in 0.0..100.0) { "Invalid sound volume" }
+  private fun previewSound(soundType: String, soundVolume: Int, vibrationStrength: Int) {
+    require(soundType in AlarmSound.types) { "Invalid sound type" }
+    require(soundVolume in 0..100 && vibrationStrength in 0..100) { "Invalid preview level" }
     stopSoundPreview()
 
-    val soundUri = when (soundType) {
-      "notification" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-      "ringtone" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-      else -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-    } ?: error("No sound is available for preview")
-    val player = MediaPlayer()
-    try {
-      player.setAudioAttributes(
-        AudioAttributes.Builder()
-          .setUsage(AudioAttributes.USAGE_ALARM)
-          .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-          .build()
-      )
-      player.setDataSource(context, soundUri)
-      player.isLooping = false
-      val volume = (soundVolume / 100.0).toFloat()
-      player.setVolume(volume, volume)
-      player.setOnCompletionListener { completed ->
-        if (previewPlayer === completed) {
-          previewPlayer = null
-          previewHandler.removeCallbacks(stopPreview)
-          completed.release()
-        }
-      }
-      player.prepare()
-      player.start()
-      previewPlayer = player
-      previewHandler.postDelayed(stopPreview, 4000)
-    } catch (error: Exception) {
-      player.release()
-      throw error
+    previewVibrator = AlarmVibrator(context).also { it.vibrateOnce(vibrationStrength) }
+    if (soundVolume > 0) {
+      previewPlayer = AlarmSound.createPlayer(context, soundType, soundVolume, looping = false)
+        ?.also { it.start() }
+        ?: error("No sound is available for preview")
     }
+    previewHandler.postDelayed(stopPreview, PREVIEW_MS)
   }
 
   override fun definition() = ModuleDefinition {
@@ -119,23 +97,23 @@ class AlarmModule : Module() {
         activity.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${context.packageName}")))
       }
     }.runOnQueue(Queues.MAIN)
-    AsyncFunction("previewSound") { soundType: String, soundVolume: Double ->
-      previewSound(soundType, soundVolume)
+    AsyncFunction("previewSound") { soundType: String, soundVolume: Int, vibrationStrength: Int ->
+      previewSound(soundType, soundVolume, vibrationStrength)
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("scheduleAlarm") { alarm: Map<String, Any> -> AlarmStore.schedule(context, alarm) }
     AsyncFunction("cancelAlarm") { id: String -> AlarmStore.cancel(context, id) }
-    AsyncFunction("stopRinging") { id: String -> AlarmService.stopAlarm(context, id) }.runOnQueue(Queues.MAIN)
+    // 소리와 진동은 서비스가 맡으므로, 서비스가 죽었거나 시작하지 못했을 때만 다시 시작된다.
+    AsyncFunction("keepRinging") { _: String, _: Map<String, Any> ->
+      AlarmStore.reviveFailed(context)
+      if (!AlarmService.isActive && AlarmStore.ringing(context) != null) AlarmService.start(context)
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("stopInAppRinging") { }
     AsyncFunction("stopOccurrence") { id: String, occurrenceId: String ->
       AlarmService.stopAlarm(context, id, occurrenceId)
     }.runOnQueue(Queues.MAIN)
-    AsyncFunction("acknowledgeStop") { id: String -> AlarmStore.acknowledge(context, id) }
     AsyncFunction("acknowledgeOccurrence") { occurrenceId: String -> AlarmStore.acknowledgeOccurrence(context, occurrenceId) }
     AsyncFunction("getScheduledAlarms") {
       AlarmStore.all(context).filter { it.optBoolean("enabled") }.map(AlarmStore::asMap)
-    }
-    AsyncFunction("getRingingAlarm") {
-      AlarmStore.pendingOccurrences(context).firstOrNull()
-        ?.let(AlarmStore::asMap)
     }
     AsyncFunction("getRingingAlarms") {
       AlarmStore.pendingOccurrences(context)

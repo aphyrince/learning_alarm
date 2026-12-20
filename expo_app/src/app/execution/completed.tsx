@@ -1,24 +1,26 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import Animated, { ZoomIn } from 'react-native-reanimated';
 import { useCoinBalance } from '@/features/coin/hooks/useCoin';
 import { useExecutionStore } from '@/features/execution/hooks/useExecutionStore';
 import { usePreventBack } from '@/features/execution/hooks/usePreventBack';
 import SelectionRow from '@/features/question/components/SelectionRow';
 import { formatSolveTime } from '@/features/question/utils/attempts';
 import InfoRow from '@/shared/InfoRow';
-import PageHeader from '@/shared/PageHeader';
 import PageLayout from '@/shared/PageLayout';
 import { acknowledgeResult } from '@/features/execution/occurrences';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
 
-const titles = {
-    correct: '정답이에요!',
-    wrong: '오답이에요',
-    giveup: '포기했어요',
-};
+const titleKeys = {
+    correct: 'completed.correct',
+    wrong: 'completed.wrong',
+    giveup: 'completed.giveup',
+} as const;
 
 export default function CompletedScreen() {
     usePreventBack();
+    const { t } = useTranslation();
     const outcome = useExecutionStore((state) => state.outcome);
     const clear = useExecutionStore((state) => state.clear);
     const balance = useCoinBalance();
@@ -50,31 +52,31 @@ export default function CompletedScreen() {
     const { question, result, submittedAnswer, solveTime, deducted } = outcome;
 
     return (
-        <PageLayout>
-            <PageHeader text='결과' onClose={() => void goHome()} />
+        <PageLayout title={t('completed.title')} onClose={() => void goHome()}>
             <ScrollView contentContainerClassName='gap-4 pb-8'>
-                {error ? (
-                    <Text className='text-danger'>
-                        결과 확인을 저장하지 못했어요. 다시 시도해 주세요.
+                {error ? <Text className='text-danger'>{t('completed.saveFailed')}</Text> : null}
+                <Animated.View entering={ZoomIn.springify()}>
+                    <Text
+                        className={
+                            result === 'correct'
+                                ? 'text-success text-3xl font-bold text-center'
+                                : 'text-danger text-3xl font-bold text-center'
+                        }
+                    >
+                        {t(titleKeys[result])}
                     </Text>
-                ) : null}
-                <Text
-                    className={
-                        result === 'correct'
-                            ? 'text-success text-3xl font-bold text-center'
-                            : 'text-danger text-3xl font-bold text-center'
-                    }
-                >
-                    {titles[result]}
-                </Text>
+                </Animated.View>
                 <View className='bg-surface p-4 rounded-2xl gap-2'>
-                    <InfoRow label='풀이 시간' value={formatSolveTime(solveTime)} />
                     <InfoRow
-                        label='추가 차감 코인'
-                        value={deducted > 0 ? `-${deducted}` : '없음'}
+                        label={t('question.solveTime')}
+                        value={formatSolveTime(solveTime, t)}
                     />
                     <InfoRow
-                        label='남은 코인'
+                        label={t('completed.deducted')}
+                        value={deducted > 0 ? `-${deducted}` : t('completed.none')}
+                    />
+                    <InfoRow
+                        label={t('completed.balance')}
                         value={balance.data !== undefined ? String(balance.data) : '-'}
                     />
                 </View>
@@ -96,7 +98,9 @@ export default function CompletedScreen() {
                     ))}
                 </View>
                 <View className='bg-surface p-4 rounded-2xl gap-2'>
-                    <Text className='text-foreground font-semibold'>해설</Text>
+                    <Text className='text-foreground font-semibold'>
+                        {t('question.explanation')}
+                    </Text>
                     <Text className='text-foreground-secondary'>{question.explanation}</Text>
                 </View>
             </ScrollView>

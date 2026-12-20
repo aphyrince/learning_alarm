@@ -1,3 +1,4 @@
+import type { Translate } from '@/lib/i18n';
 import type QuestionAttempt from '../types/QuestionAttempt';
 
 // 문제별로 가장 최근 풀이만 남긴다.
@@ -6,14 +7,15 @@ export function latestAttemptByQuestion(attempts: QuestionAttempt[] = []) {
 
     for (const attempt of attempts) {
         const current = latest.get(attempt.questionId);
-        if (!current || attempt.solvedAt > current.solvedAt) latest.set(attempt.questionId, attempt);
+        if (!current || attempt.solvedAt > current.solvedAt)
+            latest.set(attempt.questionId, attempt);
     }
 
     return latest;
 }
 
-export const formatDateTime = (date: Date) =>
-    date.toLocaleString('ko-KR', {
+export const formatDateTime = (date: Date, locale: string) =>
+    date.toLocaleString(locale, {
         year: 'numeric',
         month: 'long',
         day: 'numeric',
@@ -21,7 +23,9 @@ export const formatDateTime = (date: Date) =>
         minute: '2-digit',
     });
 
-export function formatSolveTime(seconds: number) {
-    const total = Math.round(seconds);
-    return total < 60 ? `${total}초` : `${Math.floor(total / 60)}분 ${total % 60}초`;
+export function formatSolveTime(total: number, t: Translate) {
+    const seconds = Math.round(total);
+    return seconds < 60
+        ? t('time.seconds', { seconds })
+        : t('time.minutesSeconds', { minutes: Math.floor(seconds / 60), seconds: seconds % 60 });
 }

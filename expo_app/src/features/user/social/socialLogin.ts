@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { request } from '@/lib/api/request';
+import { t } from '@/lib/i18n';
 import { parseWith } from '@/lib/api/schema';
 import { parseLoginResponse, parseUser } from '../api/session/schemas';
 import { saveSession, withSessionLock } from '../api/session/session';
@@ -38,7 +39,7 @@ async function obtainCredential(
     if (provider === 'apple') return getAppleCredential(challenge);
     if (provider === 'google') return getGoogleCredential(challenge);
     if (!naverClientId) {
-        throw new SocialLoginError('unavailable', '네이버 로그인이 설정되지 않았습니다.');
+        throw new SocialLoginError('unavailable', t('social.notConfigured', { name: 'Naver' }));
     }
     return getNaverCredential(naverClientId, challenge);
 }
