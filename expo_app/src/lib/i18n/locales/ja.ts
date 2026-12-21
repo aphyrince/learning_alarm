@@ -346,6 +346,10 @@ const ja: Record<TranslationKey, string> = {
     'inbox.empty': '通知はありません。',
     'inbox.loadFailed': '通知を読み込めませんでした。',
     'inbox.loginRequired': 'ログインすると通知を確認できます。',
+    'coin.unit': 'コイン',
+    'notice.pinned': '固定',
+    'notice.all': 'すべてのお知らせ',
+    'notice.noResult': '該当するお知らせはありません。',
 };
 
 export default ja;

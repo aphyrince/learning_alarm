@@ -1,15 +1,14 @@
 import { useRef, useState } from 'react';
-import { ScrollView, Text, TouchableOpacity } from 'react-native';
+import { Text } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import PageLayout from '@/shared/PageLayout';
-import BalanceCard from '@/features/coin/components/BalanceCard';
+import ChargeLayout from '@/features/coin/components/ChargeLayout';
+import CoinProductCard from '@/features/coin/components/CoinProductCard';
 import StoreChargeScreen from '@/features/coin/components/StoreChargeScreen';
 import { usesStorePurchase } from '@/features/coin/purchase/purchaseLogic';
 import { useFeatures } from '@/features/config/hooks/useFeatures';
-import ConFirmButton from '@/features/user/components/ConFirmButton';
 import { useCoin } from '@/features/coin/hooks/useCoin';
-import cn from '@/lib/utils/cn';
 
 function MockChargeScreen() {
     const { t } = useTranslation();
@@ -40,43 +39,52 @@ function MockChargeScreen() {
         }
     };
 
+    const selectedProduct = products.data?.find((product) => product.productId === selected);
+
     return (
-        <PageLayout title={t('coin.charge')}>
-            <BalanceCard balance={balance.data} isError={balance.isError} />
-
-            <Text className='text-foreground text-xl'>{t('coin.products')}</Text>
-            {products.isPending && <Text className='text-foreground-secondary'>{t('common.loading')}</Text>}
-            {products.isError && <Text className='text-danger'>{t('coin.productsFailed')}</Text>}
-            <ScrollView contentContainerClassName='gap-4' className='flex-grow-0'>
-                {products.data?.map((product) => (
-                    <TouchableOpacity
-                        key={product.productId}
-                        className={cn(
-                            'flex flex-row items-center p-4 rounded-2xl border-2 bg-surface',
-                            selected === product.productId ? 'border-primary' : 'border-surface',
-                        )}
-                        onPress={() => handleSelect(product.productId)}
-                    >
-                        <Text className='flex-1 text-foreground text-xl'>{t('coin.amount', { coins: product.coins })}</Text>
-                        <Text className='text-foreground text-xl'>
-                            {t(product.purchaseMode === 'mock' ? 'coin.mockCharge' : 'coin.chargeDisabled')}
-                        </Text>
-                    </TouchableOpacity>
-                ))}
-            </ScrollView>
-
-            <Text className='text-foreground-secondary'>
-                {t(mockEnabled ? 'coin.mockNotice' : 'coin.chargeUnavailable')}
-            </Text>
-            {purchase.isError && <Text className='text-danger'>{t('coin.chargeFailed')}</Text>}
-            {done && <Text className='text-success'>{t('coin.chargeDone')}</Text>}
-            <ConFirmButton
-                isPending={purchase.isPending}
-                disabled={!selected || !mockEnabled}
-                text={t('coin.pay')}
-                onPress={handlePurchase}
-            />
-        </PageLayout>
+        <ChargeLayout
+            balance={balance.data}
+            balanceError={balance.isError}
+            status={
+                <>
+                    {products.isPending && (
+                        <Text className='text-foreground-secondary'>{t('common.loading')}</Text>
+                    )}
+                    {products.isError && (
+                        <Text className='text-danger'>{t('coin.productsFailed')}</Text>
+                    )}
+                    <Text className='text-foreground-secondary'>
+                        {t(mockEnabled ? 'coin.mockNotice' : 'coin.chargeUnavailable')}
+                    </Text>
+                </>
+            }
+            products={products.data?.map((product) => (
+                <CoinProductCard
+                    key={product.productId}
+                    coins={product.coins}
+                    priceLabel={t(
+                        product.purchaseMode === 'mock' ? 'coin.mockCharge' : 'coin.chargeDisabled',
+                    )}
+                    selected={selected === product.productId}
+                    disabled={product.purchaseMode !== 'mock'}
+                    onPress={() => handleSelect(product.productId)}
+                />
+            ))}
+            footerNote={
+                <>
+                    {purchase.isError && (
+                        <Text className='text-danger text-center'>{t('coin.chargeFailed')}</Text>
+                    )}
+                    {done && <Text className='text-success text-center'>{t('coin.chargeDone')}</Text>}
+                </>
+            }
+            summary={
+                selectedProduct ? t('coin.amount', { coins: selectedProduct.coins }) : undefined
+            }
+            payDisabled={!selected || !mockEnabled}
+            payPending={purchase.isPending}
+            onPay={handlePurchase}
+        />
     );
 }
 

@@ -363,6 +363,10 @@ const ko = {
     'inbox.empty': '새 알림이 없어요.',
     'inbox.loadFailed': '알림을 불러오지 못했어요.',
     'inbox.loginRequired': '로그인하면 알림을 볼 수 있어요.',
+    'coin.unit': '코인',
+    'notice.pinned': '고정',
+    'notice.all': '전체 공지',
+    'notice.noResult': '검색 결과가 없어요.',
 } as const;
 
 export type TranslationKey = keyof typeof ko;

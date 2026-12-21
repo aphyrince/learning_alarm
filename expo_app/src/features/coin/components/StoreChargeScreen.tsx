@@ -1,10 +1,9 @@
 import { useRef, useState } from 'react';
-import { Platform, ScrollView, Text, TouchableOpacity } from 'react-native';
+import { Platform, Text } from 'react-native';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
-import PageLayout from '@/shared/PageLayout';
-import ConFirmButton from '@/features/user/components/ConFirmButton';
 import cn from '@/lib/utils/cn';
-import BalanceCard from './BalanceCard';
+import ChargeLayout from './ChargeLayout';
+import CoinProductCard from './CoinProductCard';
 import { useCoin } from '../hooks/useCoin';
 import { useStorePurchase } from '../hooks/useStorePurchase';
 import { purchaseErrorMessage, storeProductIdFor } from '../purchase/purchaseLogic';
@@ -53,67 +52,77 @@ export default function StoreChargeScreen() {
         }
     };
 
+    const priceOf = (product: (typeof available)[number]) => {
+        const storeId = storeProductIdFor(product, Platform.OS);
+        return (storeId && prices.data?.[storeId]) || '';
+    };
+
     return (
-        <PageLayout title={t('coin.charge')}>
-            <BalanceCard balance={balance.data} isError={balance.isError} />
-
-            <Text className='text-foreground text-xl'>{t('coin.products')}</Text>
-            {products.isPending && <Text className='text-foreground-secondary'>{t('common.loading')}</Text>}
-            {products.isError && <Text className='text-danger'>{t('coin.productsFailed')}</Text>}
-            {products.isSuccess && available.length === 0 && (
-                <Text className='text-foreground-secondary'>
-                    {t('coin.productsEmpty')}
-                </Text>
-            )}
-            <ScrollView contentContainerClassName='gap-4' className='flex-grow-0'>
-                {available.map((product) => {
-                    const storeId = storeProductIdFor(product, Platform.OS);
-                    return (
-                        <TouchableOpacity
-                            key={product.productId}
+        <ChargeLayout
+            balance={balance.data}
+            balanceError={balance.isError}
+            status={
+                <>
+                    {products.isPending && (
+                        <Text className='text-foreground-secondary'>{t('common.loading')}</Text>
+                    )}
+                    {products.isError && (
+                        <Text className='text-danger'>{t('coin.productsFailed')}</Text>
+                    )}
+                    {products.isSuccess && available.length === 0 && (
+                        <Text className='text-foreground-secondary'>{t('coin.productsEmpty')}</Text>
+                    )}
+                </>
+            }
+            products={available.map((product) => (
+                <CoinProductCard
+                    key={product.productId}
+                    coins={product.coins}
+                    priceLabel={priceOf(product)}
+                    selected={selected === product.productId}
+                    disabled={busy}
+                    onPress={() => handleSelect(product.productId)}
+                />
+            ))}
+            footerNote={
+                <>
+                    {recovery.isPending && (
+                        <Text className='text-foreground-secondary text-center'>
+                            {t('coin.recovering')}
+                        </Text>
+                    )}
+                    {recovery.isSuccess && recovery.data > 0 && (
+                        <Text className='text-success text-center'>
+                            {t('coin.recovered', { count: recovery.data })}
+                        </Text>
+                    )}
+                    {outcome && (
+                        <Text
                             className={cn(
-                                'flex flex-row items-center p-4 rounded-2xl border-2 bg-surface',
-                                selected === product.productId ? 'border-primary' : 'border-surface',
+                                'text-center',
+                                outcome.kind === 'success' ? 'text-success' : 'text-danger',
                             )}
-                            onPress={() => handleSelect(product.productId)}
                         >
-                            <Text className='flex-1 text-foreground text-xl'>
-                                {t('coin.amount', { coins: product.coins })}
-                            </Text>
-                            <Text className='text-foreground text-xl'>
-                                {(storeId && prices.data?.[storeId]) || ''}
-                            </Text>
-                        </TouchableOpacity>
-                    );
-                })}
-            </ScrollView>
-
-            {recovery.isPending && (
-                <Text className='text-foreground-secondary'>
-                    {t('coin.recovering')}
-                </Text>
-            )}
-            {recovery.isSuccess && recovery.data > 0 && (
-                <Text className='text-success'>
-                    {t('coin.recovered', { count: recovery.data })}
-                </Text>
-            )}
-            {outcome && (
-                <Text className={outcome.kind === 'success' ? 'text-success' : 'text-danger'}>
-                    {outcome.message}
-                </Text>
-            )}
-            {purchase.isPending && (
-                <Text className='text-foreground-secondary'>
-                    {t('coin.processing')}
-                </Text>
-            )}
-            <ConFirmButton
-                isPending={purchase.isPending}
-                disabled={!selectedProduct || busy}
-                text={t('coin.pay')}
-                onPress={handlePurchase}
-            />
-        </PageLayout>
+                            {outcome.message}
+                        </Text>
+                    )}
+                    {purchase.isPending && (
+                        <Text className='text-foreground-secondary text-center'>
+                            {t('coin.processing')}
+                        </Text>
+                    )}
+                </>
+            }
+            summary={
+                selectedProduct
+                    ? [t('coin.amount', { coins: selectedProduct.coins }), priceOf(selectedProduct)]
+                          .filter(Boolean)
+                          .join(' · ')
+                    : undefined
+            }
+            payDisabled={!selectedProduct || busy}
+            payPending={purchase.isPending}
+            onPay={handlePurchase}
+        />
     );
 }

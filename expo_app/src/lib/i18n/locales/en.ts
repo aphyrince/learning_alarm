@@ -346,6 +346,10 @@ const en: Record<TranslationKey, string> = {
     'inbox.empty': 'No notifications yet.',
     'inbox.loadFailed': 'Could not load notifications.',
     'inbox.loginRequired': 'Log in to see your notifications.',
+    'coin.unit': 'coins',
+    'notice.pinned': 'Pinned',
+    'notice.all': 'All notices',
+    'notice.noResult': 'No matching notices.',
 };
 
 export default en;
