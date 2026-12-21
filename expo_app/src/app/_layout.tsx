@@ -4,11 +4,13 @@ import ThemeProvider from '@/providers/ThemeProvider';
 import { Stack } from 'expo-router';
 import { useAlarmNotificationSync } from '@/features/alarm/hooks/useAlarmNotificationSync';
 import { useAlarmNotificationNavigation } from '@/features/alarm/hooks/useAlarmNotificationNavigation';
+import { usePreparationReadyNotifier } from '@/features/alarm/hooks/usePreparationReadyNotifier';
 
 // QueryProvider 안쪽에서 사용자 정보를 읽을 수 있도록 별도 컴포넌트로 둔다.
 function AlarmNotificationSync() {
     useAlarmNotificationSync();
     useAlarmNotificationNavigation();
+    usePreparationReadyNotifier();
     return null;
 }
 

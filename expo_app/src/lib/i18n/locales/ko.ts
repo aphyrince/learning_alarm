@@ -351,6 +351,9 @@ const ko = {
     'social.unauthorized': '소셜 로그인 인증에 실패했습니다. 다시 시도해 주세요.',
     'social.unavailable': '현재 이 소셜 로그인을 사용할 수 없습니다.',
     'social.failed': '소셜 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+    'notify.channel': '알림',
+    'notify.preparedTitle': '문제 준비 완료',
+    'notify.preparedBody': '{name}({time}) 알람의 문제가 준비됐어요.',
 } as const;
 
 export type TranslationKey = keyof typeof ko;

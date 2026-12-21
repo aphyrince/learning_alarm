@@ -334,6 +334,9 @@ const en: Record<TranslationKey, string> = {
     'social.unauthorized': 'Login could not be verified. Please try again.',
     'social.unavailable': 'This login is currently unavailable.',
     'social.failed': 'Login failed. Please try again shortly.',
+    'notify.channel': 'Notifications',
+    'notify.preparedTitle': 'Question ready',
+    'notify.preparedBody': 'The question for {name} ({time}) is ready.',
 };
 
 export default en;

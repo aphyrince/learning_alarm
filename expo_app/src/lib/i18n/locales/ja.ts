@@ -334,6 +334,9 @@ const ja: Record<TranslationKey, string> = {
     'social.unauthorized': 'ソーシャルログインの認証に失敗しました。もう一度お試しください。',
     'social.unavailable': '現在このソーシャルログインは利用できません。',
     'social.failed': 'ソーシャルログインに失敗しました。しばらくしてからもう一度お試しください。',
+    'notify.channel': 'お知らせ',
+    'notify.preparedTitle': '問題の準備完了',
+    'notify.preparedBody': '{name}（{time}）のアラームの問題が準備できました。',
 };
 
 export default ja;

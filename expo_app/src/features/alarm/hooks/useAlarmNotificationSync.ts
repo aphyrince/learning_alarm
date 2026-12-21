@@ -19,6 +19,7 @@ import { cancelQuestionPreparation, queueQuestionPreparation, resumeQuestionPrep
 import { ApiError } from '@/lib/api/request';
 import { t } from '@/lib/i18n';
 import { readSession, withSessionLock } from '@/features/user/api/session/session';
+import { markPreparing } from '../notifications/preparationReady';
 
 const noAlarms: Alarm[] = [];
 
@@ -123,6 +124,8 @@ export function useAlarmNotificationSync() {
                         if (pending.action === 'resume' && (await resumeQuestionPreparation(input)).resumed) {
                             prepared = { status: 'ready' };
                         }
+                        // 새로 준비하는 문제는 준비가 끝났을 때 알린다.
+                        if (!prepared) markPreparing(userId, alarmId);
                         try {
                             prepared ??= await queueQuestionPreparation(input);
                         } catch (error) {
