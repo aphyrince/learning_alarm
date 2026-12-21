@@ -143,7 +143,7 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
     return (
         <View className='flex-1'>
             <ScrollView
-                contentContainerClassName='gap-6 pb-32 pt-16'
+                contentContainerClassName='gap-6 pb-32'
                 keyboardShouldPersistTaps='handled'
                 showsVerticalScrollIndicator={false}
             >

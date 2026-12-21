@@ -43,7 +43,7 @@ export default function ModifyAlarmScreen() {
     const { id: _id, userId: _userId, ...initial } = alarm;
 
     return (
-        <PageLayout>
+        <PageLayout title={<></>}>
             <AlarmForm initial={initial} onSubmit={handleSubmit}>
                 <ConFirmButton
                     variant='danger'
