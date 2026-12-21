@@ -11,6 +11,7 @@ import InfoRow from '@/shared/InfoRow';
 import PageLayout from '@/shared/PageLayout';
 import { acknowledgeResult } from '@/features/execution/occurrences';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
+import ConFirmButton from '@/features/user/components/ConFirmButton';
 
 const titleKeys = {
     correct: 'completed.correct',
@@ -52,7 +53,7 @@ export default function CompletedScreen() {
     const { question, result, submittedAnswer, solveTime, deducted } = outcome;
 
     return (
-        <PageLayout title={t('completed.title')} onClose={() => void goHome()}>
+        <PageLayout title={t('completed.title')}>
             <ScrollView contentContainerClassName='gap-4 pb-8'>
                 {error ? <Text className='text-danger'>{t('completed.saveFailed')}</Text> : null}
                 <Animated.View entering={ZoomIn.springify()}>
@@ -104,6 +105,14 @@ export default function CompletedScreen() {
                     <Text className='text-foreground-secondary'>{question.explanation}</Text>
                 </View>
             </ScrollView>
+            {/* 뒤로 가기를 막아 두었으므로 이 버튼으로만 결과 화면을 닫는다. */}
+            <View className='pb-8'>
+                <ConFirmButton
+                    text={t('common.confirm')}
+                    isPending={closing}
+                    onPress={() => void goHome()}
+                />
+            </View>
         </PageLayout>
     );
 }
