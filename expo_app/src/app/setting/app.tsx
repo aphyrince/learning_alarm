@@ -8,16 +8,19 @@ import {
     setFontSize,
     setLanguage,
     setNotificationsEnabled,
+    setTheme,
     useSettingStore,
 } from '@/features/settings/hooks/useSettingStore';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { languages } from '@/lib/i18n';
 
 const fontSizes = ['medium', 'large'] as const;
+const themes = ['system', 'light', 'dark'] as const;
 
 export default function AppSettingScreen() {
     const { t, language } = useTranslation();
     const fontSize = useSettingStore((s) => s.fontSize);
+    const theme = useSettingStore((s) => s.theme);
     const notificationsEnabled = useSettingStore((s) => s.notificationsEnabled);
 
     return (
@@ -27,6 +30,13 @@ export default function AppSettingScreen() {
                 value={language}
                 options={languages}
                 onChange={setLanguage}
+            />
+            <HorizonLine />
+            <Segments
+                label={t('setting.theme')}
+                value={theme}
+                options={themes.map((value) => ({ value, label: t(`setting.theme.${value}`) }))}
+                onChange={setTheme}
             />
             <HorizonLine />
             <Segments

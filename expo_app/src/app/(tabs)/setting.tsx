@@ -25,8 +25,6 @@ export default function SettingScreen() {
                 <View className='px-2'>
                     <SettingCard text={t('setting.charge')} uri='/coin/charge' />
                     <HorizonLine />
-                    <SettingCard text={t('setting.theme')} uri='/setting/theme' />
-                    <HorizonLine />
                     <SettingCard text={t('setting.app')} uri='/setting/app' />
                     <HorizonLine />
                     <SettingCard text={t('setting.notice')} uri='/setting/notice' />
