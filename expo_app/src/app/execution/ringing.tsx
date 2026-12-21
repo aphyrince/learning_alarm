@@ -16,6 +16,10 @@ import {
     type ExecutionOccurrence,
 } from '@/features/execution/occurrences';
 import { silenceAlarm } from '@/features/execution/ringing';
+import {
+    attachPreparedQuestion,
+    hasPreparedQuestion,
+} from '@/features/execution/preparedQuestion';
 import { queueQuestionPreparation } from '@/features/question/api/recommendations';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
@@ -93,8 +97,16 @@ export default function RingingScreen() {
                 return;
             }
             if (occurrence.state === 'stopped') {
-                await prepareQuestion(occurrence);
-                await beginSolving(occurrenceId);
+                // 기기에 준비된 문제가 있으면 서버를 거치지 않고 바로 풀이를 시작한다.
+                const stored = await hasPreparedQuestion(occurrence).catch(() => false);
+                if (!stored) await prepareQuestion(occurrence);
+                const solving = await beginSolving(occurrenceId);
+                if (stored) {
+                    await attachPreparedQuestion(solving).catch((error: unknown) => {
+                        // 붙이지 못하면 풀이 화면이 서버에서 문제를 받아 온다.
+                        console.error('Could not use the question stored on this device.', error);
+                    });
+                }
             }
             router.replace({ pathname: '/execution/solving', params: { alarmId, occurrenceId } });
         } catch (error) {

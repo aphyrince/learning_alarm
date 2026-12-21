@@ -34,6 +34,7 @@ import {
     type SavedScore,
 } from '@/features/execution/occurrences';
 import { silenceAlarm } from '@/features/execution/ringing';
+import { attachPreparedQuestion } from '@/features/execution/preparedQuestion';
 import { difficultyLabel } from '@/features/question/utils/difficulty';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 
@@ -54,9 +55,11 @@ export default function SolvingScreen() {
     const [occurrence, setOccurrence] = useState<ExecutionOccurrence | null>(null);
     const [occurrenceError, setOccurrenceError] = useState(false);
     const [savingSelection, setSavingSelection] = useState(false);
+    // 기기에 저장된 문제를 먼저 확인한 뒤에만 서버에 문제를 요청한다.
+    const [localChecked, setLocalChecked] = useState(false);
     const selectionSaving = useRef(false);
     const generated = useGeneratedQuestion(
-        hydrated && occurrence && !occurrence.question ? alarmId : undefined,
+        hydrated && localChecked && occurrence && !occurrence.question ? alarmId : undefined,
         occurrence?.studyPrompt,
         occurrence?.difficulty,
         occurrence?.challengePercent ?? 0,
@@ -108,10 +111,19 @@ export default function SolvingScreen() {
                     return;
                 }
                 if (!isSolving(record)) throw new Error('Invalid solving occurrence.');
-                setOccurrence(record);
-                scored.current = record.scored ?? null;
-                setSelected(record.selected ?? null);
-                if (record.startedAt) startedAt.current = record.startedAt;
+                const attached = record.question
+                    ? null
+                    : await attachPreparedQuestion(record).catch((error: unknown) => {
+                          console.error('Could not use the question stored on this device.', error);
+                          return null;
+                      });
+                if (!active) return;
+                const current = attached ?? record;
+                setOccurrence(current);
+                setLocalChecked(true);
+                scored.current = current.scored ?? null;
+                setSelected(current.selected ?? null);
+                if (current.startedAt) startedAt.current = current.startedAt;
                 if (record.submission) {
                     const input = {
                         ...record.submission,

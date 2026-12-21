@@ -20,6 +20,8 @@ import { ApiError } from '@/lib/api/request';
 import { t } from '@/lib/i18n';
 import { readSession, withSessionLock } from '@/features/user/api/session/session';
 import { markPreparing } from '../notifications/preparationReady';
+import { rememberPreparation } from '../utils/rememberPreparation';
+import { removePreparedQuestion } from '@/features/question/preparedQuestions';
 
 const noAlarms: Alarm[] = [];
 
@@ -89,6 +91,8 @@ export function useAlarmNotificationSync() {
                 try {
                     if (pending.action === 'cancel') {
                         const cancelled = await cancelQuestionPreparation(alarmId, pending.reason);
+                        // 정리한 준비의 문제는 더 이상 쓸 수 없다. 보류했다가 다시 쓰면 그때 다시 받는다.
+                        await removePreparedQuestion(userId, alarmId);
                         const alarm = useAlarmStore.getState().alarmsByUser[userId]?.find((item) => item.id === alarmId);
                         if (
                             cancelled.held &&
@@ -110,7 +114,7 @@ export function useAlarmNotificationSync() {
                             customDifficulty: pending.alarm.customDifficulty,
                             challengePercent: pending.alarm.challengePercent ?? 0,
                         };
-                        let prepared: { status: string } | undefined;
+                        let prepared: Awaited<ReturnType<typeof queueQuestionPreparation>> | { status: 'ready' } | undefined;
                         if (pending.holdExisting) {
                             const held = await cancelQuestionPreparation(alarmId, 'disabled');
                             if (held.held) {
@@ -134,6 +138,11 @@ export function useAlarmNotificationSync() {
                             if (!active || useAlarmStore.getState().pendingQuestionSyncByUser[userId]?.[alarmId]?.requestId !== pending.requestId) continue;
                             await cancelQuestionPreparation(alarmId, 'settings_changed');
                             prepared = await queueQuestionPreparation(input);
+                        }
+                        // 바로 준비된 문제는 상태 조회를 기다리지 않고 기기에 저장한다.
+                        if ('preparationId' in prepared) {
+                            const current = useAlarmStore.getState().alarmsByUser[userId]?.find((item) => item.id === alarmId);
+                            if (current) await rememberPreparation(userId, current, prepared).catch(console.error);
                         }
                         if (prepared.status === 'failed' || prepared.status === 'cancelled') {
                             failedAtResume.current.set(failureKey, resume);
