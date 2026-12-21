@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { freshQuery } from '@/lib/storage/freshQuery';
 import {
     getQuestionPreparation,
@@ -58,6 +59,7 @@ export function describePreparation(
 
 export function useAlarmPreparation(alarm: Alarm) {
     const { t } = useTranslation();
+    const queryClient = useQueryClient();
     const pending = useAlarmStore(
         (state) => state.pendingQuestionSyncByUser[alarm.userId]?.[alarm.id],
     );
@@ -74,8 +76,18 @@ export function useAlarmPreparation(alarm: Alarm) {
     });
     // 조회에 실패하면 상태를 단정하지 않고 기기 설정만으로 보여 준다.
     const server = query.isError ? null : query.data;
+    const badge = describePreparation(alarm, pending, server, t);
+    const retry = useCallback(() => {
+        useAlarmStore.getState().retryPreparation(alarm.userId, alarm.id);
+        void queryClient.invalidateQueries({
+            queryKey: preparationKeys.detail(alarm.userId, alarm.id),
+        });
+    }, [alarm.userId, alarm.id, queryClient]);
     return {
-        badge: describePreparation(alarm, pending, server, t),
+        badge,
+        // 문제 준비에 실패했으면 카드에서 바로 다시 시도할 수 있다.
+        canRetry: alarm.isEnabled && badge?.tone === 'danger',
+        retry,
         isReady: pending?.action !== 'cancel' && query.data?.status === 'ready',
         // 끄기 전 같은 설정으로 보류된 문제가 있어 다시 쓸 수 있는지
         canResume: !alarm.isEnabled && held !== undefined && held === settingsKeyOf(alarm),

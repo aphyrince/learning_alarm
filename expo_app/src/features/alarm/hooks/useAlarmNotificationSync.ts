@@ -83,7 +83,8 @@ export function useAlarmNotificationSync() {
                 const current = useAlarmStore.getState().pendingQuestionSyncByUser[userId]?.[alarmId];
                 if (!userId || current?.requestId !== pending.requestId) continue;
                 const failureKey = `${userId}:${alarmId}`;
-                if (failedAtResume.current.get(failureKey) === resume) continue;
+                // 실패한 요청은 앱을 다시 열 때까지 기다린다. 사용자가 다시 시도하면 실패 기록이 지워져 바로 보낸다.
+                if (pending.failure && failedAtResume.current.get(failureKey) === resume) continue;
                 let retried = false;
                 try {
                     if (pending.action === 'cancel') {

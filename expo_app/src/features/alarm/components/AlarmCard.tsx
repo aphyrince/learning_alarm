@@ -8,7 +8,7 @@ import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { CUSTOM_DIFFICULTY, difficultyLabel } from '@/features/question/utils/difficulty';
 import HorizonLine from '@/shared/HorizonLine';
 import { useAlarmPreparation } from '../hooks/useAlarmPreparation';
-import { ChevronDown, ChevronUp } from 'lucide-react-native';
+import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
 import AlarmPreparationBadge from './AlarmPreparationBadge';
 
@@ -23,8 +23,9 @@ interface Props {
 export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props) {
     const { t } = useTranslation();
     const { period, text } = formatTime(alarm.time, t);
-    const { badge, isReady, canResume, refund } = useAlarmPreparation(alarm);
+    const { badge, isReady, canResume, refund, canRetry, retry } = useAlarmPreparation(alarm);
     const iconColor = useUnstableNativeVariable('--color-primary');
+    const dangerColor = useUnstableNativeVariable('--color-danger');
 
     const confirmRemove = () =>
         Alert.alert(t('alarm.delete'), t('alarm.deleteConfirm'), [
@@ -165,6 +166,17 @@ export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props)
                         : ''}
                 </Text>
             </View>
+
+            {canRetry && reorder === undefined && (
+                <TouchableOpacity
+                    className='flex flex-row items-center justify-center gap-2 rounded-full border border-danger py-2'
+                    accessibilityLabel={t('alarm.retryPreparation')}
+                    onPress={retry}
+                >
+                    <RotateCcw size={16} color={dangerColor} />
+                    <Text className='text-danger font-semibold'>{t('alarm.retryPreparation')}</Text>
+                </TouchableOpacity>
+            )}
         </TouchableOpacity>
     );
 }

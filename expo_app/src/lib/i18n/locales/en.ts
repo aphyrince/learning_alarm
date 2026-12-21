@@ -337,6 +337,7 @@ const en: Record<TranslationKey, string> = {
     'notify.channel': 'Notifications',
     'notify.preparedTitle': 'Question ready',
     'notify.preparedBody': 'The question for {name} ({time}) is ready.',
+    'alarm.retryPreparation': 'Retry question preparation',
 };
 
 export default en;

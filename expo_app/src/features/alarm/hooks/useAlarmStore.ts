@@ -28,6 +28,8 @@ interface AlarmState {
     retryQuestionSync: (userId: string, alarmId: string, requestId: string, failure?: QuestionSyncFailure) => void;
     failQuestionSync: (userId: string, alarmId: string, requestId: string, failure: QuestionSyncFailure) => void;
     enqueueQuestionPreparation: (userId: string, alarmId: string) => void;
+    // 실패한 문제 준비를 사용자가 직접 다시 시도한다. 준비 시점 설정과 관계없이 바로 요청한다.
+    retryPreparation: (userId: string, alarmId: string) => void;
     enqueueDuePreparations: (userId: string, now?: number) => void;
 }
 
@@ -291,6 +293,23 @@ export const useAlarmStore = create<AlarmState>()(
                 const plan = planPreparation(alarm, false);
                 if (!plan.entry) return;
                 set((state) => withSync(state, userId, alarmId, plan));
+            },
+            retryPreparation: (userId, alarmId) => {
+                const state = get();
+                const alarm = state.alarmsByUser[userId]?.find((item) => item.id === alarmId);
+                if (!alarm?.isEnabled) return;
+                const pending = state.pendingQuestionSyncByUser[userId]?.[alarmId];
+                // 대기 중인 요청이 있으면 실패 기록을 지우고 새 요청 ID로 바로 다시 보낸다.
+                const entry: PendingQuestionSync =
+                    pending && pending.action !== 'cancel'
+                        ? { ...pending, requestId: randomUUID(), failure: undefined }
+                        : prepareEntry(alarm);
+                set((current) =>
+                    withSync(current, userId, alarmId, {
+                        entry,
+                        due: prepareTimingOf(alarm) === 'before_alarm' ? nextFireAt(alarm) : undefined,
+                    }),
+                );
             },
             enqueueDuePreparations: (userId, now = Date.now()) => {
                 const state = get();

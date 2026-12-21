@@ -354,6 +354,7 @@ const ko = {
     'notify.channel': '알림',
     'notify.preparedTitle': '문제 준비 완료',
     'notify.preparedBody': '{name}({time}) 알람의 문제가 준비됐어요.',
+    'alarm.retryPreparation': '문제 준비 다시 시도',
 } as const;
 
 export type TranslationKey = keyof typeof ko;

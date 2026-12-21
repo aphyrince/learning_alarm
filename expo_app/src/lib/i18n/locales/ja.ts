@@ -337,6 +337,7 @@ const ja: Record<TranslationKey, string> = {
     'notify.channel': 'お知らせ',
     'notify.preparedTitle': '問題の準備完了',
     'notify.preparedBody': '{name}（{time}）のアラームの問題が準備できました。',
+    'alarm.retryPreparation': '問題の準備を再試行',
 };
 
 export default ja;
