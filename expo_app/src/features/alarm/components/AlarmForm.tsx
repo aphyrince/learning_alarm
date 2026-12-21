@@ -84,11 +84,11 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
     const { t } = useTranslation();
     const primaryForeground = useUnstableNativeVariable('--color-primary-foreground');
     const [form, setForm] = useState(initial);
-    const [challengePercent, setChallengePercent] = useState(String(initial.challengePercent ?? 0));
+    // const [challengePercent, setChallengePercent] = useState(String(initial.challengePercent ?? 0));
     const [prepareHours, setPrepareHours] = useState(String(prepareHoursOf(initial)));
     const [showError, setShowError] = useState(false);
     const studyPromptMissing = form.studyPrompt.trim() === '';
-    const challengeValid = /^\d{1,3}$/.test(challengePercent) && Number(challengePercent) <= 100;
+    // const challengeValid = /^\d{1,3}$/.test(challengePercent) && Number(challengePercent) <= 100;
     const prepareTiming = prepareTimingOf(form);
     const usesCustomDifficulty = form.difficulty === CUSTOM_DIFFICULTY;
     const customDifficultyMissing =
@@ -114,7 +114,7 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
     const submit = () => {
         if (
             studyPromptMissing ||
-            !challengeValid ||
+            // !challengeValid ||
             !prepareHoursValid ||
             customDifficultyMissing ||
             silent
@@ -128,7 +128,7 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
             memo: form.memo?.trim(),
             studyPrompt: form.studyPrompt.trim(),
             ...(usesCustomDifficulty ? { customDifficulty: customDifficulty?.trim() } : {}),
-            challengePercent: Number(challengePercent),
+            challengePercent: 0,
             prepareTiming,
             prepareHoursBefore:
                 prepareTiming === 'before_alarm' ? Number(prepareHours) : prepareHoursOf(form),
@@ -143,13 +143,10 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
     return (
         <View className='flex-1'>
             <ScrollView
-                contentContainerClassName='gap-6 pb-32'
+                contentContainerClassName='gap-6 pb-32 pt-16'
                 keyboardShouldPersistTaps='handled'
                 showsVerticalScrollIndicator={false}
             >
-                <Field label={t('form.time')}>
-                    <TimePicker value={form.time} onChange={(time) => change({ time })} />
-                </Field>
                 <Field label={t('form.name')}>
                     <TextInput
                         className={inputStyle}
@@ -159,6 +156,9 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
                         maxLength={30}
                         textAlignVertical='center'
                     />
+                </Field>
+                <Field label={t('form.time')}>
+                    <TimePicker value={form.time} onChange={(time) => change({ time })} />
                 </Field>
                 <Field label={t('form.repeat')}>
                     <View className='flex flex-row flex-wrap gap-2'>
@@ -224,7 +224,7 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
                         </View>
                     </Reveal>
                 </View>
-                <Field label={t('form.challenge')}>
+                {/* <Field label={t('form.challenge')}>
                     <TextInput
                         className={inputStyle}
                         value={challengePercent}
@@ -237,7 +237,7 @@ export default function AlarmForm({ initial = defaultAlarmInput, onSubmit, child
                     <Reveal visible={showError && !challengeValid}>
                         <Text className='text-danger'>{t('form.challengeInvalid')}</Text>
                     </Reveal>
-                </Field>
+                </Field> */}
                 <View className='gap-2'>
                     <Dropdown
                         label={t('form.prepareTiming')}
