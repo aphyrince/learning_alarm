@@ -7,12 +7,14 @@ import { useQuestions } from '@/features/question/hooks/useQuestion';
 import { useQuestionAttempt } from '@/features/question/hooks/useQuestionAttempt';
 import { latestAttemptByQuestion } from '@/features/question/utils/attempts';
 import EmptyQuestionCard from '@/features/question/components/EmptyQuestionCard';
+import { useTabBarInset } from '@/shared/useTabBarInset';
 
 export default function QuestionsScreen() {
     const { t } = useTranslation();
     const questions = useQuestions();
     const { attempts } = useQuestionAttempt();
     const [keyword, setKeyword] = useState('');
+    const bottomInset = useTabBarInset();
 
     const latest = useMemo(() => latestAttemptByQuestion(attempts.data), [attempts.data]);
 
@@ -45,7 +47,7 @@ export default function QuestionsScreen() {
                     <QuestionCard question={item} attempt={latest.get(item.id)} />
                 )}
                 contentInsetAdjustmentBehavior='automatic'
-                contentContainerStyle={{ gap: 16, paddingBottom: 80 }}
+                contentContainerStyle={{ gap: 16, paddingBottom: bottomInset }}
                 refreshing={questions.isRefetching}
                 onRefresh={() => {
                     questions.refetch();
