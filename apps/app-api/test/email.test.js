@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { buildApp } from '../dist/application.js';
 import { hashPassword, verifyPassword } from '../dist/lib/password.js';
-import { createMockEmailProvider, createResendEmailProvider } from '../dist/modules/auth/email-provider.js';
+import { createMockEmailProvider, createSmtpEmailProvider } from '../dist/modules/auth/email-provider.js';
 import { createEmailService } from '../dist/modules/auth/email-service.js';
 
 test('email verification and password reset use one-time hashed tokens', async (t) => {
@@ -264,21 +264,20 @@ test('email code routes require a session, validate the code and report delivery
     assert.deepEqual(status.json(), { email: user.email, verified: false, deliveryAvailable: true });
 });
 
-test('Resend email provider posts the rendered message and rejects provider failures', async () => {
+test('SMTP email provider sends the rendered message and rejects provider failures', async () => {
     const calls = [];
-    const provider = createResendEmailProvider({
-        apiKey: 'key', from: 'App <noreply@example.com>',
-        fetch: async (url, init) => {
-            calls.push({ url, init });
-            return { ok: calls.length === 1 };
+    const provider = createSmtpEmailProvider({
+        host: 'smtp.example.com', port: 465, user: 'user@example.com', password: 'app-password',
+        from: 'App <noreply@example.com>',
+        sendMail: async (mail) => {
+            calls.push(mail);
+            if (calls.length > 1) throw new Error('rejected');
         },
     });
     await provider.send({ to: 'a@example.com', purpose: 'verify', token: 't', code: '123456' });
-    assert.equal(calls[0].url, 'https://api.resend.com/emails');
-    assert.equal(calls[0].init.headers.authorization, 'Bearer key');
-    const body = JSON.parse(calls[0].init.body);
-    assert.deepEqual(body.to, ['a@example.com']);
-    assert.match(body.text, /123456/);
+    assert.equal(calls[0].to, 'a@example.com');
+    assert.equal(calls[0].from, 'App <noreply@example.com>');
+    assert.match(calls[0].text, /123456/);
     await assert.rejects(provider.send({ to: 'a@example.com', purpose: 'reset', token: 't' }));
-    assert.throws(() => createResendEmailProvider({ apiKey: ' ', from: 'x@example.com' }));
+    assert.throws(() => createSmtpEmailProvider({ host: 'h', port: 465, user: 'u', password: ' ', from: 'x@example.com' }));
 });

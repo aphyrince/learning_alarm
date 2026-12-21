@@ -1,3 +1,5 @@
+import nodemailer from 'nodemailer';
+
 export interface EmailMessage {
     to: string;
     purpose: 'verify' | 'reset';
@@ -49,30 +51,49 @@ export function renderEmail(message: EmailMessage): { subject: string; text: str
     };
 }
 
-// Sends mail through the Resend HTTP API so no extra dependency is needed.
-export function createResendEmailProvider(options: {
-    apiKey: string;
+export interface SmtpEmailOptions {
+    host: string;
+    port: number;
+    user: string;
+    password: string;
+    // Sender shown to the recipient. Gmail rewrites it to the authenticated account.
     from: string;
-    fetch?: typeof fetch;
     timeoutMs?: number;
-}): EmailProvider {
-    if (!options.apiKey.trim() || !options.from.trim()) {
-        throw new Error('Resend API key and sender address are required.');
+    // Injected in tests instead of opening a real SMTP connection.
+    sendMail?: (mail: { from: string; to: string; subject: string; text: string }) => Promise<unknown>;
+}
+
+// Sends mail through any SMTP server, e.g. Gmail with an app password, so no paid email API is needed.
+export function createSmtpEmailProvider(options: SmtpEmailOptions): EmailProvider {
+    if (!options.host.trim() || !options.user.trim() || !options.password.trim() || !options.from.trim()) {
+        throw new Error('SMTP host, user, password and sender address are required.');
     }
-    const fetcher = options.fetch ?? fetch;
+    const timeout = options.timeoutMs ?? 10_000;
+    const sendMail =
+        options.sendMail ??
+        (() => {
+            const transport = nodemailer.createTransport({
+                host: options.host,
+                port: options.port,
+                // Port 465 uses implicit TLS; other ports upgrade with STARTTLS.
+                secure: options.port === 465,
+                requireTLS: options.port !== 465,
+                auth: { user: options.user, pass: options.password },
+                connectionTimeout: timeout,
+                greetingTimeout: timeout,
+                socketTimeout: timeout,
+            });
+            return (mail: { from: string; to: string; subject: string; text: string }) =>
+                transport.sendMail(mail);
+        })();
     return {
         async send(message) {
             const { subject, text } = renderEmail(message);
-            const response = await fetcher('https://api.resend.com/emails', {
-                method: 'POST',
-                headers: {
-                    authorization: `Bearer ${options.apiKey}`,
-                    'content-type': 'application/json',
-                },
-                body: JSON.stringify({ from: options.from, to: [message.to], subject, text }),
-                signal: AbortSignal.timeout(options.timeoutMs ?? 8000),
-            });
-            if (!response.ok) throw new Error('Email provider rejected the message.');
+            try {
+                await sendMail({ from: options.from, to: message.to, subject, text });
+            } catch {
+                throw new Error('Email provider rejected the message.');
+            }
         },
     };
 }

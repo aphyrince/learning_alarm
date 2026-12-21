@@ -24,6 +24,8 @@ test('App API config provides safe development defaults', () => {
             LOG_LEVEL: 'info',
             SOCIAL_AUTH_MODE: 'disabled',
             EMAIL_DELIVERY_MODE: 'disabled',
+            SMTP_HOST: 'smtp.gmail.com',
+            SMTP_PORT: 465,
             STORE_PURCHASE_MODE: 'disabled',
             MOCK_COIN_PURCHASES: 'disabled',
             LOCAL_QUESTION_WORKER: 'disabled',
@@ -141,16 +143,18 @@ test('social authentication rejects production mock and incomplete live settings
     assert.throws(() => loadConfig({ ...base, SOCIAL_AUTH_MODE: 'live' }), /APPLE_CLIENT_IDS/);
 });
 
-test('Resend email delivery needs an API key and sender', () => {
+test('SMTP email delivery needs a user and password', () => {
     const base = { DATABASE_URL: 'postgresql://test:test@localhost:5432/test' };
-    assert.throws(() => loadConfig({ ...base, EMAIL_DELIVERY_MODE: 'resend' }), /EMAIL_PROVIDER_API_KEY|EMAIL_FROM/);
+    assert.throws(() => loadConfig({ ...base, EMAIL_DELIVERY_MODE: 'smtp' }), /SMTP_USER|SMTP_PASSWORD/);
     assert.throws(
-        () => loadConfig({ ...base, EMAIL_DELIVERY_MODE: 'resend', EMAIL_PROVIDER_API_KEY: 'k' }),
-        /EMAIL_FROM/,
+        () => loadConfig({ ...base, EMAIL_DELIVERY_MODE: 'smtp', SMTP_USER: 'u@gmail.com' }),
+        /SMTP_PASSWORD/,
     );
-    assert.doesNotThrow(() => loadConfig({
-        ...base, EMAIL_DELIVERY_MODE: 'resend', EMAIL_PROVIDER_API_KEY: 'k', EMAIL_FROM: 'noreply@example.com',
-    }));
+    const config = loadConfig({
+        ...base, EMAIL_DELIVERY_MODE: 'smtp', SMTP_USER: 'u@gmail.com', SMTP_PASSWORD: 'app-password',
+    });
+    assert.equal(config.SMTP_HOST, 'smtp.gmail.com');
+    assert.equal(config.SMTP_PORT, 465);
 });
 
 test('live social authentication can be limited to the providers that have credentials', () => {

@@ -35,8 +35,11 @@ const configSchema = z
             .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
             .default('info'),
         SOCIAL_AUTH_MODE: z.enum(['disabled', 'mock', 'live']).default('disabled'),
-        EMAIL_DELIVERY_MODE: z.enum(['disabled', 'mock', 'resend']).default('disabled'),
-        EMAIL_PROVIDER_API_KEY: z.string().trim().min(1).optional(),
+        EMAIL_DELIVERY_MODE: z.enum(['disabled', 'mock', 'smtp']).default('disabled'),
+        SMTP_HOST: z.string().trim().min(1).default('smtp.gmail.com'),
+        SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(465),
+        SMTP_USER: z.string().trim().min(1).optional(),
+        SMTP_PASSWORD: z.string().trim().min(1).optional(),
         EMAIL_FROM: z.string().trim().min(3).max(254).optional(),
         SOCIAL_AUTH_PROVIDERS: z
             .string()
@@ -154,13 +157,13 @@ const configSchema = z
                 message: 'Mock email delivery is forbidden in production.',
             });
         }
-        if (config.EMAIL_DELIVERY_MODE === 'resend') {
-            for (const key of ['EMAIL_PROVIDER_API_KEY', 'EMAIL_FROM'] as const) {
+        if (config.EMAIL_DELIVERY_MODE === 'smtp') {
+            for (const key of ['SMTP_USER', 'SMTP_PASSWORD'] as const) {
                 if (!config[key])
                     context.addIssue({
                         code: 'custom',
                         path: [key],
-                        message: 'Required for Resend email delivery.',
+                        message: 'Required for SMTP email delivery.',
                     });
             }
         }

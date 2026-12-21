@@ -29,8 +29,8 @@ credentials, not against real providers or PostgreSQL.
 
 Password accounts now require an email address and sign in with email rather than
 name. Existing password accounts without an email cannot sign in until an operator
-assigns them a unique email address. Configure `EMAIL_DELIVERY_MODE=resend`, a
-Resend API key and a sender on a verified domain to send real registration codes.
+assigns them a unique email address. Configure `EMAIL_DELIVERY_MODE=smtp` with an SMTP
+account (e.g. a Gmail address and its free app password) to send real registration codes.
 The app blocks new registration while email delivery is unavailable. After account
 creation it signs in and requests the code; if delivery fails, the user can sign in
 and retry from the profile's email verification screen. Verification is not required
@@ -92,9 +92,10 @@ requires keys for all three model providers.
 | `QUESTION_CORRECT_REWARD_COINS`     |           App API: No | `0`                           | Correct-answer reward, integer 0–1,000,000. Zero disables coin credits pending policy approval.                                                                                                                                      |
 | `SOCIAL_AUTH_MODE`                  |           App API: No | `disabled`                    | `disabled`, `mock`, or `live`; mock is forbidden in production.                                                                                                                                                                      |
 | `SOCIAL_AUTH_PROVIDERS`             |           App API: No | all three                     | Comma list of `apple`, `google`, `naver` enabled in live mode; credentials are required only for listed providers.                                                                                                                   |
-| `EMAIL_DELIVERY_MODE`               |           App API: No | `disabled`                    | `disabled`, `mock` (logs codes to the server console; forbidden in production) or `resend` (real mail through the Resend HTTP API).                                                                                                  |
-| `EMAIL_PROVIDER_API_KEY`            |     App API: `resend` | None                          | Resend API key; server secret.                                                                                                                                                                                                       |
-| `EMAIL_FROM`                        |     App API: `resend` | None                          | Sender address on a Resend-verified domain, e.g. `Learning Alarm <noreply@example.com>`.                                                                                                                                             |
+| `EMAIL_DELIVERY_MODE`               |           App API: No | `disabled`                    | `disabled`, `mock` (logs codes to the server console; forbidden in production) or `smtp` (real mail through any SMTP server, e.g. free Gmail SMTP). |
+| `SMTP_HOST` / `SMTP_PORT`           |       App API: `smtp` | `smtp.gmail.com` / `465`      | SMTP server. Port 465 uses implicit TLS; other ports use STARTTLS. |
+| `SMTP_USER` / `SMTP_PASSWORD`       |       App API: `smtp` | None                          | SMTP login. For Gmail, enable 2-step verification and create an app password; server secret. |
+| `EMAIL_FROM`                        |           App API: No | `SMTP_USER`                   | Sender shown to the recipient, e.g. `Learning Alarm <you@gmail.com>`. Gmail sends as the authenticated account. |
 | `APPLE_CLIENT_IDS`                  |  App API: Live social | None                          | Comma-separated Apple bundle/service client IDs accepted as ID token audiences.                                                                                                                                                      |
 | `GOOGLE_CLIENT_IDS`                 |  App API: Live social | None                          | Comma-separated Google OAuth client IDs accepted as ID token audiences.                                                                                                                                                              |
 | `NAVER_CLIENT_ID`                   |  App API: Live social | None                          | Naver application client ID.                                                                                                                                                                                                         |
@@ -192,7 +193,7 @@ it to decide what to show; if the endpoint is unreachable the app treats everyth
 | Feature            | Off (default)                                                                                                | Development                                                                                          | Real                                                                                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Social login       | `SOCIAL_AUTH_MODE=disabled`: no social buttons, social routes are not registered                             | `mock`: the login screen shows "개발용 … 로그인" buttons using the fixed `development-*` credentials | `live` + `APPLE_CLIENT_IDS`, `GOOGLE_CLIENT_IDS`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` (use `SOCIAL_AUTH_PROVIDERS` to enable only some) |
-| Email verification | `EMAIL_DELIVERY_MODE=disabled`: the app blocks registration because mail cannot be sent                     | `mock`: the six-digit code is printed to the server console as `[mock-email] … code=…`               | `resend` + `EMAIL_PROVIDER_API_KEY` + `EMAIL_FROM`                                                                                           |
+| Email verification | `EMAIL_DELIVERY_MODE=disabled`: the app blocks registration because mail cannot be sent                     | `mock`: the six-digit code is printed to the server console as `[mock-email] … code=…`               | `smtp` + `SMTP_USER` + `SMTP_PASSWORD`                                                                                           |
 | Purchases          | `STORE_PURCHASE_MODE=disabled`: current behavior; `MOCK_COIN_PURCHASES=enabled` enables local test credits (loopback DB) or allowlisted production test accounts | `sandbox` + `APPLE_IAP_BUNDLE_ID` and/or the Google Play settings                                    | `live` + the same store settings                                                                                                             |
 
 `GET /v1/features` returns `socialAuth.{mode, providers, naverClientId}`,
@@ -409,7 +410,7 @@ Email/password login does not require verified email.
 The in-memory mock email provider is for isolated development and tests only and
 has no mailbox endpoint; tests can inspect its messages through dependency injection,
 and `EMAIL_DELIVERY_MODE=mock` prints codes to the server console.
-Production rejects mock mode. Use `EMAIL_DELIVERY_MODE=resend` for real delivery; with
+Production rejects mock mode. Use `EMAIL_DELIVERY_MODE=smtp` for real delivery; with
 delivery disabled the API returns 503 when email delivery is needed. Email tokens
 are stored hashed, expire, and are single-use; real PostgreSQL behavior has not been
 tested in this workspace.

@@ -24,7 +24,7 @@ import { createEmailRepository } from './modules/auth/email-repository.js';
 import { createEmailService } from './modules/auth/email-service.js';
 import {
     createMockEmailProvider,
-    createResendEmailProvider,
+    createSmtpEmailProvider,
 } from './modules/auth/email-provider.js';
 import { createUserRepository } from './modules/users/repository.js';
 import { createUserService } from './modules/users/service.js';
@@ -83,13 +83,14 @@ function createServer() {
                       );
                   }),
               }
-            : config.EMAIL_DELIVERY_MODE === 'resend' &&
-                config.EMAIL_PROVIDER_API_KEY &&
-                config.EMAIL_FROM
+            : config.EMAIL_DELIVERY_MODE === 'smtp' && config.SMTP_USER && config.SMTP_PASSWORD
               ? {
-                    provider: createResendEmailProvider({
-                        apiKey: config.EMAIL_PROVIDER_API_KEY,
-                        from: config.EMAIL_FROM,
+                    provider: createSmtpEmailProvider({
+                        host: config.SMTP_HOST,
+                        port: config.SMTP_PORT,
+                        user: config.SMTP_USER,
+                        password: config.SMTP_PASSWORD,
+                        from: config.EMAIL_FROM ?? config.SMTP_USER,
                     }),
                 }
               : {}),
