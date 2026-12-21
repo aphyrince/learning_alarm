@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { freshQuery } from '@/lib/storage/freshQuery';
+import { cachedQuery, freshness } from '@/lib/storage/freshQuery';
 import {
     getQuestionPreparation,
     preparationKeys,
@@ -72,7 +72,7 @@ export function useAlarmPreparation(alarm: Alarm) {
             (pending && pending.action !== 'cancel') || current.state.data?.status === 'pending'
                 ? 3000
                 : false,
-        ...freshQuery,
+        ...cachedQuery(freshness.preparation),
     });
     // 조회에 실패하면 상태를 단정하지 않고 기기 설정만으로 보여 준다.
     const server = query.isError ? null : query.data;

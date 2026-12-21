@@ -14,7 +14,7 @@ import { useKeepRinging } from '@/features/execution/hooks/useKeepRinging';
 import { usePreventBack } from '@/features/execution/hooks/usePreventBack';
 import { useUser } from '@/features/user/hooks/useUser';
 import { useGeneratedQuestion } from '@/features/question/hooks/useGeneratedQuestion';
-import { useQuestionAttempt } from '@/features/question/hooks/useQuestionAttempt';
+import { useSubmitAttempt } from '@/features/question/hooks/useQuestionAttempt';
 import type { AttemptInput } from '@/features/question/api/attempts';
 import SelectionRow from '@/features/question/components/SelectionRow';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
@@ -67,7 +67,7 @@ export default function SolvingScreen() {
         ...occurrence.question,
         createdAt: new Date(occurrence.question.createdAt),
     };
-    const { submit } = useQuestionAttempt();
+    const submit = useSubmitAttempt();
     const setOutcome = useExecutionStore((state) => state.setOutcome);
 
     const [selected, setSelected] = useState<string | null>(null);

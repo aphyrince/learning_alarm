@@ -12,7 +12,7 @@ import { useCoin } from '@/features/coin/hooks/useCoin';
 
 function MockChargeScreen() {
     const { t } = useTranslation();
-    const { balance, products, purchase } = useCoin();
+    const { balance, products, purchase } = useCoin({ products: true });
     const [selected, setSelected] = useState<string | null>(null);
     const [done, setDone] = useState(false);
     const mockEnabled = products.data?.some((product) => product.purchaseMode === 'mock') ?? false;

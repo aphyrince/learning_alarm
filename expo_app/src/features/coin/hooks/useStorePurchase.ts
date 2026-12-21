@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useUser } from '@/features/user/hooks/useUser';
 import { t } from '@/lib/i18n';
-import { freshQuery } from '@/lib/storage/freshQuery';
+import { cachedQuery, freshness } from '@/lib/storage/freshQuery';
 import { coinKeys } from '../queries/coin.keys';
 import {
     finishPurchase,
@@ -55,7 +55,7 @@ export function useStorePurchase(enabled: boolean) {
         queryKey: [...coinKeys.all, 'storeProducts'] as const,
         queryFn: getStoreProducts,
         enabled,
-        ...freshQuery,
+        ...cachedQuery(freshness.products),
     });
     const prices = useQuery({
         queryKey: [...coinKeys.all, 'storePrices', userId] as const,

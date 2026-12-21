@@ -11,7 +11,7 @@ import cn from '@/lib/utils/cn';
 
 export default function CoinDetailScreen() {
     const { t, locale } = useTranslation();
-    const { balance, transactions } = useCoin();
+    const { balance, transactions } = useCoin({ transactions: true });
     const [refreshing, setRefreshing] = useState(false);
 
     const refresh = async () => {

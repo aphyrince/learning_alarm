@@ -4,7 +4,7 @@ import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import cn from '@/lib/utils/cn';
 import ChargeLayout from './ChargeLayout';
 import CoinProductCard from './CoinProductCard';
-import { useCoin } from '../hooks/useCoin';
+import { useCoinBalance } from '../hooks/useCoin';
 import { useStorePurchase } from '../hooks/useStorePurchase';
 import { purchaseErrorMessage, storeProductIdFor } from '../purchase/purchaseLogic';
 
@@ -13,7 +13,7 @@ type Outcome = { kind: 'success' | 'error'; message: string };
 // App Store / Google Play 결제. 서버가 스토어에 직접 확인하고 코인을 지급한 뒤에만 거래를 완료한다.
 export default function StoreChargeScreen() {
     const { t } = useTranslation();
-    const { balance } = useCoin();
+    const balance = useCoinBalance();
     const { products, prices, purchase, recovery } = useStorePurchase(true);
     const [selected, setSelected] = useState<string | null>(null);
     const [outcome, setOutcome] = useState<Outcome | null>(null);
