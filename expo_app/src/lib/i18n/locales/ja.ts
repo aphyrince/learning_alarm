@@ -338,6 +338,14 @@ const ja: Record<TranslationKey, string> = {
     'notify.preparedTitle': '問題の準備完了',
     'notify.preparedBody': '{name}（{time}）のアラームの問題が準備できました。',
     'alarm.retryPreparation': '問題の準備を再試行',
+    'setting.notifications.inbox': 'お知らせ',
+    'inbox.coinSpent': 'コイン使用',
+    'inbox.coinReceived': 'コイン獲得',
+    'inbox.notice': 'お知らせ',
+    'inbox.message': 'メッセージ',
+    'inbox.empty': '通知はありません。',
+    'inbox.loadFailed': '通知を読み込めませんでした。',
+    'inbox.loginRequired': 'ログインすると通知を確認できます。',
 };
 
 export default ja;

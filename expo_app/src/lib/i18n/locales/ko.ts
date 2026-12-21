@@ -355,6 +355,14 @@ const ko = {
     'notify.preparedTitle': '문제 준비 완료',
     'notify.preparedBody': '{name}({time}) 알람의 문제가 준비됐어요.',
     'alarm.retryPreparation': '문제 준비 다시 시도',
+    'setting.notifications.inbox': '알림함',
+    'inbox.coinSpent': '코인 사용',
+    'inbox.coinReceived': '코인 받음',
+    'inbox.notice': '공지사항',
+    'inbox.message': '메시지',
+    'inbox.empty': '새 알림이 없어요.',
+    'inbox.loadFailed': '알림을 불러오지 못했어요.',
+    'inbox.loginRequired': '로그인하면 알림을 볼 수 있어요.',
 } as const;
 
 export type TranslationKey = keyof typeof ko;

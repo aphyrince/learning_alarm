@@ -71,6 +71,26 @@ export const notices = pgTable(
     ],
 );
 
+// 운영자가 특정 사용자에게 보내는 개별 메시지. 앱의 알림함에 공지사항, 코인 내역과 함께 보여 준다.
+export const userMessages = pgTable(
+    'user_messages',
+    {
+        id: uuid('id').primaryKey().defaultRandom(),
+        userId: uuid('user_id')
+            .notNull()
+            .references(() => users.id, { onDelete: 'cascade' }),
+        title: varchar('title', { length: 200 }).notNull(),
+        content: text('content').notNull(),
+        createdAt: createdAt(),
+        deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    },
+    (table) => [
+        index('user_messages_user_created_idx').on(table.userId, table.createdAt),
+        check('user_messages_title_not_empty', sql`length(trim(${table.title})) > 0`),
+        check('user_messages_content_not_empty', sql`length(trim(${table.content})) > 0`),
+    ],
+);
+
 export const outboxStatusEnum = pgEnum('outbox_status', ['pending', 'published']);
 
 export const outboxEvents = pgTable(

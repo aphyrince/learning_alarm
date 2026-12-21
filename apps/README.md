@@ -415,6 +415,20 @@ delivery disabled the API returns 503 when email delivery is needed. Email token
 are stored hashed, expire, and are single-use; real PostgreSQL behavior has not been
 tested in this workspace.
 
+### Inbox messages
+
+`GET /v1/messages` returns the signed-in user's individual messages (newest first,
+`limit`/`skip` like notices). The app's settings inbox shows them together with
+notices and coin transactions. Operators send a message with SQL after applying
+migration `0012_user_messages`:
+
+```sql
+INSERT INTO user_messages (user_id, title, content)
+VALUES ('<user uuid>', '코인 보상 안내', '이벤트 보상으로 코인 100개가 지급되었습니다.');
+```
+
+Set `deleted_at = now()` to hide a message.
+
 ## Vercel deployment
 
 Create two Vercel projects from the repository and set their Root Directory to

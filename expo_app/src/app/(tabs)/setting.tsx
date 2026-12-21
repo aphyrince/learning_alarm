@@ -8,12 +8,14 @@ import MyCoinCard from '@/features/coin/components/MyCoinCard';
 import ProfileInfo from '@/features/user/components/ProfileInfo';
 import AccountActions from '@/features/user/components/AccountActions';
 import { useUser } from '@/features/user/hooks/useUser';
+import { useInbox } from '@/features/inbox/hooks/useInbox';
 import { useTabBarInset } from '@/shared/useTabBarInset';
 
 export default function SettingScreen() {
     const { t } = useTranslation();
     const bottomInset = useTabBarInset();
     const loggedIn = !!useUser().data;
+    const { unreadCount } = useInbox();
     return (
         <PageLayout>
             <ScrollView
@@ -34,6 +36,12 @@ export default function SettingScreen() {
                 </View>
                 <View className='px-2'>
                     <SettingCard text={t('setting.charge')} uri='/coin/charge' />
+                    <HorizonLine />
+                    <SettingCard
+                        text={t('setting.notifications.inbox')}
+                        uri='/setting/notifications'
+                        badge={unreadCount}
+                    />
                     <HorizonLine />
                     <SettingCard text={t('setting.app')} uri='/setting/app' />
                     <HorizonLine />

@@ -45,6 +45,7 @@ import {
     type PreparationService,
 } from './modules/recommendations/preparations.js';
 import { noticeRoutes, type createNoticeService } from './modules/notices/notices.js';
+import { messageRoutes, type createMessageService } from './modules/messages/messages.js';
 import { featureRoutes, type FeatureConfig } from './modules/config/features.js';
 
 interface BuildAppOptions {
@@ -63,6 +64,7 @@ interface BuildAppOptions {
     questionPriceService?: ReturnType<typeof createQuestionPriceService>;
     preparationService?: PreparationService;
     noticeService?: ReturnType<typeof createNoticeService>;
+    messageService?: ReturnType<typeof createMessageService>;
     serviceToken?: string;
     cronSecret?: string;
     featureConfig?: FeatureConfig;
@@ -228,6 +230,7 @@ export function buildApp(
         const questionPriceService = options.questionPriceService;
         const preparationService = options.preparationService;
         const noticeService = options.noticeService;
+        const messageService = options.messageService;
         const productService = options.productService;
         const refundAdminService = options.refundAdminService;
         const productAdminService = options.productAdminService;
@@ -240,6 +243,9 @@ export function buildApp(
             if (noticeService) {
                 protectedApp.register(noticeRoutes, { prefix: '/v1', service: noticeService });
                 protectedApp.register(noticeRoutes, { service: noticeService });
+            }
+            if (messageService) {
+                protectedApp.register(messageRoutes, { prefix: '/v1', service: messageService });
             }
             if (socialService) {
                 protectedApp.register(socialAccountRoutes, {

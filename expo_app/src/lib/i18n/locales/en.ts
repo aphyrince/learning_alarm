@@ -338,6 +338,14 @@ const en: Record<TranslationKey, string> = {
     'notify.preparedTitle': 'Question ready',
     'notify.preparedBody': 'The question for {name} ({time}) is ready.',
     'alarm.retryPreparation': 'Retry question preparation',
+    'setting.notifications.inbox': 'Inbox',
+    'inbox.coinSpent': 'Coins spent',
+    'inbox.coinReceived': 'Coins received',
+    'inbox.notice': 'Notice',
+    'inbox.message': 'Message',
+    'inbox.empty': 'No notifications yet.',
+    'inbox.loadFailed': 'Could not load notifications.',
+    'inbox.loginRequired': 'Log in to see your notifications.',
 };
 
 export default en;

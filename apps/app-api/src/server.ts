@@ -58,6 +58,7 @@ import {
 import { createPreparationPayments } from './modules/recommendations/preparation-payments.js';
 import { createPreparationService } from './modules/recommendations/preparations.js';
 import { createNoticeRepository, createNoticeService } from './modules/notices/notices.js';
+import { createMessageRepository, createMessageService } from './modules/messages/messages.js';
 console.log('[boot] module loaded');
 const isVercel = Boolean(process.env.VERCEL);
 
@@ -202,6 +203,7 @@ function createServer() {
             emailService,
             userService: createUserService(userRepository),
             noticeService: createNoticeService(createNoticeRepository(database.db)),
+            messageService: createMessageService(createMessageRepository(database.db)),
             alarmService: createAlarmService(alarmRepository),
             questionService: createQuestionService(
                 questionRepository,
