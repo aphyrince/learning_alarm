@@ -80,7 +80,8 @@ export default function SolvingScreen() {
     const startedAt = useRef(Date.now());
     const [loadingSlowly, setLoadingSlowly] = useState(false);
     const loading = !question && !generated.isError && !occurrenceError;
-    useKeepRinging(alarmId, occurrenceId, alarm);
+    // 문제를 푸는 동안에는 소리와 진동을 잠시 멈춘다.
+    useKeepRinging(alarmId, occurrenceId, alarm, { paused: true });
 
     useEffect(() => {
         if (!hydrated || !userId) return;

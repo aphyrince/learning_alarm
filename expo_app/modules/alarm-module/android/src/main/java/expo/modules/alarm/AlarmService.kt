@@ -35,6 +35,7 @@ class AlarmService : Service() {
   private var wakeLock: PowerManager.WakeLock? = null
   private val handler = Handler(Looper.getMainLooper())
   private val retrySound = Runnable { startSound() }
+  private val endPause = Runnable { resumeFromPause() }
   private val audio by lazy { getSystemService(AudioManager::class.java) }
   private val vibrator by lazy { AlarmVibrator(this) }
   private val volumeGuard by lazy { AlarmVolumeGuard(this) }
@@ -46,7 +47,7 @@ class AlarmService : Service() {
       }
       AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
         releasePlayer()
-        soundFailed("Audio focus lost")
+        if (!isPaused) soundFailed("Audio focus lost")
       }
     }
   }
@@ -63,6 +64,10 @@ class AlarmService : Service() {
     return try {
       startForeground(NOTIFICATION_ID, notification(alarm))
       startRinging(alarm)
+      when (intent?.action) {
+        ACTION_PAUSE -> pause(intent.getLongExtra(EXTRA_DURATION_MS, DEFAULT_PAUSE_MS))
+        ACTION_RESUME -> resumeFromPause()
+      }
       START_STICKY
     } catch (error: Exception) {
       Log.e("LearningAlarm", "Could not start alarm service", error)
@@ -93,9 +98,38 @@ class AlarmService : Service() {
     startSound()
   }
 
+  /**
+   * 문제를 푸는 동안 소리와 진동만 잠시 멈춘다. 알림과 서비스는 그대로 두며,
+   * 앱이 멈춤을 연장하지 않으면(화면을 벗어나는 등) 정해진 시간 뒤 다시 울린다.
+   */
+  private fun pause(durationMs: Long) {
+    if (ringingOccurrenceId == null) return
+    pausedUntil = System.currentTimeMillis() + durationMs.coerceIn(1000L, MAX_PAUSE_MS)
+    handler.removeCallbacks(retrySound)
+    handler.removeCallbacks(endPause)
+    releasePlayer()
+    vibrator.stop()
+    volumeGuard.stop()
+    abandonAudioFocus()
+    handler.postDelayed(endPause, pausedUntil - System.currentTimeMillis())
+  }
+
+  private fun resumeFromPause() {
+    handler.removeCallbacks(endPause)
+    if (pausedUntil == 0L) return
+    pausedUntil = 0L
+    val alarm = AlarmStore.ringing(this) ?: return
+    if (ringingOccurrenceId == null) return
+    vibrator.start(alarm.vibrationStrength)
+    if (alarm.soundVolume > 0) volumeGuard.start()
+    startSound()
+  }
+
   private fun stopRinging() {
     isActive = false
     ringingOccurrenceId = null
+    pausedUntil = 0L
+    handler.removeCallbacks(endPause)
     handler.removeCallbacks(retrySound)
     releasePlayer()
     vibrator.stop()
@@ -106,7 +140,7 @@ class AlarmService : Service() {
   }
 
   private fun startSound() {
-    if (player != null || ringingOccurrenceId == null) return
+    if (player != null || ringingOccurrenceId == null || isPaused) return
     val alarm = AlarmStore.ringing(this) ?: return
     // 소리 크기를 0으로 정한 알람은 진동만 사용한다.
     if (alarm.soundVolume == 0) {
@@ -238,9 +272,40 @@ class AlarmService : Service() {
   }
 
   companion object {
-    /** 서비스가 지금 알람을 울리고 있는지. */
+    private const val ACTION_PAUSE = "expo.modules.alarm.PAUSE"
+    private const val ACTION_RESUME = "expo.modules.alarm.RESUME"
+    private const val EXTRA_DURATION_MS = "durationMs"
+    private const val DEFAULT_PAUSE_MS = 60_000L
+    private const val MAX_PAUSE_MS = 5 * 60_000L
+
+    /** 서비스가 지금 알람을 울리고 있는지. 잠시 멈춘 동안에도 울리는 중으로 본다. */
     @Volatile var isActive = false
       private set
+
+    /** 소리와 진동을 다시 시작할 시각. 0이면 멈추지 않은 상태. */
+    @Volatile private var pausedUntil = 0L
+
+    private val isPaused: Boolean get() = pausedUntil > System.currentTimeMillis()
+
+    /** 울리는 알람이 있을 때만 서비스에 멈춤을 요청한다. 없는 알람을 새로 울리지 않는다. */
+    fun pause(context: Context, durationMs: Long) {
+      if (!isActive) return
+      send(context, Intent(context, AlarmService::class.java).setAction(ACTION_PAUSE).putExtra(EXTRA_DURATION_MS, durationMs))
+    }
+
+    fun resume(context: Context) {
+      if (!isActive) return
+      send(context, Intent(context, AlarmService::class.java).setAction(ACTION_RESUME))
+    }
+
+    /** 앱이 백그라운드로 가는 중이면 서비스 호출이 거부될 수 있다. 그래도 멈춤 시간이 지나면 다시 울린다. */
+    private fun send(context: Context, intent: Intent) {
+      try {
+        context.startService(intent)
+      } catch (error: Exception) {
+        Log.w("LearningAlarm", "Could not deliver ${intent.action} to the alarm service", error)
+      }
+    }
 
     fun start(context: Context) {
       val intent = Intent(context, AlarmService::class.java)

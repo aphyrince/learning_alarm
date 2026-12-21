@@ -93,6 +93,9 @@ public final class AlarmModule: Module {
       try self.ringer.start(RingSettings(settings))
     }.runOnQueue(.main)
     AsyncFunction("stopInAppRinging") { self.ringer.stop() }.runOnQueue(.main)
+    // 문제를 푸는 동안 소리와 진동만 잠시 멈춘다. 시스템 알람의 재알람 미루기는 계속된다.
+    AsyncFunction("pauseRinging") { (seconds: Int) in self.ringer.pause(seconds: seconds) }.runOnQueue(.main)
+    AsyncFunction("resumeRinging") { self.ringer.resumeFromPause() }.runOnQueue(.main)
 
     // MARK: 예약
 

@@ -42,7 +42,8 @@ export default function ArithmeticScreen() {
     const [message, setMessage] = useState('');
     const [stopping, setStopping] = useState(false);
     const { shake, shakeStyle } = useShake();
-    useKeepRinging(alarmId, occurrenceId, alarm);
+    // 문제를 푸는 동안에는 소리와 진동을 잠시 멈춘다.
+    useKeepRinging(alarmId, occurrenceId, alarm, { paused: true });
 
     const submit = async () => {
         if (stopping || answer === '') return;

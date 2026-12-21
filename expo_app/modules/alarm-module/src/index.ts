@@ -58,6 +58,9 @@ interface AlarmModule {
     // 문제를 풀 때까지 울림을 유지한다. 이미 울리고 있으면 아무 일도 하지 않으므로 반복해서 불러도 된다.
     keepRinging(id: string, settings: RingSettings): Promise<void>;
     stopInAppRinging(): Promise<void>;
+    // 문제를 푸는 동안 소리와 진동만 잠시 멈춘다. 다시 부르면 연장되고, 시간이 지나면 다시 울린다.
+    pauseRinging(seconds: number): Promise<void>;
+    resumeRinging(): Promise<void>;
     scheduleAlarm(alarm: NativeAlarm): Promise<void>;
     cancelAlarm(id: string): Promise<void>;
     // 문제를 푼 뒤에만 호출한다.

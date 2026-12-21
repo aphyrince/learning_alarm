@@ -41,6 +41,14 @@ final class InAppRinger {
   private var elapsedSeconds = 0
   private var systemVolume = InAppRinger.minimumSystemVolume
   private var onHeartbeat: () -> Void = {}
+  /// 문제를 푸는 동안 잠시 소리와 진동을 멈춘다. 이 시각이 지나면 다시 울린다. 재알람 미루기(heartbeat)는 계속한다.
+  private var pausedUntil: Date?
+  private var hapticsRunning = false
+
+  private var isPaused: Bool {
+    guard let until = pausedUntil else { return false }
+    return until > Date()
+  }
 
   init(guardsSystemVolume: Bool) {
     self.guardsSystemVolume = guardsSystemVolume
@@ -60,13 +68,44 @@ final class InAppRinger {
       systemVolume = max(AVAudioSession.sharedInstance().outputVolume, Self.minimumSystemVolume)
       startTimer()
     }
+    if isPaused { return }
     try resume()
-    haptics.start(strength: settings.vibrationStrength)
+    if !hapticsRunning {
+      haptics.start(strength: settings.vibrationStrength)
+      hapticsRunning = true
+    }
+  }
+
+  /// 정한 시간 동안 소리와 진동만 멈춘다. 다시 부르면 멈춤 시간을 연장한다.
+  func pause(seconds: Int) {
+    guard settings != nil else { return }
+    pausedUntil = Date().addingTimeInterval(TimeInterval(max(1, seconds)))
+    player?.pause()
+    haptics.stop()
+    hapticsRunning = false
+  }
+
+  /// 멈춤을 풀고 바로 다시 울린다.
+  func resumeFromPause() {
+    guard pausedUntil != nil else { return }
+    pausedUntil = nil
+    restartIfNeeded()
+  }
+
+  private func restartIfNeeded() {
+    guard let settings = settings, !isPaused else { return }
+    try? resume()
+    if !hapticsRunning {
+      haptics.start(strength: settings.vibrationStrength)
+      hapticsRunning = true
+    }
   }
 
   func stop() {
     timer?.invalidate()
     timer = nil
+    pausedUntil = nil
+    hapticsRunning = false
     haptics.stop()
     player?.stop()
     if player != nil {
@@ -87,8 +126,11 @@ final class InAppRinger {
 
   private func tick() {
     elapsedSeconds += 1
-    try? resume()
-    if guardsSystemVolume { restoreSystemVolume() }
+    if pausedUntil != nil && !isPaused { pausedUntil = nil }
+    if !isPaused {
+      restartIfNeeded()
+      if guardsSystemVolume { restoreSystemVolume() }
+    }
     if elapsedSeconds % Self.heartbeatInterval == 0 { onHeartbeat() }
   }
 

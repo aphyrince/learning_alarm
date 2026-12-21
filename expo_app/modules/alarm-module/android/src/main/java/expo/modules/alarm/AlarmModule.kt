@@ -108,6 +108,13 @@ class AlarmModule : Module() {
       if (!AlarmService.isActive && AlarmStore.ringing(context) != null) AlarmService.start(context)
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("stopInAppRinging") { }
+    // 문제를 푸는 동안 소리와 진동만 잠시 멈춘다. 앱이 연장하지 않으면 시간이 지나 다시 울린다.
+    AsyncFunction("pauseRinging") { seconds: Int ->
+      AlarmService.pause(context, seconds * 1000L)
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("resumeRinging") {
+      AlarmService.resume(context)
+    }.runOnQueue(Queues.MAIN)
     AsyncFunction("stopOccurrence") { id: String, occurrenceId: String ->
       AlarmService.stopAlarm(context, id, occurrenceId)
     }.runOnQueue(Queues.MAIN)
