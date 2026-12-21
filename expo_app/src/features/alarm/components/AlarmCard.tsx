@@ -143,7 +143,7 @@ export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props)
                                     className={cn(
                                         alarm.repeatDays.includes(day)
                                             ? 'text-foreground'
-                                            : 'text-foreground-secondary',
+                                            : 'text-foreground-secondary opacity-50',
                                     )}
                                 >
                                     {t(`day.${day}`)}
