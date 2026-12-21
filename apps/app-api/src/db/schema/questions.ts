@@ -171,6 +171,8 @@ export const questionPreparations = pgTable(
         recommendationId: uuid('recommendation_id').references(() => questionRecommendations.id, {
             onDelete: 'restrict',
         }),
+        // 준비 완료 푸시를 한 번만 보내기 위해 보낸 시각을 남긴다.
+        readyNotifiedAt: timestamp('ready_notified_at', { withTimezone: true }),
         createdAt: createdAt(),
         updatedAt: updatedAt(),
     },

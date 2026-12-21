@@ -59,8 +59,23 @@ import { createPreparationPayments } from './modules/recommendations/preparation
 import { createPreparationService } from './modules/recommendations/preparations.js';
 import { createNoticeRepository, createNoticeService } from './modules/notices/notices.js';
 import { createMessageRepository, createMessageService } from './modules/messages/messages.js';
+import {
+    createExpoPushSender,
+    createPushRepository,
+    createPushService,
+} from './modules/push/push.js';
+import { waitUntil } from '@vercel/functions';
 console.log('[boot] module loaded');
 const isVercel = Boolean(process.env.VERCEL);
+
+// 응답을 보낸 뒤에도 작업을 이어간다. Vercel은 waitUntil로 함수가 끝나지 않게 붙잡고,
+// 함수 최대 실행 시간이 지나면 작업도 끊긴다. 로컬에서는 그냥 이어서 실행한다.
+function runInBackground(task: () => Promise<unknown>) {
+    const promise = task().catch((error: unknown) => {
+        console.error('[background] task failed', error);
+    });
+    if (isVercel) waitUntil(promise);
+}
 
 function createServer() {
     const config = loadConfig();
@@ -172,6 +187,12 @@ function createServer() {
         jobTtlHours: config.QUESTION_GENERATION_JOB_TTL_HOURS,
     });
     const storePurchase = createStorePurchase(config, database.db);
+    const pushService = createPushService(
+        createPushRepository(database.db),
+        createExpoPushSender(
+            config.EXPO_ACCESS_TOKEN === undefined ? {} : { accessToken: config.EXPO_ACCESS_TOKEN },
+        ),
+    );
     const recommendationRepository = createRecommendationRepository(database.db);
     const recommendationService = createRecommendationService({
         repository: recommendationRepository,
@@ -204,6 +225,7 @@ function createServer() {
             userService: createUserService(userRepository),
             noticeService: createNoticeService(createNoticeRepository(database.db)),
             messageService: createMessageService(createMessageRepository(database.db)),
+            pushService,
             alarmService: createAlarmService(alarmRepository),
             questionService: createQuestionService(
                 questionRepository,
@@ -230,7 +252,11 @@ function createServer() {
             preparationService: createPreparationService(
                 createPreparationPayments(database.db),
                 recommendationService,
-                { processQueuedJob: generationJobService.processJob },
+                {
+                    processQueuedJob: generationJobService.processJob,
+                    runInBackground,
+                    onReady: pushService.notifyPreparationReady,
+                },
             ),
             generationJobService,
             recommendationService,

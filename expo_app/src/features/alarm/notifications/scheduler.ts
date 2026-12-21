@@ -4,6 +4,7 @@ import type Alarm from '../types/Alarm';
 import { nextAlarmDate, nextOccurrence, parseTime } from '../utils/time';
 import { soundSettingsOf } from '../utils/sound';
 import { t } from '@/lib/i18n';
+import { claimPreparationNotice } from './preparationNotices';
 import {
     getAlarmModule,
     hasAlarmModule,
@@ -21,12 +22,22 @@ const NAG_INTERVAL_MS = 60 * 1000;
 // 앱이 열려 있을 때도 알람이 보이고 소리가 나도록 하고, Android 알림 채널을 만든다.
 export async function setupNotifications() {
     Notifications.setNotificationHandler({
-        handleNotification: async () => ({
-            shouldShowBanner: true,
-            shouldShowList: true,
-            shouldPlaySound: true,
-            shouldSetBadge: false,
-        }),
+        handleNotification: async (notification) => {
+            // 서버가 보낸 준비 완료 푸시는 앱이 이미 같은 내용을 알렸으면 감춘다.
+            const { trigger, content } = notification.request;
+            const preparationId = content.data?.preparationId;
+            const duplicate =
+                trigger !== null && 'type' in trigger && trigger.type === 'push' &&
+                content.data?.type === 'preparation_ready' &&
+                typeof preparationId === 'string' &&
+                !claimPreparationNotice(preparationId);
+            return {
+                shouldShowBanner: !duplicate,
+                shouldShowList: !duplicate,
+                shouldPlaySound: !duplicate,
+                shouldSetBadge: false,
+            };
+        },
     });
 
     if (Platform.OS === 'android') {

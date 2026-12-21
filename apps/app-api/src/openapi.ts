@@ -759,6 +759,23 @@ export const openApiDocument = {
                 },
             },
         },
+        '/v1/push-tokens': {
+            put: {
+                tags: ['Users'],
+                summary: 'Register this device for push notifications',
+                description:
+                    'Body: { token: ExponentPushToken[...], platform: ios|android, locale: ko|en|ja }. A token already registered by another account moves to the caller.',
+                security: bearer,
+                responses: { '204': emptyResponse, '400': errorResponse, '401': errorResponse },
+            },
+            delete: {
+                tags: ['Users'],
+                summary: 'Stop push notifications for this device',
+                description: 'Body: { token }. Only removes the caller\'s own token.',
+                security: bearer,
+                responses: { '204': emptyResponse, '400': errorResponse, '401': errorResponse },
+            },
+        },
         '/v1/question-preparations/resume': {
             post: {
                 tags: ['Questions'],

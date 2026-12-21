@@ -29,6 +29,8 @@ const configSchema = z
         AI_QUESTION_API_URL: z.string().url().default('http://127.0.0.1:3002'),
         AI_SERVICE_TOKEN: z.string().trim().min(32).optional(),
         CRON_SECRET: z.string().trim().min(32).optional(),
+        // Expo 계정에서 푸시 보안(Enhanced Security)을 켰을 때만 필요하다.
+        EXPO_ACCESS_TOKEN: z.string().trim().min(1).optional(),
         AI_QUESTION_API_TIMEOUT_MS: z.coerce.number().int().min(1000).max(160000).default(120000),
         QUESTION_GENERATION_JOB_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
         LOG_LEVEL: z

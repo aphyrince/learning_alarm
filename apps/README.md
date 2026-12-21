@@ -109,6 +109,7 @@ requires keys for all three model providers.
 | `GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT`  |           App API: No | None                          | Service account email the push subscription uses to sign its OIDC token.                                                                                                                                                             |
 | `AI_SERVICE_TOKEN`                  | Both APIs: Production | None                          | Shared server-to-server bearer secret, at least 32 characters. Set the same value in both deployments; never expose to Expo.                                                                                                         |
 | `CRON_SECRET`                       |   App API: Optional   | None                          | Optional bearer secret for manually scheduled worker calls. Expo-driven preparation polling does not require Cron or this variable.                                                                                                 |
+| `EXPO_ACCESS_TOKEN`                 |   App API: Optional   | None                          | Only needed when Enhanced Security for push notifications is turned on in the Expo account. Ready pushes are sent through the free Expo Push Service.                                                                                |
 | `AI_QUESTION_API_URL`               |           App API: No | `http://127.0.0.1:3002`       | AI Question API base URL used by the App API worker.                                                                                                                                                                                 |
 | `AI_QUESTION_API_TIMEOUT_MS`        |           App API: No | `120000`                      | App-to-AI request deadline in milliseconds, integer 1000–160000.                                                                                                                                                                     |
 | `QUESTION_GENERATION_JOB_TTL_HOURS` |           App API: No | `24`                          | Lifetime for queued generation jobs, integer 1–168. Expired and stale jobs fail instead of retrying to avoid duplicate provider charges.                                                                                             |
@@ -429,6 +430,25 @@ VALUES ('<user uuid>', '코인 보상 안내', '이벤트 보상으로 코인 10
 
 Set `deleted_at = now()` to hide a message.
 
+### Ready push notifications
+
+When `POST /v1/question-preparations` leaves a preparation pending, the App API keeps
+generating after the response with Vercel `waitUntil` (a plain background promise on
+local runs), so a question is ready even if the app is closed. The first request that
+sees the preparation become ready sets `question_preparations.ready_notified_at` and
+sends one push to every device of the user through the Expo Push Service; app polling
+afterwards does not push again. Devices register with `PUT /v1/push-tokens`
+(`{ token, platform, locale }`) and unregister with `DELETE /v1/push-tokens` before
+logout or when notifications are turned off. Tokens Expo reports as
+`DeviceNotRegistered` are deleted. Background work shares the function's maximum
+duration (300 seconds by default on Hobby), which is above `AI_JOB_TIMEOUT_MS`.
+A preparation scheduled for some time before the alarm still starts only when the app
+sends its request, so a closed app at that moment does not start one.
+
+Push delivery needs push credentials in the EAS project: FCM V1 credentials for
+Android (`eas credentials`, plus `android.googleServicesFile` in `app.json`) and an
+APNs key for iOS. Expo Go cannot receive these pushes; use a development build.
+
 ## Vercel deployment
 
 Create two Vercel projects from the repository and set their Root Directory to
@@ -441,7 +461,8 @@ into Swagger UI or other OpenAPI tooling.
 While a preparation is pending, Expo polls
 `GET /v1/question-preparations/{localAlarmId}`. The authenticated request claims and
 processes only that preparation's queued job, then returns the generated question;
-Expo stops polling once it receives `ready`. No Vercel Cron configuration is needed.
+Expo stops polling once it receives `ready`. The creating request also keeps generating
+after its response with `waitUntil`, then sends a ready push. No Vercel Cron configuration is needed.
 
 Configure App API environment variables per environment:
 

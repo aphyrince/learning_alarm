@@ -5,12 +5,12 @@ import type { QuestionPreparation } from '@/features/question/api/recommendation
 import { useSettingStore } from '@/features/settings/hooks/useSettingStore';
 import type Alarm from '../types/Alarm';
 import { formatTime } from '../utils/time';
+import { claimPreparationNotice } from './preparationNotices';
 
 const CHANNEL_ID = 'info';
 
 // 새 문제를 요청했거나 준비 중인 것을 본 알람. 준비가 끝나는 순간에만 알리고, 이미 준비돼 있던 문제는 알리지 않는다.
 const preparing = new Set<string>();
-const notified = new Set<string>();
 const keyOf = (userId: string, alarmId: string) => `${userId}:${alarmId}`;
 
 export function markPreparing(userId: string, alarmId: string) {
@@ -18,7 +18,7 @@ export function markPreparing(userId: string, alarmId: string) {
 }
 
 let channelReady: Promise<void> | null = null;
-function ensureChannel() {
+export function ensureInfoChannel() {
     if (Platform.OS !== 'android') return Promise.resolve();
     channelReady ??= Notifications.setNotificationChannelAsync(CHANNEL_ID, {
         name: t('notify.channel'),
@@ -37,7 +37,7 @@ export async function presentInfoNotification(
     if (!useSettingStore.getState().notificationsEnabled) return;
     const permission = await Notifications.getPermissionsAsync();
     if (!permission.granted) return;
-    await ensureChannel();
+    await ensureInfoChannel();
     await Notifications.scheduleNotificationAsync({
         identifier,
         content: { title, body, data, sound: false },
@@ -62,9 +62,9 @@ export function handlePreparationStatus(
             preparing.delete(key);
         return;
     }
-    if (!preparing.has(key) || notified.has(preparation.preparationId)) return;
+    if (!preparing.has(key)) return;
     preparing.delete(key);
-    notified.add(preparation.preparationId);
+    if (!claimPreparationNotice(preparation.preparationId)) return;
     const { period, text } = formatTime(alarm.time, t);
     void presentInfoNotification(
         `prepared-${preparation.preparationId}`,

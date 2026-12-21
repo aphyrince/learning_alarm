@@ -46,6 +46,7 @@ function setup({ native = true, exactAlarm = true, syncFails = false } = {}) {
             getAlarmModule: () => nativeModule,
         },
         '@/lib/i18n': { t: (key) => key },
+        './preparationNotices': { claimPreparationNotice: () => true },
         '../utils/sound': {
             soundSettingsOf: ({ soundType = 'alarm', soundVolume = 100, vibrationStrength = 100 }) =>
                 ({ soundType, soundVolume, vibrationStrength }),
