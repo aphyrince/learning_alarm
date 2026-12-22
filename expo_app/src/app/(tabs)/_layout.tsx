@@ -1,56 +1,45 @@
-import { Tabs } from 'expo-router';
-import { AlarmClock, LibraryBig, Settings } from 'lucide-react-native';
+import { NativeTabs } from 'expo-router/native-tabs';
 import { useUnstableNativeVariable } from 'nativewind';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
 
+// statistics는 아직 준비 중이라 탭에 넣지 않는다.
+// 탭 바는 콘텐츠 위에 겹쳐 띄운다. 각 화면이 탭 바 높이만큼 스크롤 여백을 직접 둔다(useTabBarInset).
 export default function TabLayout() {
+    const { t } = useTranslation();
     const background = useUnstableNativeVariable('--color-background');
+    const surface = useUnstableNativeVariable('--color-surface');
     const primary = useUnstableNativeVariable('--color-primary');
-    const secondary = useUnstableNativeVariable('--color-secondary');
-    const foregroundSecondary = useUnstableNativeVariable('--color-foreground-secondary');
+    const inactive = useUnstableNativeVariable('--color-foreground-secondary');
 
     return (
-        <Tabs
-            screenOptions={{
-                headerShown: false,
-
-                tabBarActiveTintColor: primary,
-                tabBarInactiveTintColor: foregroundSecondary,
-
-                tabBarStyle: {
-                    backgroundColor: background,
-                    borderBlockColor: secondary,
-                    elevation: 0,
-                    height: 80,
-                },
-                tabBarLabelStyle: {
-                    fontSize: 11,
-                    fontWeight: '600',
-                    marginTop: 4,
-                },
-            }}
+        <NativeTabs
+            backgroundColor={background}
+            indicatorColor={surface}
+            tintColor={primary}
+            iconColor={{ default: inactive, selected: primary }}
+            labelStyle={{ default: { color: inactive }, selected: { color: primary } }}
         >
-            <Tabs.Screen
-                name='index'
-                options={{
-                    title: '알람',
-                    tabBarIcon: ({ color, size }) => <AlarmClock color={color} size={size} />,
-                }}
-            />
-            <Tabs.Screen
-                name='questions'
-                options={{
-                    title: '문제 기록',
-                    tabBarIcon: ({ color, size }) => <LibraryBig color={color} size={size} />,
-                }}
-            />
-            <Tabs.Screen name='statistics' options={{ href: null }} />
-            <Tabs.Screen
-                name='setting'
-                options={{
-                    title: '설정',
-                    tabBarIcon: ({ color, size }) => <Settings color={color} size={size} />,
-                }}
-            />
-        </Tabs>
+            <NativeTabs.Trigger name='index' disableAutomaticContentInsets>
+                <NativeTabs.Trigger.Label>{t('tab.alarm')}</NativeTabs.Trigger.Label>
+                <NativeTabs.Trigger.Icon
+                    sf={{ default: 'alarm', selected: 'alarm.fill' }}
+                    md='alarm'
+                />
+            </NativeTabs.Trigger>
+            <NativeTabs.Trigger name='questions' disableAutomaticContentInsets>
+                <NativeTabs.Trigger.Label>{t('tab.questions')}</NativeTabs.Trigger.Label>
+                <NativeTabs.Trigger.Icon
+                    sf={{ default: 'books.vertical', selected: 'books.vertical.fill' }}
+                    md='library_books'
+                />
+            </NativeTabs.Trigger>
+            <NativeTabs.Trigger name='setting' disableAutomaticContentInsets>
+                <NativeTabs.Trigger.Label>{t('tab.setting')}</NativeTabs.Trigger.Label>
+                <NativeTabs.Trigger.Icon
+                    sf={{ default: 'gearshape', selected: 'gearshape.fill' }}
+                    md='settings'
+                />
+            </NativeTabs.Trigger>
+        </NativeTabs>
     );
 }

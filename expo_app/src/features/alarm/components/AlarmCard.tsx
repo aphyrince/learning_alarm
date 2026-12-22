@@ -3,11 +3,12 @@ import { router } from 'expo-router';
 import ThemedSwitch from '@/shared/ThemedSwitch';
 import cn from '@/lib/utils/cn';
 import type Alarm from '../types/Alarm';
-import { dayLabels, displayDayOrder, formatRepeat, formatTime } from '../utils/time';
-import { useCallback, useMemo } from 'react';
+import { displayDayOrder, formatTime } from '../utils/time';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
+import { CUSTOM_DIFFICULTY, difficultyLabel } from '@/features/question/utils/difficulty';
 import HorizonLine from '@/shared/HorizonLine';
 import { useAlarmPreparation } from '../hooks/useAlarmPreparation';
-import { ChevronDown, ChevronUp } from 'lucide-react-native';
+import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
 import AlarmPreparationBadge from './AlarmPreparationBadge';
 
@@ -20,38 +21,29 @@ interface Props {
 }
 
 export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props) {
-    const { period, text } = useMemo(() => formatTime(alarm.time), [alarm.time]);
-    const { badge, isReady, canResume, refund } = useAlarmPreparation(alarm);
+    const { t } = useTranslation();
+    const { period, text } = formatTime(alarm.time, t);
+    const { badge, isReady, canResume, refund, canRetry, retry } = useAlarmPreparation(alarm);
     const iconColor = useUnstableNativeVariable('--color-primary');
+    const dangerColor = useUnstableNativeVariable('--color-danger');
 
-    const confirmRemove = useCallback(
-        () =>
-            Alert.alert('알람 삭제', '이 알람을 삭제하시겠습니까?', [
-                { text: '취소', style: 'cancel' },
-                { text: '삭제', style: 'destructive', onPress: () => onRemove(alarm.id) },
-            ]),
-        [alarm.id],
-    );
+    const confirmRemove = () =>
+        Alert.alert(t('alarm.delete'), t('alarm.deleteConfirm'), [
+            { text: t('common.cancel'), style: 'cancel' },
+            { text: t('common.delete'), style: 'destructive', onPress: () => onRemove(alarm.id) },
+        ]);
 
     const handleToggle = () => {
         // 설정을 바꾸지 않고 다시 켜면 끄기 전에 준비해 둔 문제를 쓸지 묻는다.
         if (canResume) {
-            Alert.alert(
-                '이전에 준비된 문제가 있어요',
-                [
-                    '알람을 끄기 전에 준비해 둔 문제를 다시 사용할까요?',
-                    '• 문제 준비 비용은 다시 차감되지 않아요.',
-                    '• 오답·패스 페널티 코인은 다시 예약(차감)되고, 정답을 맞히면 돌려받아요.',
-                ].join('\n'),
-                [
-                    { text: '취소', style: 'cancel' },
-                    { text: '새 문제 준비', onPress: () => onToggle(alarm.id) },
-                    {
-                        text: '이전 문제 사용',
-                        onPress: () => onToggle(alarm.id, { resumeHeld: true }),
-                    },
-                ],
-            );
+            Alert.alert(t('alarm.resumeTitle'), t('alarm.resumeBody'), [
+                { text: t('common.cancel'), style: 'cancel' },
+                { text: t('alarm.resumeNew'), onPress: () => onToggle(alarm.id) },
+                {
+                    text: t('alarm.resumeHeld'),
+                    onPress: () => onToggle(alarm.id, { resumeHeld: true }),
+                },
+            ]);
             return;
         }
         // 준비된 문제가 있는 알람을 끄면 문제 준비에 쓴 코인은 돌려받지 못하므로 먼저 확인한다.
@@ -62,15 +54,23 @@ export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props)
         const penalty = refund?.penalty;
         const price = refund?.requestPrice;
         Alert.alert(
-            '준비된 문제가 있어요',
+            t('alarm.preparedTitle'),
             [
-                `• 오답·패스 페널티 코인${penalty === undefined ? '' : ` ${penalty}개`}만 환불돼요.`,
-                `• 문제 준비에 쓴 코인${price === undefined ? '' : ` ${price}개`}은 환불되지 않아요.`,
-                '알람 설정을 바꾸지 않고 다시 켜면 준비된 문제를 다시 사용할 수 있어요.',
+                penalty === undefined
+                    ? t('alarm.preparedPenalty')
+                    : t('alarm.preparedPenaltyCoins', { coins: penalty }),
+                price === undefined
+                    ? t('alarm.preparedPrice')
+                    : t('alarm.preparedPriceCoins', { coins: price }),
+                t('alarm.preparedHint'),
             ].join('\n'),
             [
-                { text: '취소', style: 'cancel' },
-                { text: '알람 끄기', style: 'destructive', onPress: () => onToggle(alarm.id) },
+                { text: t('common.cancel'), style: 'cancel' },
+                {
+                    text: t('alarm.turnOff'),
+                    style: 'destructive',
+                    onPress: () => onToggle(alarm.id),
+                },
             ],
         );
     };
@@ -89,7 +89,7 @@ export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props)
         >
             <View className='flex flex-row items-center'>
                 <View className='flex-1 gap-2'>
-                    <Text className='text-foreground'>{alarm.memo || '알람'}</Text>
+                    <Text className='text-foreground'>{alarm.memo || t('alarm.defaultName')}</Text>
                     <View className='flex flex-row items-end gap-2'>
                         <Text className='text-foreground pb-1'>{period}</Text>
                         <Text className='text-foreground text-4xl font-bold'>{text}</Text>
@@ -105,7 +105,7 @@ export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props)
                                         !reorder.canMoveUp && 'opacity-30',
                                     )}
                                     disabled={!reorder.canMoveUp}
-                                    accessibilityLabel='위로 이동'
+                                    accessibilityLabel={t('alarm.moveUp')}
                                     onPress={() => reorder.onMove(-1)}
                                 >
                                     <ChevronUp size={28} color={iconColor} />
@@ -116,7 +116,7 @@ export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props)
                                         !reorder.canMoveDown && 'opacity-30',
                                     )}
                                     disabled={!reorder.canMoveDown}
-                                    accessibilityLabel='아래로 이동'
+                                    accessibilityLabel={t('alarm.moveDown')}
                                     onPress={() => reorder.onMove(1)}
                                 >
                                     <ChevronDown size={28} color={iconColor} />
@@ -134,7 +134,7 @@ export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props)
                     </View>
                     {alarm.repeatDays.length === 0 || alarm.repeatDays.length === 7 ? (
                         <Text className='text-foreground-secondary'>
-                            {formatRepeat(alarm.repeatDays)}
+                            {t(alarm.repeatDays.length === 0 ? 'time.once' : 'time.everyday')}
                         </Text>
                     ) : (
                         <View className='flex flex-row gap-3'>
@@ -144,10 +144,10 @@ export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props)
                                     className={cn(
                                         alarm.repeatDays.includes(day)
                                             ? 'text-foreground'
-                                            : 'text-foreground-secondary',
+                                            : 'text-foreground-secondary opacity-50',
                                     )}
                                 >
-                                    {dayLabels[day]}
+                                    {t(`day.${day}`)}
                                 </Text>
                             ))}
                         </View>
@@ -158,14 +158,25 @@ export default function AlarmCard({ alarm, onToggle, onRemove, reorder }: Props)
             <HorizonLine />
 
             <View className='flex flex-row'>
-                <Text className='flex-1 text-foreground-secondary'>학습 주제 :</Text>
+                <Text className='flex-1 text-foreground-secondary'>{t('alarm.topic')}</Text>
                 <Text className='text-foreground'>
-                    {alarm.studyPrompt} ·{' '}
-                    {alarm.difficulty === '커스텀' && alarm.customDifficulty
-                        ? `커스텀(${alarm.customDifficulty})`
-                        : alarm.difficulty}
+                    {alarm.studyPrompt} · {difficultyLabel(alarm.difficulty, t)}
+                    {alarm.difficulty === CUSTOM_DIFFICULTY && alarm.customDifficulty
+                        ? `(${alarm.customDifficulty})`
+                        : ''}
                 </Text>
             </View>
+
+            {canRetry && reorder === undefined && (
+                <TouchableOpacity
+                    className='flex flex-row items-center justify-center gap-2 rounded-full border border-danger py-2'
+                    accessibilityLabel={t('alarm.retryPreparation')}
+                    onPress={retry}
+                >
+                    <RotateCcw size={16} color={dangerColor} />
+                    <Text className='text-danger font-semibold'>{t('alarm.retryPreparation')}</Text>
+                </TouchableOpacity>
+            )}
         </TouchableOpacity>
     );
 }

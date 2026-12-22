@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import type * as AppleAuthentication from 'expo-apple-authentication';
 import type * as AuthSession from 'expo-auth-session';
 import type * as WebBrowser from 'expo-web-browser';
+import { t } from '@/lib/i18n';
 import {
     appleDisplayName,
     googleRedirectUri,
@@ -18,7 +19,7 @@ function loadModule<T>(load: () => T, name: string): T {
     try {
         return load();
     } catch {
-        throw new SocialLoginError('unavailable', `${name}을(를) 이 빌드에서 사용할 수 없습니다.`);
+        throw new SocialLoginError('unavailable', t('social.moduleMissing', { name }));
     }
 }
 
@@ -34,10 +35,10 @@ export function googleClientId(): string | undefined {
 export async function getAppleCredential(nonce: string): Promise<SocialCredential> {
     const apple = loadModule(
         () => require('expo-apple-authentication') as typeof AppleAuthentication,
-        'Apple 로그인',
+        'Apple',
     );
     if (Platform.OS !== 'ios' || !(await apple.isAvailableAsync())) {
-        throw new SocialLoginError('unavailable', '이 기기에서는 Apple 로그인을 사용할 수 없습니다.');
+        throw new SocialLoginError('unavailable', t('social.deviceUnsupported', { name: 'Apple' }));
     }
     try {
         const credential = await apple.signInAsync({
@@ -48,7 +49,7 @@ export async function getAppleCredential(nonce: string): Promise<SocialCredentia
             nonce,
         });
         if (!credential.identityToken) {
-            throw new SocialLoginError('failed', 'Apple 로그인 응답이 올바르지 않습니다.');
+            throw new SocialLoginError('failed', t('social.invalidResponse', { name: 'Apple' }));
         }
         const displayName = appleDisplayName(credential.fullName);
         return {
@@ -58,7 +59,7 @@ export async function getAppleCredential(nonce: string): Promise<SocialCredentia
         };
     } catch (error) {
         if ((error as { code?: unknown } | null)?.code === 'ERR_REQUEST_CANCELED') {
-            throw new SocialLoginError('cancelled', 'Apple 로그인이 취소되었습니다.');
+            throw new SocialLoginError('cancelled', t('social.cancelled', { name: 'Apple' }));
         }
         throw error;
     }
@@ -77,11 +78,11 @@ export async function getGoogleCredential(nonce: string): Promise<SocialCredenti
             ? null
             : googleRedirectUri(Platform.OS, clientId, Constants.expoConfig?.android?.package);
     if (!clientId || !redirectUri) {
-        throw new SocialLoginError('unavailable', 'Google 로그인이 설정되지 않았습니다.');
+        throw new SocialLoginError('unavailable', t('social.notConfigured', { name: 'Google' }));
     }
     const session = loadModule(
         () => require('expo-auth-session') as typeof AuthSession,
-        'Google 로그인',
+        'Google',
     );
     const request = new session.AuthRequest({
         clientId,
@@ -93,10 +94,10 @@ export async function getGoogleCredential(nonce: string): Promise<SocialCredenti
     });
     const result = await request.promptAsync(googleDiscovery);
     if (result.type === 'cancel' || result.type === 'dismiss') {
-        throw new SocialLoginError('cancelled', 'Google 로그인이 취소되었습니다.');
+        throw new SocialLoginError('cancelled', t('social.cancelled', { name: 'Google' }));
     }
     if (result.type !== 'success' || !result.params.code) {
-        throw new SocialLoginError('failed', 'Google 로그인에 실패했습니다.');
+        throw new SocialLoginError('failed', t('social.providerFailed', { name: 'Google' }));
     }
     const token = await session.exchangeCodeAsync(
         {
@@ -108,7 +109,7 @@ export async function getGoogleCredential(nonce: string): Promise<SocialCredenti
         googleDiscovery,
     );
     if (!token.idToken) {
-        throw new SocialLoginError('failed', 'Google 로그인 응답이 올바르지 않습니다.');
+        throw new SocialLoginError('failed', t('social.invalidResponse', { name: 'Google' }));
     }
     return { kind: 'idToken', idToken: token.idToken };
 }
@@ -119,17 +120,17 @@ export async function getNaverCredential(
     state: string,
 ): Promise<SocialCredential> {
     const apiUrl = process.env.EXPO_PUBLIC_API_URL;
-    if (!apiUrl) throw new SocialLoginError('unavailable', 'API 주소가 설정되지 않았습니다.');
+    if (!apiUrl) throw new SocialLoginError('unavailable', t('social.notConfigured', { name: 'Naver' }));
     const browser = loadModule(
         () => require('expo-web-browser') as typeof WebBrowser,
-        '네이버 로그인',
+        'Naver',
     );
     const result = await browser.openAuthSessionAsync(
         naverAuthorizeUrl(clientId, apiUrl, state),
         NAVER_APP_REDIRECT,
     );
     if (result.type !== 'success') {
-        throw new SocialLoginError('cancelled', '네이버 로그인이 취소되었습니다.');
+        throw new SocialLoginError('cancelled', t('social.cancelled', { name: 'Naver' }));
     }
     return { kind: 'code', code: parseNaverCallback(result.url, state) };
 }

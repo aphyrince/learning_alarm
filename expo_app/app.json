@@ -13,6 +13,7 @@
             "usesAppleSignIn": true,
             "infoPlist": {
                 "ITSAppUsesNonExemptEncryption": false,
+                "UIBackgroundModes": ["audio"],
                 "NSAlarmKitUsageDescription": "예약한 학습 알람을 정확한 시간에 울리기 위해 사용합니다."
             }
         },

@@ -22,7 +22,7 @@ async function setup(t, balance = 2) {
         '0000_faithful_blizzard', '0001_great_proudstar', '0002_strong_victor_mancha',
         '0003_sad_fat_cobra', '0004_nosy_titania', '0005_eminent_marten_broadcloak',
         '0006_odd_madame_web', '0007_jazzy_jean_grey', '0008_dear_bloodaxe', '0009_held_preparations',
-        '0010_store_payments',
+        '0010_store_payments', '0011_pending_signups', '0012_user_messages', '0013_push_tokens',
     ]) await client.exec(await readFile(new URL(`../drizzle/${migration}.sql`, import.meta.url), 'utf8'));
     const userId = randomUUID();
     await client.query('insert into users (id, name, normalized_name) values ($1, $2, $3)', [userId, 'Test', 'test']);

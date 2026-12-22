@@ -1,203 +1,135 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Text, Vibration, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { randomUUID } from 'expo-crypto';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAlarms } from '@/features/alarm/hooks/useAlarms';
 import { useAlarmStoreHydrated } from '@/features/alarm/hooks/useAlarmStoreHydrated';
-import { acknowledgeAlarmStop, stopRinging } from '@/features/alarm/notifications/scheduler';
-import { getAlarmModule, usesNativeAlarm } from '../../../modules/alarm-module/src';
-import { randomUUID } from 'expo-crypto';
+import RingingBell from '@/features/execution/components/RingingBell';
+import { useKeepRinging } from '@/features/execution/hooks/useKeepRinging';
+import { usePreventBack } from '@/features/execution/hooks/usePreventBack';
 import {
     beginSolving,
-    cancelOccurrence,
-    dismissOccurrence,
-    getOccurrence,
+    isFinished,
     replaceGenerationRequest,
     saveStopped,
+    type ExecutionOccurrence,
 } from '@/features/execution/occurrences';
+import { silenceAlarm } from '@/features/execution/ringing';
+import {
+    attachPreparedQuestion,
+    hasPreparedQuestion,
+} from '@/features/execution/preparedQuestion';
 import { queueQuestionPreparation } from '@/features/question/api/recommendations';
-import { ApiError } from '@/lib/api/request';
-import { useAlarmStore } from '@/features/alarm/hooks/useAlarmStore';
-import { usePreventBack } from '@/features/execution/hooks/usePreventBack';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
+import { useUser } from '@/features/user/hooks/useUser';
+import { ApiError } from '@/lib/api/request';
 
 const PREPARATION_TIMEOUT_MS = 15_000;
 
-async function queueAlarmPreparation(input: Parameters<typeof queueQuestionPreparation>[0]) {
+// 서버에 문제를 요청한다. 실패하면 다음 시도가 새 요청이 되도록 요청 ID를 바꿔 둔다.
+async function prepareQuestion(occurrence: ExecutionOccurrence) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), PREPARATION_TIMEOUT_MS);
     try {
-        return await queueQuestionPreparation(input, controller.signal);
+        const { status } = await queueQuestionPreparation(
+            {
+                alarmId: occurrence.alarmId,
+                requestId: occurrence.generationRequestId,
+                studyPrompt: occurrence.studyPrompt,
+                difficulty: occurrence.difficulty,
+                customDifficulty: occurrence.customDifficulty,
+                challengePercent: occurrence.challengePercent,
+            },
+            controller.signal,
+        );
+        if (status === 'failed' || status === 'cancelled') {
+            await replaceGenerationRequest(occurrence.occurrenceId, randomUUID());
+            throw new Error('Question preparation failed.');
+        }
     } finally {
         clearTimeout(timeout);
     }
 }
 
+function parseTriggeredAt(value?: string) {
+    const time = Number(value);
+    return Number.isFinite(time) && time > 0 ? time : Date.now();
+}
+
+// 알람이 울리는 화면. 여기서는 알람을 끌 수 없고 문제 풀이로만 넘어간다.
 export default function RingingScreen() {
     usePreventBack();
-    const { alarmId, occurrenceId, triggeredAt, nativeStop, nativeFailure, nativeAudioError } =
-        useLocalSearchParams<{
-            alarmId: string;
-            occurrenceId?: string;
-            triggeredAt?: string;
-            nativeStop?: string;
-            nativeFailure?: string;
-            nativeAudioError?: string;
-        }>();
+    const { t } = useTranslation();
+    const { alarmId, occurrenceId, triggeredAt, autoStart, audioError } = useLocalSearchParams<{
+        alarmId: string;
+        occurrenceId: string;
+        triggeredAt?: string;
+        // iOS 시스템 알람에서 이미 '문제 풀기'를 누르고 들어왔다.
+        autoStart?: string;
+        audioError?: string;
+    }>();
     const hydrated = useAlarmStoreHydrated();
-    const { alarms, isReady } = useAlarms();
-    const alarm = alarms.find((item) => item.id === alarmId);
+    const { isPending: userPending } = useUser();
+    const alarm = useAlarms().alarms.find((item) => item.id === alarmId);
+    const ready = hydrated && !userPending;
     const [busy, setBusy] = useState(false);
-    const [failed, setFailed] = useState(false);
-    const processing = useRef(false);
-    const fallbackRequestId = useRef(randomUUID());
+    const started = useRef(false);
+    useKeepRinging(alarmId, occurrenceId, alarm);
 
-    const leaveWithoutQuestion = async (error: unknown, occurrenceId?: string) => {
-        const insufficientCoins = error instanceof ApiError && error.code === 'INSUFFICIENT_BALANCE';
-        console.error('Alarm stopped, but question preparation failed.', error);
-        if (occurrenceId) {
-            if (insufficientCoins) await dismissOccurrence(occurrenceId);
-            else await cancelOccurrence(occurrenceId);
-            if (usesNativeAlarm()) await getAlarmModule().acknowledgeOccurrence(occurrenceId);
-        } else {
-            await acknowledgeAlarmStop(alarmId);
-        }
-        router.replace('/');
-        Alert.alert(
-            '알람을 껐어요',
-            insufficientCoins
-                ? '코인이 부족해 문제를 준비하지 못했습니다. 알람은 종료됐어요.'
-                : '문제 준비에 실패했지만 알람은 종료됐어요. 네트워크를 확인한 뒤 다시 시도해 주세요.',
-        );
-    };
-
-    // 화면이 떠 있는 동안 계속 진동한다.
-    useEffect(() => {
-        if (!usesNativeAlarm()) Vibration.vibrate([500, 500], true);
-        return () => Vibration.cancel();
-    }, []);
-
-    const turnOff = async () => {
-        if (processing.current) return;
-        processing.current = true;
-        Vibration.cancel();
+    const startSolving = async () => {
+        if (started.current) return;
+        started.current = true;
         setBusy(true);
-        setFailed(false);
-
         try {
-            if (usesNativeAlarm() && !occurrenceId) {
-                const native = getAlarmModule();
-                await native.stopRinging(alarmId);
-                await native.acknowledgeStop(alarmId);
-                if (alarm?.repeatDays.length === 0)
-                    useAlarmStore.getState().disableFiredOneShot(alarm.userId, alarm.id);
+            if (!alarm) throw new Error('The ringing alarm no longer exists.');
+            const occurrence = await saveStopped(
+                occurrenceId,
+                alarm,
+                parseTriggeredAt(triggeredAt),
+                randomUUID(),
+                randomUUID(),
+            );
+            if (isFinished(occurrence)) {
+                await silenceAlarm({ alarmId, occurrenceId, alarm });
                 router.replace('/');
                 return;
             }
-            if (occurrenceId) {
-                const native = usesNativeAlarm() ? getAlarmModule() : undefined;
-                let record = await getOccurrence(occurrenceId);
-                if (!record || record.state === 'ringing') {
-                    if (native) await native.stopOccurrence(alarmId, occurrenceId);
-                    else await stopRinging(alarm, alarmId);
-                    if (!alarm) {
-                        await native?.acknowledgeOccurrence(occurrenceId);
-                        router.replace('/');
-                        return;
-                    }
-                    const time = Number(triggeredAt);
-                    record = await saveStopped(
-                        occurrenceId,
-                        alarm,
-                        Number.isFinite(time) && time > 0 ? time : Date.now(),
-                        randomUUID(),
-                        randomUUID(),
-                    );
+            if (occurrence.state === 'stopped') {
+                // 기기에 준비된 문제가 있으면 서버를 거치지 않고 바로 풀이를 시작한다.
+                const stored = await hasPreparedQuestion(occurrence).catch(() => false);
+                if (!stored) await prepareQuestion(occurrence);
+                const solving = await beginSolving(occurrenceId);
+                if (stored) {
+                    await attachPreparedQuestion(solving).catch((error: unknown) => {
+                        // 붙이지 못하면 풀이 화면이 서버에서 문제를 받아 온다.
+                        console.error('Could not use the question stored on this device.', error);
+                    });
                 }
-                if (!alarm) {
-                    await native?.acknowledgeOccurrence(occurrenceId);
-                    router.replace('/');
-                    return;
-                }
-                if (record.alarmId !== alarmId || record.userId !== alarm.userId) {
-                    await native?.acknowledgeOccurrence(occurrenceId);
-                    router.replace('/');
-                    return;
-                }
-                if (alarm.repeatDays.length === 0)
-                    useAlarmStore.getState().disableFiredOneShot(alarm.userId, alarm.id);
-                if (record.dismissed || record.state === 'completed') {
-                    await native?.acknowledgeOccurrence(occurrenceId);
-                    router.replace('/');
-                    return;
-                }
-                if (record.state === 'stopped') {
-                    await native?.acknowledgeOccurrence(occurrenceId);
-                    try {
-                        const prepared = await queueAlarmPreparation({
-                            alarmId,
-                            requestId: record.generationRequestId,
-                            studyPrompt: record.studyPrompt,
-                            difficulty: record.difficulty,
-                            customDifficulty: record.customDifficulty,
-                            challengePercent: record.challengePercent,
-                        });
-                        if (prepared.status === 'failed' || prepared.status === 'cancelled') {
-                            await replaceGenerationRequest(occurrenceId, randomUUID());
-                            throw new Error('Question preparation failed.');
-                        }
-                    } catch (error) {
-                        await leaveWithoutQuestion(error, occurrenceId);
-                        return;
-                    }
-                    await beginSolving(occurrenceId);
-                }
-                await native?.acknowledgeOccurrence(occurrenceId);
-                router.replace({
-                    pathname: '/execution/solving',
-                    params: { alarmId, occurrenceId },
-                });
-                return;
             }
-            await stopRinging(alarm, alarmId);
-            await acknowledgeAlarmStop(alarmId);
-            if (!alarm) {
-                router.replace('/');
-                return;
-            }
-            if (alarm.repeatDays.length === 0)
-                useAlarmStore.getState().disableFiredOneShot(alarm.userId, alarm.id);
-            try {
-                const prepared = await queueAlarmPreparation({
-                    alarmId,
-                    requestId: fallbackRequestId.current,
-                    studyPrompt: alarm.studyPrompt,
-                    difficulty: alarm.difficulty,
-                    customDifficulty: alarm.customDifficulty,
-                    challengePercent: alarm.challengePercent ?? 0,
-                });
-                if (prepared.status === 'failed' || prepared.status === 'cancelled') {
-                    fallbackRequestId.current = randomUUID();
-                    throw new Error('Question preparation failed.');
-                }
-            } catch (error) {
-                await leaveWithoutQuestion(error);
-                return;
-            }
-            router.replace({ pathname: '/execution/solving', params: { alarmId } });
+            router.replace({ pathname: '/execution/solving', params: { alarmId, occurrenceId } });
         } catch (error) {
-            console.error('Alarm stop or question preparation failed.', error);
-            setFailed(true);
-            setBusy(false);
-            processing.current = false;
+            // 문제를 준비할 수 없어도 풀지 않고 끌 수는 없게 계산 문제로 대신한다.
+            console.error('Question preparation failed. Falling back to arithmetic.', error);
+            const insufficientCoins =
+                error instanceof ApiError && error.code === 'INSUFFICIENT_BALANCE';
+            router.replace({
+                pathname: '/execution/arithmetic',
+                params: {
+                    alarmId,
+                    occurrenceId,
+                    reason: insufficientCoins ? 'insufficient_coins' : 'unavailable',
+                },
+            });
         }
     };
 
     useEffect(() => {
-        if (nativeStop === '1' && hydrated && isReady && !failed) void turnOff();
-    }, [nativeStop, hydrated, isReady, failed]);
+        if (autoStart === '1' && ready) void startSolving();
+    }, [autoStart, ready]);
 
-    if (!hydrated || !isReady) {
+    if (!ready) {
         return (
             <SafeAreaView className='flex-1 bg-background items-center justify-center'>
                 <ActivityIndicator />
@@ -208,31 +140,25 @@ export default function RingingScreen() {
     return (
         <SafeAreaView className='flex-1 bg-background'>
             <View className='flex-1 items-center justify-center gap-4 p-4'>
-                <Text className='text-foreground-secondary text-lg'>알람</Text>
-                <Text className='text-foreground text-7xl font-bold'>{alarm?.time ?? '--:--'}</Text>
+                <RingingBell />
+                <Text className='mt-6 text-foreground text-7xl font-bold'>
+                    {alarm?.time ?? '--:--'}
+                </Text>
                 {alarm?.memo ? (
                     <Text className='text-foreground text-xl text-center'>{alarm.memo}</Text>
                 ) : null}
-                {nativeFailure === '1' ? (
-                    <Text className='text-danger text-center'>알람 소리를 시작하지 못했어요.</Text>
-                ) : null}
-                {nativeAudioError === '1' ? (
-                    <Text className='text-danger text-center'>
-                        알람 소리를 다시 시작하고 있어요.
-                    </Text>
-                ) : null}
-                {failed ? (
-                    <Text className='text-danger text-center'>
-                        알람 정지 또는 잔액 확인에 실패했어요. 다시 시도해 주세요.
-                    </Text>
+                <Text className='text-foreground-secondary text-lg text-center'>
+                    {t('ringing.hint')}
+                </Text>
+                {audioError === '1' ? (
+                    <Text className='text-danger text-center'>{t('native.audioError')}</Text>
                 ) : null}
             </View>
             <View className='p-4 pb-8'>
                 <ConFirmButton
-                    text={failed ? '다시 시도' : '알람 끄기'}
-                    size='lg'
-                    disabled={busy}
-                    onPress={turnOff}
+                    text={t('ringing.solve')}
+                    isPending={busy}
+                    onPress={() => void startSolving()}
                 />
             </View>
         </SafeAreaView>

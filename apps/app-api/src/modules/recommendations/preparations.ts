@@ -37,9 +37,20 @@ export function createPreparationService(
     recommendations: RecommendationService,
     options: {
         processQueuedJob?: (jobId: string) => Promise<ProcessedGenerationJob | null>;
+        // 응답을 보낸 뒤에도 작업을 끝까지 실행한다. Vercel에서는 waitUntil을 쓴다.
+        runInBackground?: (task: () => Promise<unknown>) => void;
+        // 준비가 끝난 것을 처음 본 요청에서 부른다. 실패해도 준비 결과에는 영향을 주지 않는다.
+        onReady?: (userId: string, preparation: { preparationId: string; localAlarmId: string }) => Promise<void>;
     } = {},
 ) {
-    return {
+    const notifyReady = async (userId: string, preparationId: string, localAlarmId: string) => {
+        try {
+            await options.onReady?.(userId, { preparationId, localAlarmId });
+        } catch (error) {
+            console.error('[preparation] ready notification failed', error);
+        }
+    };
+    const service = {
         async create(userId: string, input: z.infer<typeof preparationRequestSchema>) {
             const { localAlarmId, ...recommendationInput } = input;
             const requestHash = hashOf(recommendationInput);
@@ -83,6 +94,12 @@ export function createPreparationService(
             }
             const state = result.recommendation.status === 'ready' ? 'ready' : 'pending';
             const preparation = await payments.attach(userId, reserved.preparation.id, result.recommendation.recommendationId, state);
+            if (preparation.status === 'ready') {
+                await notifyReady(userId, preparation.id, preparation.localAlarmId);
+            } else if (options.runInBackground) {
+                // 앱이 상태를 묻지 않아도 서버가 문제를 만들고, 끝나면 푸시로 알린다.
+                options.runInBackground(() => service.get(userId, localAlarmId));
+            }
             return createPreparationResponseSchema.parse({
                 preparationId: preparation.id,
                 localAlarmId: preparation.localAlarmId,
@@ -119,6 +136,7 @@ export function createPreparationService(
             }
             const status = recommendation.status === 'ready' ? 'ready' : 'pending';
             await payments.attach(userId, preparation.id, recommendation.recommendationId, status);
+            if (status === 'ready') await notifyReady(userId, preparation.id, localAlarmId);
             return preparationSchema.parse({
                 preparationId: preparation.id, localAlarmId, status, recommendation,
                 requestPrice: preparation.requestPrice, penalty: preparation.penalty,
@@ -144,9 +162,10 @@ export function createPreparationService(
         async resume(userId: string, input: z.infer<typeof preparationRequestSchema>) {
             const resumed = await payments.resume(userId, input.localAlarmId, hashOf(input));
             if (!resumed) return { resumed: false as const };
-            return { resumed: true as const, preparation: await this.get(userId, input.localAlarmId) };
+            return { resumed: true as const, preparation: await service.get(userId, input.localAlarmId) };
         },
     };
+    return service;
 }
 
 export type PreparationService = ReturnType<typeof createPreparationService>;

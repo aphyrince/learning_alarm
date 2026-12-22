@@ -17,12 +17,16 @@ import {
 import type Alarm from '../types/Alarm';
 import { cancelQuestionPreparation, queueQuestionPreparation, resumeQuestionPreparation } from '@/features/question/api/recommendations';
 import { ApiError } from '@/lib/api/request';
+import { t } from '@/lib/i18n';
 import { readSession, withSessionLock } from '@/features/user/api/session/session';
+import { markPreparing } from '../notifications/preparationReady';
+import { rememberPreparation } from '../utils/rememberPreparation';
+import { removePreparedQuestion } from '@/features/question/preparedQuestions';
 
 const noAlarms: Alarm[] = [];
 
 // 저장된 알람 목록과 예약된 알림을 일치시킨다. 앱 최상단에서 한 번만 사용한다.
-// 알람·로그인 사용자·알림 설정이 바뀔 때마다 다시 예약한다.
+// 알람·로그인 사용자·알림·언어 설정이 바뀔 때마다 다시 예약한다.
 export function useAlarmNotificationSync() {
     const hydrated = useAlarmStoreHydrated();
     const { data: user, isPending } = useUser();
@@ -30,6 +34,7 @@ export function useAlarmNotificationSync() {
     const alarms = useAlarmStore((state) => state.alarmsByUser[userId] ?? noAlarms);
     const pendingQuestionSync = useAlarmStore((state) => selectPendingQuestionSync(state, userId));
     const notificationsEnabled = useSettingStore((state) => state.notificationsEnabled);
+    const language = useSettingStore((state) => state.language);
     const reconciledUser = useRef<string | null>(null);
     const warned = useRef(new Set<string>());
     const failedAtResume = useRef(new Map<string, number>());
@@ -57,7 +62,7 @@ export function useAlarmNotificationSync() {
 
     useEffect(() => {
         setupNotifications().catch(console.error);
-    }, []);
+    }, [language]);
 
     // 'before_alarm' 알람의 문제 준비 시각이 되면 요청한다. 앱이 꺼져 있으면 알람이 울릴 때 준비한다.
     useEffect(() => {
@@ -80,11 +85,14 @@ export function useAlarmNotificationSync() {
                 const current = useAlarmStore.getState().pendingQuestionSyncByUser[userId]?.[alarmId];
                 if (!userId || current?.requestId !== pending.requestId) continue;
                 const failureKey = `${userId}:${alarmId}`;
-                if (failedAtResume.current.get(failureKey) === resume) continue;
+                // 실패한 요청은 앱을 다시 열 때까지 기다린다. 사용자가 다시 시도하면 실패 기록이 지워져 바로 보낸다.
+                if (pending.failure && failedAtResume.current.get(failureKey) === resume) continue;
                 let retried = false;
                 try {
                     if (pending.action === 'cancel') {
                         const cancelled = await cancelQuestionPreparation(alarmId, pending.reason);
+                        // 정리한 준비의 문제는 더 이상 쓸 수 없다. 보류했다가 다시 쓰면 그때 다시 받는다.
+                        await removePreparedQuestion(userId, alarmId);
                         const alarm = useAlarmStore.getState().alarmsByUser[userId]?.find((item) => item.id === alarmId);
                         if (
                             cancelled.held &&
@@ -106,7 +114,7 @@ export function useAlarmNotificationSync() {
                             customDifficulty: pending.alarm.customDifficulty,
                             challengePercent: pending.alarm.challengePercent ?? 0,
                         };
-                        let prepared: { status: string } | undefined;
+                        let prepared: Awaited<ReturnType<typeof queueQuestionPreparation>> | { status: 'ready' } | undefined;
                         if (pending.holdExisting) {
                             const held = await cancelQuestionPreparation(alarmId, 'disabled');
                             if (held.held) {
@@ -121,6 +129,8 @@ export function useAlarmNotificationSync() {
                         if (pending.action === 'resume' && (await resumeQuestionPreparation(input)).resumed) {
                             prepared = { status: 'ready' };
                         }
+                        // 새로 준비하는 문제는 준비가 끝났을 때 알린다.
+                        if (!prepared) markPreparing(userId, alarmId);
                         try {
                             prepared ??= await queueQuestionPreparation(input);
                         } catch (error) {
@@ -128,6 +138,11 @@ export function useAlarmNotificationSync() {
                             if (!active || useAlarmStore.getState().pendingQuestionSyncByUser[userId]?.[alarmId]?.requestId !== pending.requestId) continue;
                             await cancelQuestionPreparation(alarmId, 'settings_changed');
                             prepared = await queueQuestionPreparation(input);
+                        }
+                        // 바로 준비된 문제는 상태 조회를 기다리지 않고 기기에 저장한다.
+                        if ('preparationId' in prepared) {
+                            const current = useAlarmStore.getState().alarmsByUser[userId]?.find((item) => item.id === alarmId);
+                            if (current) await rememberPreparation(userId, current, prepared).catch(console.error);
                         }
                         if (prepared.status === 'failed' || prepared.status === 'cancelled') {
                             failedAtResume.current.set(failureKey, resume);
@@ -153,7 +168,7 @@ export function useAlarmNotificationSync() {
                     }
                     if (!warned.current.has(`preparation:${alarmId}`)) {
                         warned.current.add(`preparation:${alarmId}`);
-                        Alert.alert('문제 준비 대기', '알람은 저장됐지만 문제 준비에 실패했어요. 코인 잔액과 네트워크를 확인해 주세요.');
+                        Alert.alert(t('sync.prepareFailed'), t('sync.prepareFailedBody'));
                     }
                 }
             }
@@ -177,7 +192,7 @@ export function useAlarmNotificationSync() {
                     console.error(error);
                     if (!warned.current.has('module')) {
                         warned.current.add('module');
-                        Alert.alert('알람 모듈 없음', '네이티브 알람을 사용하려면 Development Build를 설치해 주세요.');
+                        Alert.alert(t('sync.noModule'), t('sync.noModuleBody'));
                     }
                     return;
                 }
@@ -190,9 +205,9 @@ export function useAlarmNotificationSync() {
                 if (!permission.exactAlarm) {
                     if (!warned.current.has('exact')) {
                         warned.current.add('exact');
-                        Alert.alert('알람 권한 필요', '정확한 시각에 알람을 울리려면 알람 권한을 허용해 주세요.', [
-                            { text: '나중에', style: 'cancel' },
-                            { text: '설정', onPress: () => {
+                        Alert.alert(t('sync.exactAlarm'), t('sync.exactAlarmBody'), [
+                            { text: t('common.later'), style: 'cancel' },
+                            { text: t('common.openSettings'), onPress: () => {
                                 const open = Platform.OS === 'android' ? native.requestPermissions() : Linking.openSettings();
                                 void open.catch(console.error);
                             } },
@@ -203,18 +218,18 @@ export function useAlarmNotificationSync() {
                 if (Platform.OS === 'android' && !(await ensureNotificationPermission())) {
                     if (!warned.current.has('notifications')) {
                         warned.current.add('notifications');
-                        Alert.alert('알림 권한 필요', '알람을 확인하고 끄려면 알림을 허용해 주세요.', [
-                            { text: '나중에', style: 'cancel' },
-                            { text: '설정', onPress: () => void Linking.openSettings().catch(console.error) },
+                        Alert.alert(t('sync.notification'), t('sync.notificationBody'), [
+                            { text: t('common.later'), style: 'cancel' },
+                            { text: t('common.openSettings'), onPress: () => void Linking.openSettings().catch(console.error) },
                         ]);
                     }
                     return;
                 }
                 if (Platform.OS === 'android' && !permission.fullScreen && !warned.current.has('fullScreen')) {
                     warned.current.add('fullScreen');
-                    Alert.alert('전체 화면 알람', '전체 화면 알람이 허용되지 않아 일반 알림으로 표시됩니다.', [
-                        { text: '나중에', style: 'cancel' },
-                        { text: '설정', onPress: () => void native.openFullScreenSettings().catch(console.error) },
+                    Alert.alert(t('sync.fullScreen'), t('sync.fullScreenBody'), [
+                        { text: t('common.later'), style: 'cancel' },
+                        { text: t('common.openSettings'), onPress: () => void native.openFullScreenSettings().catch(console.error) },
                     ]);
                 }
             } else if (!(await ensureNotificationPermission())) return;
@@ -238,9 +253,9 @@ export function useAlarmNotificationSync() {
             console.error(error);
             if (!warned.current.has('sync')) {
                 warned.current.add('sync');
-                Alert.alert('알람 예약 실패', '알람을 예약하지 못했습니다. 권한과 기기 설정을 확인해 주세요.');
+                Alert.alert(t('sync.failed'), t('sync.failedBody'));
             }
         });
         return () => { active = false; };
-    }, [hydrated, isPending, userId, alarms, pendingQuestionSync, notificationsEnabled, resume]);
+    }, [hydrated, isPending, userId, alarms, pendingQuestionSync, notificationsEnabled, language, resume]);
 }

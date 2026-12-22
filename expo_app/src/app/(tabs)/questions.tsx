@@ -1,16 +1,20 @@
 import { useMemo, useState } from 'react';
-import { FlatList, Text, TextInput, View } from 'react-native';
+import { FlatList, TextInput } from 'react-native';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import PageLayout from '@/shared/PageLayout';
 import QuestionCard from '@/features/question/components/QuestionCard';
 import { useQuestions } from '@/features/question/hooks/useQuestion';
 import { useQuestionAttempt } from '@/features/question/hooks/useQuestionAttempt';
 import { latestAttemptByQuestion } from '@/features/question/utils/attempts';
 import EmptyQuestionCard from '@/features/question/components/EmptyQuestionCard';
+import { useTabBarInset } from '@/shared/useTabBarInset';
 
 export default function QuestionsScreen() {
+    const { t } = useTranslation();
     const questions = useQuestions();
     const { attempts } = useQuestionAttempt();
     const [keyword, setKeyword] = useState('');
+    const bottomInset = useTabBarInset();
 
     const latest = useMemo(() => latestAttemptByQuestion(attempts.data), [attempts.data]);
 
@@ -33,7 +37,7 @@ export default function QuestionsScreen() {
                 className='w-full py-2 text-xl text-foreground border-b border-border focus:border-primary'
                 value={keyword}
                 onChangeText={setKeyword}
-                placeholder='분야, 주제, 문제 검색'
+                placeholder={t('question.searchPlaceholder')}
                 textAlignVertical='center'
             />
             <FlatList
@@ -42,7 +46,8 @@ export default function QuestionsScreen() {
                 renderItem={({ item }) => (
                     <QuestionCard question={item} attempt={latest.get(item.id)} />
                 )}
-                contentContainerStyle={{ gap: 16, paddingBottom: 80 }}
+                contentInsetAdjustmentBehavior='automatic'
+                contentContainerStyle={{ gap: 16, paddingBottom: bottomInset }}
                 refreshing={questions.isRefetching}
                 onRefresh={() => {
                     questions.refetch();

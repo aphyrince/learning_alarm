@@ -1,4 +1,5 @@
-import { Text, TouchableOpacity } from 'react-native';
+import { Text } from 'react-native';
+import PressableScale from '@/shared/PressableScale';
 import cn from '@/lib/utils/cn';
 
 interface Props {
@@ -12,17 +13,18 @@ interface Props {
 
 export default function SelectionRow({ label, selected, state, disabled, onPress }: Props) {
     return (
-        <TouchableOpacity
+        <PressableScale
             className={cn(
                 'p-4 rounded-2xl border-2 bg-surface border-surface',
                 selected && 'border-primary',
                 state === 'correct' && 'border-success',
                 state === 'wrong' && 'border-danger',
             )}
+            accessibilityState={{ selected, disabled }}
             disabled={disabled}
             onPress={onPress}
         >
             <Text className='text-foreground text-lg'>{label}</Text>
-        </TouchableOpacity>
+        </PressableScale>
     );
 }

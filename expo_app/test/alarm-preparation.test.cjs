@@ -123,16 +123,6 @@ test('a prepare failure is recorded once and survives until the entry is replace
     assert.equal(store.getState().pendingQuestionSyncByUser.u[alarm.id].failure, 'error');
 });
 
-test('12-hour wheel values convert to and from 24-hour time', () => {
-    const time = loadUtil('time');
-    assert.deepEqual([time.to12Hour(0), time.to12Hour(12), time.to12Hour(13), time.to12Hour(23)].map((v) => `${v.period}${v.hour}`),
-        ['오전12', '오후12', '오후1', '오후11']);
-    for (let hour = 0; hour < 24; hour++) {
-        const { period, hour: h12 } = time.to12Hour(hour);
-        assert.equal(time.from12Hour(period, h12), hour);
-    }
-});
-
 test('alarms can be moved one step at a time and sorted by time', () => {
     const store = loadStore();
     const add = (time) => store.getState().addAlarm('u', { ...base, time, prepareTiming: 'none' }).id;
@@ -212,6 +202,7 @@ test('sync resumes a held question without paying again and falls back to a new 
             './useAlarmStore': { useAlarmStore, selectPendingQuestionSync: (item, userId) => item.pendingQuestionSyncByUser[userId] },
             './useAlarmStoreHydrated': { useAlarmStoreHydrated: () => true },
             '../utils/preparation': utils,
+            '@/lib/i18n': { t: (key) => key },
             '@/lib/api/request': { ApiError: class ApiError extends Error {} },
             '@/features/user/api/session/session': { readSession: async () => null, withSessionLock: async (fn) => fn() },
             '@/features/question/api/recommendations': {
@@ -239,17 +230,18 @@ test('alarm card badge reflects local and server preparation state', () => {
         return {};
     });
     const alarm = { ...base, id: 'a', userId: 'u', time: '07:00' };
-    const label = (...args) => describePreparation(...args)?.label;
+    const t = (key) => key;
+    const label = (...args) => describePreparation(...args, t)?.label;
 
     assert.equal(label({ ...alarm, isEnabled: false }, undefined, { status: 'ready' }), undefined);
-    assert.equal(label(alarm, undefined, { status: 'ready' }), '준비 완료');
-    assert.equal(label(alarm, undefined, { status: 'pending' }), '준비 중');
-    assert.equal(label(alarm, undefined, { status: 'failed' }), '준비 실패');
-    assert.equal(label(alarm, undefined, null), '준비 예정');
-    assert.equal(label(alarm, undefined, undefined), '상태 확인 중');
-    assert.equal(label({ ...alarm, prepareTiming: 'none' }, undefined, null), '자동 준비 안 함');
-    assert.equal(label(alarm, { action: 'prepare' }, { status: 'ready' }), '준비 중');
-    assert.equal(describePreparation(alarm, { action: 'prepare', failure: 'balance' }, null).detail, '코인이 부족해요');
+    assert.equal(label(alarm, undefined, { status: 'ready' }), 'badge.ready');
+    assert.equal(label(alarm, undefined, { status: 'pending' }), 'badge.preparing');
+    assert.equal(label(alarm, undefined, { status: 'failed' }), 'badge.failed');
+    assert.equal(label(alarm, undefined, null), 'badge.scheduled');
+    assert.equal(label(alarm, undefined, undefined), 'badge.checking');
+    assert.equal(label({ ...alarm, prepareTiming: 'none' }, undefined, null), 'badge.manual');
+    assert.equal(label(alarm, { action: 'prepare' }, { status: 'ready' }), 'badge.preparing');
+    assert.equal(describePreparation(alarm, { action: 'prepare', failure: 'balance' }, null, t).detail, 'badge.noCoins');
     // 정리 대기 중인 이전 준비는 현재 상태로 보지 않는다.
-    assert.equal(label(alarm, { action: 'cancel' }, { status: 'ready' }), '준비 예정');
+    assert.equal(label(alarm, { action: 'cancel' }, { status: 'ready' }), 'badge.scheduled');
 });

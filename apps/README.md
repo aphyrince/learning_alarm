@@ -29,8 +29,8 @@ credentials, not against real providers or PostgreSQL.
 
 Password accounts now require an email address and sign in with email rather than
 name. Existing password accounts without an email cannot sign in until an operator
-assigns them a unique email address. Configure `EMAIL_DELIVERY_MODE=resend`, a
-Resend API key and a sender on a verified domain to send real registration codes.
+assigns them a unique email address. Configure `EMAIL_DELIVERY_MODE=smtp` with an SMTP
+account (e.g. a Gmail address and its free app password) to send real registration codes.
 The app blocks new registration while email delivery is unavailable. After account
 creation it signs in and requests the code; if delivery fails, the user can sign in
 and retry from the profile's email verification screen. Verification is not required
@@ -92,9 +92,10 @@ requires keys for all three model providers.
 | `QUESTION_CORRECT_REWARD_COINS`     |           App API: No | `0`                           | Correct-answer reward, integer 0–1,000,000. Zero disables coin credits pending policy approval.                                                                                                                                      |
 | `SOCIAL_AUTH_MODE`                  |           App API: No | `disabled`                    | `disabled`, `mock`, or `live`; mock is forbidden in production.                                                                                                                                                                      |
 | `SOCIAL_AUTH_PROVIDERS`             |           App API: No | all three                     | Comma list of `apple`, `google`, `naver` enabled in live mode; credentials are required only for listed providers.                                                                                                                   |
-| `EMAIL_DELIVERY_MODE`               |           App API: No | `disabled`                    | `disabled`, `mock` (logs codes to the server console; forbidden in production) or `resend` (real mail through the Resend HTTP API).                                                                                                  |
-| `EMAIL_PROVIDER_API_KEY`            |     App API: `resend` | None                          | Resend API key; server secret.                                                                                                                                                                                                       |
-| `EMAIL_FROM`                        |     App API: `resend` | None                          | Sender address on a Resend-verified domain, e.g. `Learning Alarm <noreply@example.com>`.                                                                                                                                             |
+| `EMAIL_DELIVERY_MODE`               |           App API: No | `disabled`                    | `disabled`, `mock` (logs codes to the server console; forbidden in production) or `smtp` (real mail through any SMTP server, e.g. free Gmail SMTP). |
+| `SMTP_HOST` / `SMTP_PORT`           |       App API: `smtp` | `smtp.gmail.com` / `465`      | SMTP server. Port 465 uses implicit TLS; other ports use STARTTLS. |
+| `SMTP_USER` / `SMTP_PASSWORD`       |       App API: `smtp` | None                          | SMTP login. For Gmail, enable 2-step verification and create an app password; server secret. |
+| `EMAIL_FROM`                        |           App API: No | `SMTP_USER`                   | Sender shown to the recipient, e.g. `Learning Alarm <you@gmail.com>`. Gmail sends as the authenticated account. |
 | `APPLE_CLIENT_IDS`                  |  App API: Live social | None                          | Comma-separated Apple bundle/service client IDs accepted as ID token audiences.                                                                                                                                                      |
 | `GOOGLE_CLIENT_IDS`                 |  App API: Live social | None                          | Comma-separated Google OAuth client IDs accepted as ID token audiences.                                                                                                                                                              |
 | `NAVER_CLIENT_ID`                   |  App API: Live social | None                          | Naver application client ID.                                                                                                                                                                                                         |
@@ -108,6 +109,7 @@ requires keys for all three model providers.
 | `GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT`  |           App API: No | None                          | Service account email the push subscription uses to sign its OIDC token.                                                                                                                                                             |
 | `AI_SERVICE_TOKEN`                  | Both APIs: Production | None                          | Shared server-to-server bearer secret, at least 32 characters. Set the same value in both deployments; never expose to Expo.                                                                                                         |
 | `CRON_SECRET`                       |   App API: Optional   | None                          | Optional bearer secret for manually scheduled worker calls. Expo-driven preparation polling does not require Cron or this variable.                                                                                                 |
+| `EXPO_ACCESS_TOKEN`                 |   App API: Optional   | None                          | Only needed when Enhanced Security for push notifications is turned on in the Expo account. Ready pushes are sent through the free Expo Push Service.                                                                                |
 | `AI_QUESTION_API_URL`               |           App API: No | `http://127.0.0.1:3002`       | AI Question API base URL used by the App API worker.                                                                                                                                                                                 |
 | `AI_QUESTION_API_TIMEOUT_MS`        |           App API: No | `120000`                      | App-to-AI request deadline in milliseconds, integer 1000–160000.                                                                                                                                                                     |
 | `QUESTION_GENERATION_JOB_TTL_HOURS` |           App API: No | `24`                          | Lifetime for queued generation jobs, integer 1–168. Expired and stale jobs fail instead of retrying to avoid duplicate provider charges.                                                                                             |
@@ -192,7 +194,7 @@ it to decide what to show; if the endpoint is unreachable the app treats everyth
 | Feature            | Off (default)                                                                                                | Development                                                                                          | Real                                                                                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Social login       | `SOCIAL_AUTH_MODE=disabled`: no social buttons, social routes are not registered                             | `mock`: the login screen shows "개발용 … 로그인" buttons using the fixed `development-*` credentials | `live` + `APPLE_CLIENT_IDS`, `GOOGLE_CLIENT_IDS`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` (use `SOCIAL_AUTH_PROVIDERS` to enable only some) |
-| Email verification | `EMAIL_DELIVERY_MODE=disabled`: the app blocks registration because mail cannot be sent                     | `mock`: the six-digit code is printed to the server console as `[mock-email] … code=…`               | `resend` + `EMAIL_PROVIDER_API_KEY` + `EMAIL_FROM`                                                                                           |
+| Email verification | `EMAIL_DELIVERY_MODE=disabled`: the app blocks registration because mail cannot be sent                     | `mock`: the six-digit code is printed to the server console as `[mock-email] … code=…`               | `smtp` + `SMTP_USER` + `SMTP_PASSWORD`                                                                                           |
 | Purchases          | `STORE_PURCHASE_MODE=disabled`: current behavior; `MOCK_COIN_PURCHASES=enabled` enables local test credits (loopback DB) or allowlisted production test accounts | `sandbox` + `APPLE_IAP_BUNDLE_ID` and/or the Google Play settings                                    | `live` + the same store settings                                                                                                             |
 
 `GET /v1/features` returns `socialAuth.{mode, providers, naverClientId}`,
@@ -409,10 +411,43 @@ Email/password login does not require verified email.
 The in-memory mock email provider is for isolated development and tests only and
 has no mailbox endpoint; tests can inspect its messages through dependency injection,
 and `EMAIL_DELIVERY_MODE=mock` prints codes to the server console.
-Production rejects mock mode. Use `EMAIL_DELIVERY_MODE=resend` for real delivery; with
+Production rejects mock mode. Use `EMAIL_DELIVERY_MODE=smtp` for real delivery; with
 delivery disabled the API returns 503 when email delivery is needed. Email tokens
 are stored hashed, expire, and are single-use; real PostgreSQL behavior has not been
 tested in this workspace.
+
+### Inbox messages
+
+`GET /v1/messages` returns the signed-in user's individual messages (newest first,
+`limit`/`skip` like notices). The app's settings inbox shows them together with
+notices and coin transactions. Operators send a message with SQL after applying
+migration `0012_user_messages`:
+
+```sql
+INSERT INTO user_messages (user_id, title, content)
+VALUES ('<user uuid>', '코인 보상 안내', '이벤트 보상으로 코인 100개가 지급되었습니다.');
+```
+
+Set `deleted_at = now()` to hide a message.
+
+### Ready push notifications
+
+When `POST /v1/question-preparations` leaves a preparation pending, the App API keeps
+generating after the response with Vercel `waitUntil` (a plain background promise on
+local runs), so a question is ready even if the app is closed. The first request that
+sees the preparation become ready sets `question_preparations.ready_notified_at` and
+sends one push to every device of the user through the Expo Push Service; app polling
+afterwards does not push again. Devices register with `PUT /v1/push-tokens`
+(`{ token, platform, locale }`) and unregister with `DELETE /v1/push-tokens` before
+logout or when notifications are turned off. Tokens Expo reports as
+`DeviceNotRegistered` are deleted. Background work shares the function's maximum
+duration (300 seconds by default on Hobby), which is above `AI_JOB_TIMEOUT_MS`.
+A preparation scheduled for some time before the alarm still starts only when the app
+sends its request, so a closed app at that moment does not start one.
+
+Push delivery needs push credentials in the EAS project: FCM V1 credentials for
+Android (`eas credentials`, plus `android.googleServicesFile` in `app.json`) and an
+APNs key for iOS. Expo Go cannot receive these pushes; use a development build.
 
 ## Vercel deployment
 
@@ -426,7 +461,8 @@ into Swagger UI or other OpenAPI tooling.
 While a preparation is pending, Expo polls
 `GET /v1/question-preparations/{localAlarmId}`. The authenticated request claims and
 processes only that preparation's queued job, then returns the generated question;
-Expo stops polling once it receives `ready`. No Vercel Cron configuration is needed.
+Expo stops polling once it receives `ready`. The creating request also keeps generating
+after its response with `waitUntil`, then sends a ready push. No Vercel Cron configuration is needed.
 
 Configure App API environment variables per environment:
 

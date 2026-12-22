@@ -1,24 +1,17 @@
 import { useState } from 'react';
 import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
+import { formatDateTime } from '@/features/question/utils/attempts';
 import PageLayout from '@/shared/PageLayout';
-import PageHeader from '@/shared/PageHeader';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 import BalanceCard from '@/features/coin/components/BalanceCard';
 import { useCoin } from '@/features/coin/hooks/useCoin';
 import cn from '@/lib/utils/cn';
 
-const formatDate = (date: Date) =>
-    date.toLocaleString('ko-KR', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-    });
-
 export default function CoinDetailScreen() {
-    const { balance, transactions } = useCoin();
+    const { t, locale } = useTranslation();
+    const { balance, transactions } = useCoin({ transactions: true });
     const [refreshing, setRefreshing] = useState(false);
 
     const refresh = async () => {
@@ -33,21 +26,24 @@ export default function CoinDetailScreen() {
     );
 
     return (
-        <PageLayout>
-            <PageHeader text='내 코인' />
+        <PageLayout title={t('coin.mine')}>
             <BalanceCard balance={balance.data} isError={balance.isError}>
-                <ConFirmButton size='md' text='충전하기' onPress={() => router.push('/coin/charge')} />
+                <ConFirmButton
+                    size='md'
+                    text={t('coin.chargeAction')}
+                    onPress={() => router.push('/coin/charge')}
+                />
             </BalanceCard>
 
-            <Text className='text-foreground text-xl'>코인 내역</Text>
+            <Text className='text-foreground text-xl'>{t('coin.history')}</Text>
             {transactions.isPending && (
-                <Text className='text-foreground-secondary'>불러오는 중...</Text>
+                <Text className='text-foreground-secondary'>{t('common.loading')}</Text>
             )}
             {transactions.isError && (
-                <Text className='text-danger'>내역을 불러오지 못했습니다.</Text>
+                <Text className='text-danger'>{t('coin.historyFailed')}</Text>
             )}
             {transactions.isSuccess && items.length === 0 && (
-                <Text className='text-foreground-secondary'>코인 내역이 없습니다.</Text>
+                <Text className='text-foreground-secondary'>{t('coin.historyEmpty')}</Text>
             )}
             <ScrollView
                 contentContainerClassName='gap-2 pb-16'
@@ -61,7 +57,7 @@ export default function CoinDetailScreen() {
                         <View className='flex-1 gap-1'>
                             <Text className='text-foreground text-lg'>{item.description}</Text>
                             <Text className='text-foreground-secondary'>
-                                {formatDate(item.createdAt)}
+                                {formatDateTime(item.createdAt, locale)}
                             </Text>
                         </View>
                         <Text

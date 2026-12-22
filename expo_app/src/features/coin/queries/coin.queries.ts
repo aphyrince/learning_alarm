@@ -3,35 +3,33 @@ import { getBalance } from '../api/balance';
 import { getPaymentList } from '../api/payments';
 import { getProducts } from '../api/products';
 import { getTransactions } from '../api/transactions';
-import { freshQuery } from '@/lib/storage/freshQuery';
+import { cachedQuery, freshness } from '@/lib/storage/freshQuery';
 import { coinKeys } from './coin.keys';
-
-const fresh = freshQuery;
 
 export const coinProductsQueryOptions = () =>
     queryOptions({
         queryKey: coinKeys.products(),
         queryFn: getProducts,
-        ...fresh,
+        ...cachedQuery(freshness.products),
     });
 
 export const coinBalanceQueryOptions = (userId: string) =>
     queryOptions({
         queryKey: coinKeys.balance(userId),
         queryFn: getBalance,
-        ...fresh,
+        ...cachedQuery(freshness.balance),
     });
 
 export const coinTransactionsQueryOptions = (userId: string) =>
     queryOptions({
         queryKey: coinKeys.transactions(userId),
         queryFn: getTransactions,
-        ...fresh,
+        ...cachedQuery(freshness.transactions),
     });
 
 export const coinPaymentsQueryOptions = (userId: string) =>
     queryOptions({
         queryKey: coinKeys.payments(userId),
         queryFn: getPaymentList,
-        ...fresh,
+        ...cachedQuery(freshness.transactions),
     });

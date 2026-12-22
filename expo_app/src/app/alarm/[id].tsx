@@ -1,13 +1,14 @@
 import { Alert, Text } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import PageHeader from '@/shared/PageHeader';
 import PageLayout from '@/shared/PageLayout';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 import AlarmForm from '@/features/alarm/components/AlarmForm';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { useAlarmStore } from '@/features/alarm/hooks/useAlarmStore';
 import type { AlarmInput } from '@/features/alarm/hooks/useAlarmStore';
 
 export default function ModifyAlarmScreen() {
+    const { t } = useTranslation();
     const { id, userId } = useLocalSearchParams<{ id: string; userId: string }>();
     const alarm = useAlarmStore((state) =>
         state.alarmsByUser[userId]?.find((item) => item.id === id),
@@ -15,9 +16,8 @@ export default function ModifyAlarmScreen() {
 
     if (!alarm) {
         return (
-            <PageLayout>
-                <PageHeader text='알람' />
-                <Text className='text-foreground-secondary'>알람을 찾을 수 없습니다.</Text>
+            <PageLayout title={t('alarm.edit')}>
+                <Text className='text-foreground-secondary'>{t('alarm.notFound')}</Text>
             </PageLayout>
         );
     }
@@ -28,10 +28,10 @@ export default function ModifyAlarmScreen() {
     };
 
     const confirmRemove = () =>
-        Alert.alert('알람 삭제', '이 알람을 삭제하시겠습니까?', [
-            { text: '취소', style: 'cancel' },
+        Alert.alert(t('alarm.delete'), t('alarm.deleteConfirm'), [
+            { text: t('common.cancel'), style: 'cancel' },
             {
-                text: '삭제',
+                text: t('common.delete'),
                 style: 'destructive',
                 onPress: () => {
                     useAlarmStore.getState().removeAlarm(alarm.userId, alarm.id);
@@ -43,10 +43,14 @@ export default function ModifyAlarmScreen() {
     const { id: _id, userId: _userId, ...initial } = alarm;
 
     return (
-        <PageLayout>
-            <PageHeader text='알람 수정' />
+        <PageLayout title={<></>}>
             <AlarmForm initial={initial} onSubmit={handleSubmit}>
-                <ConFirmButton variant='danger' size='md' text='알람 삭제' onPress={confirmRemove} />
+                <ConFirmButton
+                    variant='danger'
+                    size='md'
+                    text={t('alarm.delete')}
+                    onPress={confirmRemove}
+                />
             </AlarmForm>
         </PageLayout>
     );

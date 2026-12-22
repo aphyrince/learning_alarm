@@ -29,14 +29,19 @@ const configSchema = z
         AI_QUESTION_API_URL: z.string().url().default('http://127.0.0.1:3002'),
         AI_SERVICE_TOKEN: z.string().trim().min(32).optional(),
         CRON_SECRET: z.string().trim().min(32).optional(),
+        // Expo 계정에서 푸시 보안(Enhanced Security)을 켰을 때만 필요하다.
+        EXPO_ACCESS_TOKEN: z.string().trim().min(1).optional(),
         AI_QUESTION_API_TIMEOUT_MS: z.coerce.number().int().min(1000).max(160000).default(120000),
         QUESTION_GENERATION_JOB_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
         LOG_LEVEL: z
             .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
             .default('info'),
         SOCIAL_AUTH_MODE: z.enum(['disabled', 'mock', 'live']).default('disabled'),
-        EMAIL_DELIVERY_MODE: z.enum(['disabled', 'mock', 'resend']).default('disabled'),
-        EMAIL_PROVIDER_API_KEY: z.string().trim().min(1).optional(),
+        EMAIL_DELIVERY_MODE: z.enum(['disabled', 'mock', 'smtp']).default('disabled'),
+        SMTP_HOST: z.string().trim().min(1).default('smtp.gmail.com'),
+        SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(465),
+        SMTP_USER: z.string().trim().min(1).optional(),
+        SMTP_PASSWORD: z.string().trim().min(1).optional(),
         EMAIL_FROM: z.string().trim().min(3).max(254).optional(),
         SOCIAL_AUTH_PROVIDERS: z
             .string()
@@ -154,13 +159,13 @@ const configSchema = z
                 message: 'Mock email delivery is forbidden in production.',
             });
         }
-        if (config.EMAIL_DELIVERY_MODE === 'resend') {
-            for (const key of ['EMAIL_PROVIDER_API_KEY', 'EMAIL_FROM'] as const) {
+        if (config.EMAIL_DELIVERY_MODE === 'smtp') {
+            for (const key of ['SMTP_USER', 'SMTP_PASSWORD'] as const) {
                 if (!config[key])
                     context.addIssue({
                         code: 'custom',
                         path: [key],
-                        message: 'Required for Resend email delivery.',
+                        message: 'Required for SMTP email delivery.',
                     });
             }
         }

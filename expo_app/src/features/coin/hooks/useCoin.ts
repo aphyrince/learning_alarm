@@ -22,15 +22,31 @@ export function useCoinBalance() {
     return useQuery({ ...coinBalanceQueryOptions(userId), enabled: userId !== '' });
 }
 
-export function useCoin() {
+interface CoinOptions {
+    // 화면에서 실제로 보여 주는 데이터만 요청한다.
+    transactions?: boolean;
+    payments?: boolean;
+    products?: boolean;
+}
+
+export function useCoin(options: CoinOptions = {}) {
     const queryClient = useQueryClient();
     const userId = useUser().data?.id ?? '';
     const enabled = userId !== '';
 
     const balance = useCoinBalance();
-    const transactions = useQuery({ ...coinTransactionsQueryOptions(userId), enabled });
-    const payments = useQuery({ ...coinPaymentsQueryOptions(userId), enabled });
-    const products = useQuery(coinProductsQueryOptions());
+    const transactions = useQuery({
+        ...coinTransactionsQueryOptions(userId),
+        enabled: enabled && options.transactions === true,
+    });
+    const payments = useQuery({
+        ...coinPaymentsQueryOptions(userId),
+        enabled: enabled && options.payments === true,
+    });
+    const products = useQuery({
+        ...coinProductsQueryOptions(),
+        enabled: options.products === true,
+    });
 
     const purchase = useMutation({
         mutationKey: coinKeys.purchase(),

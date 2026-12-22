@@ -1,6 +1,6 @@
-import { Text, TouchableOpacity } from 'react-native';
-import { LoaderCircle } from 'lucide-react-native';
+import { ActivityIndicator, Text } from 'react-native';
 import { useUnstableNativeVariable } from 'nativewind';
+import PressableScale from '@/shared/PressableScale';
 import cn from '@/lib/utils/cn';
 
 interface Props {
@@ -36,25 +36,27 @@ export default function ConFirmButton({
     const spinnerColor = useUnstableNativeVariable(
         variant === 'primary' ? '--color-primary-foreground' : '--color-primary',
     );
-    const inactive = disabled || isPending;
 
     return (
-        <TouchableOpacity
+        <PressableScale
+            containerStyle={{ alignSelf: 'stretch' }}
+            accessibilityLabel={text}
+            accessibilityState={{ busy: isPending, disabled: disabled || isPending }}
             onPress={onPress}
-            disabled={inactive}
+            disabled={disabled || isPending}
             className={cn(
-                'items-center w-full rounded-full',
+                'items-center rounded-full',
                 size === 'lg' ? 'p-4' : 'p-3',
                 containerStyle[variant],
                 disabled && 'opacity-40',
             )}
         >
             {isPending ? (
-                <LoaderCircle size={size === 'lg' ? 30 : 24} color={spinnerColor} />
+                <ActivityIndicator size={size === 'lg' ? 36 : 28} color={spinnerColor} />
             ) : (
                 <Text
                     className={cn(
-                        'font-bold',
+                        'font-bold text-center',
                         size === 'lg' ? 'text-3xl' : 'text-lg',
                         textStyle[variant],
                     )}
@@ -62,6 +64,6 @@ export default function ConFirmButton({
                     {text}
                 </Text>
             )}
-        </TouchableOpacity>
+        </PressableScale>
     );
 }

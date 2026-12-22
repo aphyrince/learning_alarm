@@ -1,6 +1,7 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform } from 'react-native';
 import type * as ExpoIap from 'expo-iap';
+import { t } from '@/lib/i18n';
 import {
     buildPurchaseRequest,
     PurchaseError,
@@ -21,22 +22,19 @@ export interface PendingStorePurchase {
 
 function currentPlatform(): StorePlatform {
     if (Platform.OS === 'ios' || Platform.OS === 'android') return Platform.OS;
-    throw new PurchaseError('unavailable', '이 기기에서는 스토어 결제를 사용할 수 없습니다.');
+    throw new PurchaseError('unavailable', t('purchase.deviceUnsupported'));
 }
 
 // 네이티브 모듈이 없는 환경(Expo Go, 웹, 모듈이 빠진 빌드)에서도 앱이 죽지 않도록 사용할 때 불러온다.
 function loadIap(): Iap {
     currentPlatform();
     if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) {
-        throw new PurchaseError(
-            'unavailable',
-            'Expo Go에서는 결제를 사용할 수 없습니다. 개발 빌드가 필요합니다.',
-        );
+        throw new PurchaseError('unavailable', t('purchase.expoGo'));
     }
     try {
         return require('expo-iap') as Iap;
     } catch {
-        throw new PurchaseError('unavailable', '이 빌드에는 결제 모듈이 포함되어 있지 않습니다.');
+        throw new PurchaseError('unavailable', t('purchase.moduleMissing'));
     }
 }
 
@@ -76,7 +74,7 @@ export async function purchaseProduct(
     const platform = currentPlatform();
     const storeProductId = storeProductIdFor(product, platform);
     if (!storeProductId) {
-        throw new PurchaseError('unavailable', '이 기기에서 구매할 수 없는 상품입니다.');
+        throw new PurchaseError('unavailable', t('purchase.productUnsupported'));
     }
     const iap = loadIap();
     await connect(iap);
@@ -95,14 +93,7 @@ export async function purchaseProduct(
             const transaction = toStoreTransaction(purchase);
             if (transaction) settle(() => resolve({ purchase, transaction }));
             else {
-                settle(() =>
-                    reject(
-                        new PurchaseError(
-                            'pending',
-                            '결제가 승인 대기 중입니다. 승인되면 앱을 다시 열어 결제를 반영해 주세요.',
-                        ),
-                    ),
-                );
+                settle(() => reject(new PurchaseError('pending', t('purchase.pending'))));
             }
         };
         subscriptions.push(iap.purchaseUpdatedListener(accept));

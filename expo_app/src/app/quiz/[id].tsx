@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import PageHeader from '@/shared/PageHeader';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
+import { difficultyLabel } from '@/features/question/utils/difficulty';
 import PageLayout from '@/shared/PageLayout';
 import HorizonLine from '@/shared/HorizonLine';
 import InfoRow from '@/shared/InfoRow';
@@ -16,6 +17,7 @@ import {
 } from '@/features/question/utils/attempts';
 
 export default function QuizScreen() {
+    const { t, locale } = useTranslation();
     const { id } = useLocalSearchParams<{ id: string }>();
     const { data: question, isPending, isError } = useQuestion(id);
     const { attempts, submit } = useQuestionAttempt();
@@ -55,27 +57,27 @@ export default function QuizScreen() {
 
     if (!question) {
         return (
-            <PageLayout>
-                <PageHeader text='문제' />
-                {isPending && <Text className='text-foreground-secondary'>불러오는 중...</Text>}
-                {isError && <Text className='text-danger'>문제를 불러오지 못했습니다.</Text>}
+            <PageLayout title={t('question.title')}>
+                {isPending && <Text className='text-foreground-secondary'>{t('common.loading')}</Text>}
+                {isError && <Text className='text-danger'>{t('question.loadFailed')}</Text>}
             </PageLayout>
         );
     }
 
     return (
-        <PageLayout>
-            <PageHeader text={question.topic} />
+        <PageLayout title={question.topic}>
             <ScrollView
                 contentContainerClassName='gap-4 pb-16'
                 showsVerticalScrollIndicator={false}
             >
                 <View className='flex flex-row'>
                     <Text className='flex-1 text-foreground-secondary'>
-                        {question.difficulty} · {question.createdAt.toLocaleDateString('ko-KR')}
+                        {difficultyLabel(question.difficulty, t)} · {question.createdAt.toLocaleDateString(locale)}
                     </Text>
                 </View>
-                <Text className='text-foreground-secondary'>주제 : {question.prompt}</Text>
+                <Text className='text-foreground-secondary'>
+                    {t('question.prompt', { topic: question.prompt })}
+                </Text>
                 <HorizonLine />
                 <Text className='text-foreground text-xl font-semibold'>{question.question}</Text>
 
@@ -105,10 +107,10 @@ export default function QuizScreen() {
                 {solving ? (
                     <>
                         {submit.isError && (
-                            <Text className='text-danger'>제출에 실패했습니다.</Text>
+                            <Text className='text-danger'>{t('question.submitFailed')}</Text>
                         )}
                         <ConFirmButton
-                            text='제출하기'
+                            text={t('question.submit')}
                             isPending={submit.isPending}
                             disabled={!selected}
                             onPress={handleSubmit}
@@ -124,39 +126,41 @@ export default function QuizScreen() {
                                         : 'text-danger text-2xl font-bold'
                                 }
                             >
-                                {attempt.giveUp
-                                    ? '포기했습니다.'
-                                    : attempt.isCorrect
-                                      ? '정답입니다!'
-                                      : '오답입니다.'}
+                                {t(
+                                    attempt.giveUp
+                                        ? 'question.resultGiveUp'
+                                        : attempt.isCorrect
+                                          ? 'question.resultCorrect'
+                                          : 'question.resultWrong',
+                                )}
                             </Text>
                             {explanation ? (
                                 <View className='bg-surface p-4 rounded-2xl gap-2'>
-                                    <Text className='text-foreground-secondary'>해설</Text>
+                                    <Text className='text-foreground-secondary'>{t('question.explanation')}</Text>
                                     <Text className='text-foreground'>{explanation}</Text>
                                 </View>
                             ) : null}
                             <View>
                                 <HorizonLine />
-                                <InfoRow label='정답' value={correctAnswer ?? '—'} />
+                                <InfoRow label={t('question.answer')} value={correctAnswer ?? '—'} />
                                 <InfoRow
-                                    label='내가 고른 답'
+                                    label={t('question.myAnswer')}
                                     value={attempt.submittedAnswer ?? '—'}
                                 />
                                 <InfoRow
-                                    label='풀이 일시'
-                                    value={formatDateTime(attempt.solvedAt)}
+                                    label={t('question.solvedAt')}
+                                    value={formatDateTime(attempt.solvedAt, locale)}
                                 />
                                 <InfoRow
-                                    label='풀이 시간'
-                                    value={formatSolveTime(attempt.solveTime)}
+                                    label={t('question.solveTime')}
+                                    value={formatSolveTime(attempt.solveTime, t)}
                                 />
                                 <HorizonLine />
                             </View>
                             <ConFirmButton
                                 variant='outline'
                                 size='md'
-                                text='다시 풀기'
+                                text={t('question.retry')}
                                 onPress={handleRetry}
                             />
                         </>

@@ -1,7 +1,6 @@
-// 요일은 JS Date.getDay()와 같이 0(일) ~ 6(토)로 저장한다.
-export const dayLabels = ['일', '월', '화', '수', '목', '금', '토'] as const;
+import type { Translate } from '@/lib/i18n';
 
-// 화면에는 월요일부터 보여 준다.
+// 요일은 JS Date.getDay()와 같이 0(일) ~ 6(토)로 저장하고, 화면에는 월요일부터 보여 준다.
 export const displayDayOrder = [1, 2, 3, 4, 5, 6, 0] as const;
 
 export interface TimeParts {
@@ -18,33 +17,13 @@ export function toTimeString({ hour, minute }: TimeParts): string {
     return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
-export type DayPeriod = '오전' | '오후';
-
-// 0~23시를 오전/오후와 1~12시로 나눈다.
-export function to12Hour(hour24: number): { period: DayPeriod; hour: number } {
-    return { period: hour24 < 12 ? '오전' : '오후', hour: hour24 % 12 === 0 ? 12 : hour24 % 12 };
-}
-
-export function from12Hour(period: DayPeriod, hour: number): number {
-    return (hour % 12) + (period === '오후' ? 12 : 0);
-}
-
 // 07:30 -> { period: '오전', text: '7:30' }
-export function formatTime(time: string) {
+export function formatTime(time: string, t: Translate) {
     const { hour, minute } = parseTime(time);
     return {
-        period: hour < 12 ? '오전' : '오후',
+        period: t(hour < 12 ? 'time.am' : 'time.pm'),
         text: `${hour % 12 === 0 ? 12 : hour % 12}:${String(minute).padStart(2, '0')}`,
     };
-}
-
-export function formatRepeat(repeatDays: number[]): string {
-    if (repeatDays.length === 0) return '한 번만';
-    if (repeatDays.length === 7) return '매일';
-    return displayDayOrder
-        .filter((day) => repeatDays.includes(day))
-        .map((day) => dayLabels[day])
-        .join(' ');
 }
 
 // 반복하지 않는 알람이 다음에 울릴 시각.

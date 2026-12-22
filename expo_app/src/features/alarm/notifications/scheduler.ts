@@ -2,7 +2,15 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import type Alarm from '../types/Alarm';
 import { nextAlarmDate, nextOccurrence, parseTime } from '../utils/time';
-import { getAlarmModule, usesNativeAlarm, type NativeAlarm } from '../../../../modules/alarm-module/src';
+import { soundSettingsOf } from '../utils/sound';
+import { t } from '@/lib/i18n';
+import { claimPreparationNotice } from './preparationNotices';
+import {
+    getAlarmModule,
+    hasAlarmModule,
+    usesNativeAlarm,
+    type NativeAlarm,
+} from '../../../../modules/alarm-module/src';
 
 const CHANNEL_ID = 'alarm';
 const { WEEKLY, DATE } = Notifications.SchedulableTriggerInputTypes;
@@ -14,17 +22,27 @@ const NAG_INTERVAL_MS = 60 * 1000;
 // 앱이 열려 있을 때도 알람이 보이고 소리가 나도록 하고, Android 알림 채널을 만든다.
 export async function setupNotifications() {
     Notifications.setNotificationHandler({
-        handleNotification: async () => ({
-            shouldShowBanner: true,
-            shouldShowList: true,
-            shouldPlaySound: true,
-            shouldSetBadge: false,
-        }),
+        handleNotification: async (notification) => {
+            // 서버가 보낸 준비 완료 푸시는 앱이 이미 같은 내용을 알렸으면 감춘다.
+            const { trigger, content } = notification.request;
+            const preparationId = content.data?.preparationId;
+            const duplicate =
+                trigger !== null && 'type' in trigger && trigger.type === 'push' &&
+                content.data?.type === 'preparation_ready' &&
+                typeof preparationId === 'string' &&
+                !claimPreparationNotice(preparationId);
+            return {
+                shouldShowBanner: !duplicate,
+                shouldShowList: !duplicate,
+                shouldPlaySound: !duplicate,
+                shouldSetBadge: false,
+            };
+        },
     });
 
     if (Platform.OS === 'android') {
         await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-            name: '알람',
+            name: t('native.channel'),
             importance: Notifications.AndroidImportance.MAX,
             sound: 'default',
             vibrationPattern: [0, 500, 300, 500],
@@ -40,21 +58,32 @@ export async function ensureNotificationPermission(): Promise<boolean> {
     return (await Notifications.requestPermissionsAsync()).granted;
 }
 
+const titleOf = (alarm: Alarm) => alarm.memo || t('native.defaultTitle');
+
 function toNativeAlarm(alarm: Alarm): NativeAlarm {
     const { hour, minute } = parseTime(alarm.time);
     return {
         id: alarm.id,
-        title: alarm.memo || '학습 알람',
+        title: titleOf(alarm),
         hour,
         minute,
         weekdays: [...new Set(alarm.repeatDays)],
-        enabled: alarm.isEnabled,
-        state: 'scheduled',
-        pendingStop: false,
-        soundType: alarm.soundType ?? 'alarm',
-        soundVolume: alarm.soundVolume ?? 100,
-        vibrationStrength: alarm.vibrationStrength ?? 100,
+        ...soundSettingsOf(alarm),
+        labels: {
+            channel: t('native.channel'),
+            ringing: t('native.ringing'),
+            audioError: t('native.audioError'),
+            solve: t('native.solve'),
+        },
     };
+}
+
+// iOS 25 이하에서는 알람별 소리를 파일로 만들어 알림에 붙인다.
+async function notificationSoundOf(alarm: Alarm): Promise<string | boolean> {
+    const { soundType, soundVolume } = soundSettingsOf(alarm);
+    if (soundVolume === 0) return false;
+    if (Platform.OS !== 'ios' || !hasAlarmModule()) return true;
+    return getAlarmModule().prepareNotificationSound(soundType, soundVolume);
 }
 
 // 알람 하나가 여러 요일에 걸쳐 예약되므로 "알람ID:요일"을 식별자로 쓴다.
@@ -77,9 +106,9 @@ async function schedule(
     await Notifications.scheduleNotificationAsync({
         identifier,
         content: {
-            title: alarm.memo || '학습 알람',
-            body: `${alarm.studyPrompt} 문제를 풀 시간이에요!`,
-            sound: true,
+            title: titleOf(alarm),
+            body: t('native.notificationBody', { topic: alarm.studyPrompt }),
+            sound: await notificationSoundOf(alarm),
             data: { alarmId: alarm.id },
         },
         trigger,
@@ -111,9 +140,11 @@ async function scheduleAlarm(alarm: Alarm) {
     }
 }
 
-// 다음 울림 시각 뒤로 이어지는 알림을 예약한다.
-async function scheduleNags(alarm: Alarm) {
-    const first = nextAlarmDate(alarm.time, alarm.repeatDays).getTime();
+// 기준 시각 뒤로 이어지는 알림을 예약한다. 기본값은 다음 울림 시각이다.
+async function scheduleNags(
+    alarm: Alarm,
+    first = nextAlarmDate(alarm.time, alarm.repeatDays).getTime(),
+) {
     const channelId = Platform.OS === 'android' ? CHANNEL_ID : undefined;
 
     for (let count = 1; count <= NAG_COUNT; count++) {
@@ -132,7 +163,7 @@ export async function syncNotifications(alarms: Alarm[]) {
         const native = getAlarmModule();
         const permissions = await native.getPermissions();
         if (!permissions.supported || !permissions.exactAlarm) {
-            throw new Error('정확한 알람 권한을 확인해 주세요.');
+            throw new Error('정확한 알람 권한이 없습니다.');
         }
         await native.syncAlarms(alarms.filter((alarm) => alarm.isEnabled).map(toNativeAlarm));
         await cancelLegacyAlarmNotifications();
@@ -164,13 +195,14 @@ export async function cancelMissingNativeAlarms(alarms: Alarm[]) {
     );
 }
 
-// 알람을 껐을 때: 이어지는 알림과 알림창에 남은 알림을 지운다.
+// 아직 풀지 않은 알람의 이어지는 알림을 지금 이후로 미룬다.
+export async function postponeNags(alarm: Alarm) {
+    await scheduleNags(alarm, Date.now());
+}
+
+// 문제를 풀었을 때: 이어지는 알림과 알림창에 남은 알림을 지운다.
 // 반복 알람은 다음 울림을 위해 이어지는 알림을 다시 예약한다.
-export async function stopRinging(alarm: Alarm | undefined, alarmId: string) {
-    if (usesNativeAlarm()) {
-        await getAlarmModule().stopRinging(alarmId);
-        return;
-    }
+export async function resetNags(alarmId: string, alarm?: Alarm) {
     for (const identifier of await scheduledIdentifiers()) {
         if (identifier.startsWith(nagPrefixOf(alarmId))) {
             await Notifications.cancelScheduledNotificationAsync(identifier);
@@ -190,10 +222,6 @@ async function cancelLegacyAlarmNotifications() {
 export async function cancelAllAlarmNotifications() {
     if (usesNativeAlarm()) await getAlarmModule().syncAlarms([]);
     await cancelLegacyAlarmNotifications();
-}
-
-export async function acknowledgeAlarmStop(alarmId: string) {
-    if (usesNativeAlarm()) await getAlarmModule().acknowledgeStop(alarmId);
 }
 
 // 앱을 켰을 때 예약돼 있지 않은 한 번짜리 알람(이미 울렸거나 지난 알람) ID 목록.

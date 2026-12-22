@@ -1,18 +1,18 @@
 import { useRef, useState } from 'react';
-import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Text } from 'react-native';
 import { randomUUID } from 'expo-crypto';
-import PageHeader from '@/shared/PageHeader';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import PageLayout from '@/shared/PageLayout';
-import BalanceCard from '@/features/coin/components/BalanceCard';
+import ChargeLayout from '@/features/coin/components/ChargeLayout';
+import CoinProductCard from '@/features/coin/components/CoinProductCard';
 import StoreChargeScreen from '@/features/coin/components/StoreChargeScreen';
 import { usesStorePurchase } from '@/features/coin/purchase/purchaseLogic';
 import { useFeatures } from '@/features/config/hooks/useFeatures';
-import ConFirmButton from '@/features/user/components/ConFirmButton';
 import { useCoin } from '@/features/coin/hooks/useCoin';
-import cn from '@/lib/utils/cn';
 
 function MockChargeScreen() {
-    const { balance, products, purchase } = useCoin();
+    const { t } = useTranslation();
+    const { balance, products, purchase } = useCoin({ products: true });
     const [selected, setSelected] = useState<string | null>(null);
     const [done, setDone] = useState(false);
     const mockEnabled = products.data?.some((product) => product.purchaseMode === 'mock') ?? false;
@@ -39,59 +39,65 @@ function MockChargeScreen() {
         }
     };
 
+    const selectedProduct = products.data?.find((product) => product.productId === selected);
+
     return (
-        <PageLayout>
-            <PageHeader text='코인 충전' />
-            <BalanceCard balance={balance.data} isError={balance.isError} />
-
-            <Text className='text-foreground text-xl'>구매 상품</Text>
-            {products.isPending && <Text className='text-foreground-secondary'>불러오는 중...</Text>}
-            {products.isError && <Text className='text-danger'>상품을 불러오지 못했습니다.</Text>}
-            <ScrollView contentContainerClassName='gap-4' className='flex-grow-0'>
-                {products.data?.map((product) => (
-                    <TouchableOpacity
-                        key={product.productId}
-                        className={cn(
-                            'flex flex-row items-center p-4 rounded-2xl border-2 bg-surface',
-                            selected === product.productId ? 'border-primary' : 'border-surface',
-                        )}
-                        onPress={() => handleSelect(product.productId)}
-                    >
-                        <Text className='flex-1 text-foreground text-xl'>코인 {product.coins}개</Text>
-                        <Text className='text-foreground text-xl'>
-                            {product.purchaseMode === 'mock' ? '테스트 충전' : '충전 불가'}
-                        </Text>
-                    </TouchableOpacity>
-                ))}
-            </ScrollView>
-
-            <Text className='text-foreground-secondary'>
-                {mockEnabled
-                    ? '개발용 테스트 충전입니다. 실제 금액은 청구되지 않습니다.'
-                    : '현재 코인 충전을 사용할 수 없습니다.'}
-            </Text>
-            {purchase.isError && <Text className='text-danger'>충전에 실패했습니다.</Text>}
-            {done && <Text className='text-success'>충전이 완료되었습니다.</Text>}
-            <ConFirmButton
-                isPending={purchase.isPending}
-                disabled={!selected || !mockEnabled}
-                text='결제하기'
-                onPress={handlePurchase}
-            />
-        </PageLayout>
+        <ChargeLayout
+            balance={balance.data}
+            balanceError={balance.isError}
+            status={
+                <>
+                    {products.isPending && (
+                        <Text className='text-foreground-secondary'>{t('common.loading')}</Text>
+                    )}
+                    {products.isError && (
+                        <Text className='text-danger'>{t('coin.productsFailed')}</Text>
+                    )}
+                    <Text className='text-foreground-secondary'>
+                        {t(mockEnabled ? 'coin.mockNotice' : 'coin.chargeUnavailable')}
+                    </Text>
+                </>
+            }
+            products={products.data?.map((product) => (
+                <CoinProductCard
+                    key={product.productId}
+                    coins={product.coins}
+                    priceLabel={t(
+                        product.purchaseMode === 'mock' ? 'coin.mockCharge' : 'coin.chargeDisabled',
+                    )}
+                    selected={selected === product.productId}
+                    disabled={product.purchaseMode !== 'mock'}
+                    onPress={() => handleSelect(product.productId)}
+                />
+            ))}
+            footerNote={
+                <>
+                    {purchase.isError && (
+                        <Text className='text-danger text-center'>{t('coin.chargeFailed')}</Text>
+                    )}
+                    {done && <Text className='text-success text-center'>{t('coin.chargeDone')}</Text>}
+                </>
+            }
+            summary={
+                selectedProduct ? t('coin.amount', { coins: selectedProduct.coins }) : undefined
+            }
+            payDisabled={!selected || !mockEnabled}
+            payPending={purchase.isPending}
+            onPay={handlePurchase}
+        />
     );
 }
 
 // 서버가 스토어 결제 모드(sandbox/live)일 때만 스토어 결제 화면을 쓰고,
 // 그 외에는 기존 테스트 충전 화면을 그대로 쓴다.
 export default function CoinChargeScreen() {
+    const { t } = useTranslation();
     const { features, isLoading } = useFeatures();
 
     if (isLoading) {
         return (
-            <PageLayout>
-                <PageHeader text='코인 충전' />
-                <Text className='text-foreground-secondary'>불러오는 중...</Text>
+            <PageLayout title={t('coin.charge')}>
+                <Text className='text-foreground-secondary'>{t('common.loading')}</Text>
             </PageLayout>
         );
     }

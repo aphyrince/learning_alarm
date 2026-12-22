@@ -1,6 +1,8 @@
 import { router } from 'expo-router';
 import { Text, TouchableOpacity, View } from 'react-native';
 import HorizonLine from '@/shared/HorizonLine';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
+import { difficultyLabel } from '../utils/difficulty';
 import cn from '@/lib/utils/cn';
 import type Question from '../types/Question';
 import type QuestionAttempt from '../types/QuestionAttempt';
@@ -11,7 +13,14 @@ interface Props {
     attempt?: QuestionAttempt;
 }
 
+function resultKey(attempt?: QuestionAttempt) {
+    if (!attempt) return 'question.notAttempted';
+    if (attempt.giveUp) return 'question.gaveUp';
+    return attempt.isCorrect ? 'question.correct' : 'question.wrong';
+}
+
 export default function QuestionCard({ question, attempt }: Props) {
+    const { t, locale } = useTranslation();
     return (
         <TouchableOpacity
             className='bg-surface p-4 gap-4 rounded-2xl'
@@ -21,7 +30,7 @@ export default function QuestionCard({ question, attempt }: Props) {
                 <View className='flex-1 gap-1'>
                     <Text className='text-foreground text-lg font-semibold'>
                         {question.topic}
-                        <Text className='text-foreground-secondary'> · {question.difficulty}</Text>
+                        <Text className='text-foreground-secondary'> · {difficultyLabel(question.difficulty, t)}</Text>
                     </Text>
                     <Text
                         className={cn(
@@ -31,12 +40,12 @@ export default function QuestionCard({ question, attempt }: Props) {
                             attempt && !attempt.isCorrect && 'text-danger',
                         )}
                     >
-                        {!attempt ? '미풀이' : attempt.giveUp ? '포기' : attempt.isCorrect ? '정답' : '오답'}
+                        {t(resultKey(attempt))}
                     </Text>
                 </View>
                 <View className='mb-auto'>
                     <Text className='text-foreground-secondary'>
-                        {question.createdAt.toLocaleDateString('ko-KR')}
+                        {question.createdAt.toLocaleDateString(locale)}
                     </Text>
                 </View>
             </View>

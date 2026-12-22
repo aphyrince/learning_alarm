@@ -36,15 +36,22 @@ const occurrenceSchema = z.object({
     question: questionSchema.optional(), selected: z.string().nullable().optional(),
     submission: submissionSchema.optional(),
     scored: scoredSchema.optional(), result: resultSchema.optional(), resultViewedAt: z.number().optional(),
+    silencedAt: z.number().optional(), // 로컬 알림으로 울린 알람을 끈 시각
 }).transform((item) => {
     if (item.dismissed && item.state === 'stopped') return { ...item, state: 'insufficient_coins' as const };
     if (item.state === 'solving' && item.submission) return { ...item, state: 'submitting' as const };
     return item;
 });
+const finishedStates: string[] = ['completed', 'insufficient_coins', 'cancelled', 'result_saved'];
+const solvingStates: string[] = ['solving', 'submitting', 'submitted'];
 const collectionSchema = z.record(z.string(), occurrenceSchema);
 export type ExecutionOccurrence = z.infer<typeof occurrenceSchema>;
 export type SavedSubmission = z.infer<typeof submissionSchema>;
 export type SavedScore = z.infer<typeof scoredSchema>;
+
+// 문제 풀이가 끝나 알람을 꺼도 되는 상태.
+export const isFinished = (item: ExecutionOccurrence) => item.dismissed || finishedStates.includes(item.state);
+export const isSolving = (item: ExecutionOccurrence) => !item.dismissed && solvingStates.includes(item.state);
 
 const key = 'LEARNING_ALARM_OCCURRENCES_V1';
 let queue: Promise<void> = Promise.resolve();
@@ -121,10 +128,17 @@ export function saveRinging(
 }
 
 function requireActive(previous: ExecutionOccurrence | undefined): ExecutionOccurrence {
-    if (!previous || ['completed', 'insufficient_coins', 'cancelled', 'result_saved'].includes(previous.state) || previous.dismissed) {
+    if (!previous || isFinished(previous)) {
         throw new Error('Occurrence is not active.');
     }
     return previous;
+}
+
+export function markSilenced(occurrenceId: string): Promise<ExecutionOccurrence> {
+    return updateOccurrence(occurrenceId, (previous) => {
+        if (!previous) throw new Error('Occurrence not found.');
+        return { ...previous, silencedAt: previous.silencedAt ?? Date.now() };
+    });
 }
 
 export function beginSolving(occurrenceId: string): Promise<ExecutionOccurrence> {
@@ -181,7 +195,7 @@ export function saveSelection(occurrenceId: string, selected: string): Promise<E
 export function saveSubmission(occurrenceId: string, submission: SavedSubmission): Promise<ExecutionOccurrence> {
     return updateOccurrence(occurrenceId, (previous) => {
         const current = requireActive(previous);
-        if (!['solving', 'submitting', 'submitted'].includes(current.state) || current.question?.id !== submission.questionId ||
+        if (!solvingStates.includes(current.state) || current.question?.id !== submission.questionId ||
             current.submissionRequestId !== submission.requestId) throw new Error('Invalid occurrence submission.');
         if (current.submission && JSON.stringify(current.submission) !== JSON.stringify(submission)) {
             throw new Error('Occurrence was already submitted with different data.');

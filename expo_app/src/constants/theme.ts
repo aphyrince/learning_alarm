@@ -58,9 +58,9 @@ const lightColors = {
 const darkColors = {
     '--color-primary': '#A5ACEB',
     '--color-secondary': '#7E88C7',
-    '--color-surface': '#202238',
+    '--color-surface': '#141523',
 
-    '--color-background': '#171827',
+    '--color-background': '#0a0a0a',
     '--color-foreground': '#F0F0FA',
     '--color-primary-foreground': '#171827',
     '--color-foreground-secondary': '#A0A3BB',
@@ -72,6 +72,9 @@ const darkColors = {
     '--color-danger': '#E11D48',
     '--color-info': '#38BDF8',
 };
+
+// 네이티브 헤더와 탭처럼 CSS 변수를 쓸 수 없는 곳에서 쓴다.
+export const palettes = { light: lightColors, dark: darkColors };
 
 export const themes = {
     light: vars(lightColors),

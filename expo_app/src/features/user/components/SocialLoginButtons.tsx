@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import ConFirmButton from './ConFirmButton';
 import { useFeatures } from '@/features/config/hooks/useFeatures';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { useSocialLogin } from '../hooks/useSocialLogin';
 import { googleClientId } from '../social/providers';
 import { listSocialOptions, socialErrorMessage } from '../social/socialLogic';
@@ -12,6 +13,7 @@ interface Props {
 
 // 서버가 켠 소셜 로그인만 보여준다. 꺼져 있으면 아무것도 그리지 않는다.
 export default function SocialLoginButtons({ onSuccess }: Props) {
+    const { t } = useTranslation();
     const { features } = useFeatures();
     const { mutateAsync, isPending } = useSocialLogin();
     const [errorMessage, setErrorMessage] = useState('');
@@ -35,7 +37,7 @@ export default function SocialLoginButtons({ onSuccess }: Props) {
 
     return (
         <View className='gap-4'>
-            <Text className='text-foreground-secondary text-center'>또는</Text>
+            <Text className='text-foreground-secondary text-center'>{t('social.or')}</Text>
             {options.map((option) => (
                 <ConFirmButton
                     key={option.provider}
@@ -48,7 +50,7 @@ export default function SocialLoginButtons({ onSuccess }: Props) {
             ))}
             {features.socialAuth.mode === 'mock' && (
                 <Text className='text-foreground-secondary text-center'>
-                    서버가 개발용 소셜 로그인 모드입니다. 실제 계정 인증은 하지 않습니다.
+                    {t('social.mockNotice')}
                 </Text>
             )}
             {errorMessage ? <Text className='text-danger'>{errorMessage}</Text> : null}

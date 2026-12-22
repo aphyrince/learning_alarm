@@ -1,44 +1,76 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, Text, TextInput } from 'react-native';
-import PageHeader from '@/shared/PageHeader';
+import { RefreshControl, SectionList, Text, TextInput, View } from 'react-native';
+import { Megaphone, Search } from 'lucide-react-native';
+import { useUnstableNativeVariable } from 'nativewind';
 import PageLayout from '@/shared/PageLayout';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import NoticeCard from '@/features/notice/components/NoticeCard';
 import { useNotices } from '@/features/notice/hooks/useNotice';
 
 export default function NoticeScreen() {
-    const { data, isPending, isError } = useNotices();
+    const { t } = useTranslation();
+    const { data, isPending, isError, refetch, isRefetching } = useNotices();
     const [keyword, setKeyword] = useState('');
+    const secondary = useUnstableNativeVariable('--color-foreground-secondary');
 
-    const notices = useMemo(() => {
+    // 고정 공지를 위에 따로 모으고, 검색어가 있으면 제목과 내용에서 찾는다.
+    const sections = useMemo(() => {
         const word = keyword.trim().toLowerCase();
-        if (!data || !word) return data ?? [];
-        return data.filter(
+        const matched = (data ?? []).filter(
             (notice) =>
+                !word ||
                 notice.title.toLowerCase().includes(word) ||
                 notice.content.toLowerCase().includes(word),
         );
-    }, [data, keyword]);
+        return [
+            { key: 'pinned', title: t('notice.pinned'), data: matched.filter((n) => n.isPinned) },
+            { key: 'all', title: t('notice.all'), data: matched.filter((n) => !n.isPinned) },
+        ].filter((section) => section.data.length > 0);
+    }, [data, keyword, t]);
+
+    const empty = data !== undefined && sections.length === 0;
 
     return (
-        <PageLayout>
-            <PageHeader text='공지사항' />
-            <TextInput
-                className='w-full py-2 text-xl text-foreground border-b border-border focus:border-primary'
-                value={keyword}
-                onChangeText={setKeyword}
-                placeholder='검색'
-                textAlignVertical='center'
+        <PageLayout title={t('setting.notice')}>
+            <View className='flex flex-row items-center gap-2 rounded-full bg-surface px-4'>
+                <Search size={18} color={secondary} />
+                <TextInput
+                    className='flex-1 py-3 text-foreground text-lg'
+                    value={keyword}
+                    onChangeText={setKeyword}
+                    placeholder={t('common.search')}
+                    placeholderTextColor={secondary}
+                    returnKeyType='search'
+                    clearButtonMode='while-editing'
+                />
+            </View>
+            {isPending && <Text className='text-foreground-secondary'>{t('common.loading')}</Text>}
+            {isError && <Text className='text-danger'>{t('notice.loadFailed')}</Text>}
+            <SectionList
+                sections={sections}
+                keyExtractor={(notice) => notice.id}
+                renderItem={({ item }) => <NoticeCard notice={item} />}
+                renderSectionHeader={({ section }) => (
+                    <Text className='text-foreground-secondary font-semibold pt-2 pb-1 bg-background'>
+                        {section.title}
+                    </Text>
+                )}
+                stickySectionHeadersEnabled={false}
+                contentContainerStyle={{ gap: 12, paddingBottom: 64 }}
+                refreshControl={
+                    <RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} />
+                }
+                ListEmptyComponent={
+                    empty ? (
+                        <View className='items-center gap-3 py-16'>
+                            <Megaphone size={40} color={secondary} />
+                            <Text className='text-foreground-secondary'>
+                                {t(keyword.trim() ? 'notice.noResult' : 'notice.empty')}
+                            </Text>
+                        </View>
+                    ) : undefined
+                }
             />
-            {isPending && <Text className='text-foreground-secondary'>불러오는 중...</Text>}
-            {isError && <Text className='text-danger'>공지사항을 불러오지 못했습니다.</Text>}
-            {data && notices.length === 0 && (
-                <Text className='text-foreground-secondary'>공지사항이 없습니다.</Text>
-            )}
-            <ScrollView contentContainerClassName='gap-4 pb-16'>
-                {notices.map((notice) => (
-                    <NoticeCard key={notice.id} notice={notice} />
-                ))}
-            </ScrollView>
         </PageLayout>
     );
 }

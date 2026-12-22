@@ -1,49 +1,60 @@
 import { Text, View } from 'react-native';
-import ThemedSwitch from '@/shared/ThemedSwitch';
-import PageHeader from '@/shared/PageHeader';
-import PageLayout from '@/shared/PageLayout';
+import Dropdown from '@/shared/Dropdown';
 import HorizonLine from '@/shared/HorizonLine';
-import OptionRow from '@/features/settings/components/OptionRow';
+import PageLayout from '@/shared/PageLayout';
+import Segments from '@/shared/Segments';
+import ThemedSwitch from '@/shared/ThemedSwitch';
 import {
     setFontSize,
     setLanguage,
     setNotificationsEnabled,
+    setTheme,
     useSettingStore,
 } from '@/features/settings/hooks/useSettingStore';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
+import { languages } from '@/lib/i18n';
+
+const fontSizes = ['medium', 'large'] as const;
+const themes = ['system', 'light', 'dark'] as const;
 
 export default function AppSettingScreen() {
+    const { t, language } = useTranslation();
     const fontSize = useSettingStore((s) => s.fontSize);
-    const language = useSettingStore((s) => s.language);
+    const theme = useSettingStore((s) => s.theme);
     const notificationsEnabled = useSettingStore((s) => s.notificationsEnabled);
 
     return (
-        <PageLayout>
-            <PageHeader text='앱 설정' />
-
-            <Text className='text-foreground-secondary px-4'>폰트 크기</Text>
-            <OptionRow
-                label='보통'
-                selected={fontSize === 'medium'}
-                onPress={() => setFontSize('medium')}
-            />
-            <OptionRow
-                label='크게'
-                selected={fontSize === 'large'}
-                onPress={() => setFontSize('large')}
+        <PageLayout title={t('setting.app')}>
+            <Dropdown
+                label={t('setting.language')}
+                value={language}
+                options={languages}
+                onChange={setLanguage}
             />
             <HorizonLine />
-
-            <Text className='text-foreground-secondary px-4'>언어 설정</Text>
-            <OptionRow
-                label='한국어'
-                selected={language === 'ko'}
-                onPress={() => setLanguage('ko')}
+            <Segments
+                label={t('setting.theme')}
+                value={theme}
+                options={themes.map((value) => ({ value, label: t(`setting.theme.${value}`) }))}
+                onChange={setTheme}
             />
             <HorizonLine />
-
-            <View className='flex flex-row p-4 items-center'>
-                <Text className='text-foreground flex-1 text-2xl'>알림</Text>
-                <ThemedSwitch value={notificationsEnabled} onValueChange={setNotificationsEnabled} />
+            <Segments
+                label={t('setting.fontSize')}
+                value={fontSize}
+                options={fontSizes.map((value) => ({
+                    value,
+                    label: t(`setting.fontSize.${value}`),
+                }))}
+                onChange={setFontSize}
+            />
+            <HorizonLine />
+            <View className='flex flex-row items-center justify-between'>
+                <Text className='text-foreground text-lg'>{t('setting.notifications')}</Text>
+                <ThemedSwitch
+                    value={notificationsEnabled}
+                    onValueChange={setNotificationsEnabled}
+                />
             </View>
         </PageLayout>
     );

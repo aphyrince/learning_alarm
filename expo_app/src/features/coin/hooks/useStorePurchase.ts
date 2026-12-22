@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useUser } from '@/features/user/hooks/useUser';
-import { freshQuery } from '@/lib/storage/freshQuery';
+import { t } from '@/lib/i18n';
+import { cachedQuery, freshness } from '@/lib/storage/freshQuery';
 import { coinKeys } from '../queries/coin.keys';
 import {
     finishPurchase,
@@ -22,7 +23,7 @@ import {
 
 function currentPlatform(): StorePlatform {
     if (Platform.OS === 'ios' || Platform.OS === 'android') return Platform.OS;
-    throw new PurchaseError('unavailable', '이 기기에서는 스토어 결제를 사용할 수 없습니다.');
+    throw new PurchaseError('unavailable', t('purchase.deviceUnsupported'));
 }
 
 // 서버가 스토어에 확인하고 코인을 지급한 뒤에만 스토어 거래를 소비/완료한다.
@@ -54,7 +55,7 @@ export function useStorePurchase(enabled: boolean) {
         queryKey: [...coinKeys.all, 'storeProducts'] as const,
         queryFn: getStoreProducts,
         enabled,
-        ...freshQuery,
+        ...cachedQuery(freshness.products),
     });
     const prices = useQuery({
         queryKey: [...coinKeys.all, 'storePrices', userId] as const,

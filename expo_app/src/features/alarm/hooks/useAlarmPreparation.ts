@@ -1,10 +1,13 @@
-import { useQuery } from '@tanstack/react-query';
-import { freshQuery } from '@/lib/storage/freshQuery';
+import { useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { cachedQuery, freshness } from '@/lib/storage/freshQuery';
 import {
     getQuestionPreparation,
     preparationKeys,
     type QuestionPreparation,
 } from '@/features/question/api/recommendations';
+import { useTranslation } from '@/features/settings/hooks/useTranslation';
+import type { Translate } from '@/lib/i18n';
 import type Alarm from '../types/Alarm';
 import { prepareHoursOf, prepareTimingOf, settingsKeyOf } from '../utils/preparation';
 import { useAlarmStore, type PendingQuestionSync } from './useAlarmStore';
@@ -22,36 +25,41 @@ export function describePreparation(
     alarm: Alarm,
     pending: PendingQuestionSync | undefined,
     server: QuestionPreparation | null | undefined,
+    t: Translate,
 ): PreparationBadge | null {
     if (!alarm.isEnabled) return null;
     if (pending && pending.action !== 'cancel') {
         if (pending.failure === 'balance') {
-            return { label: '준비 실패', detail: '코인이 부족해요', tone: 'danger' };
+            return { label: t('badge.failed'), detail: t('badge.noCoins'), tone: 'danger' };
         }
         if (pending.failure)
-            return { label: '준비 실패', detail: '다시 시도할게요', tone: 'danger' };
-        return { label: '준비 중', tone: 'progress' };
+            return { label: t('badge.failed'), detail: t('badge.willRetry'), tone: 'danger' };
+        return { label: t('badge.preparing'), tone: 'progress' };
     }
     // 정리하려고 대기 중인 이전 준비는 아직 서버에 남아 있어도 현재 상태가 아니다.
     if (pending?.action !== 'cancel') {
-        if (server?.status === 'ready') return { label: '준비 완료', tone: 'success' };
-        if (server?.status === 'pending') return { label: '준비 중', tone: 'progress' };
-        if (server?.status === 'failed') return { label: '준비 실패', tone: 'danger' };
-        if (server === undefined) return { label: '상태 확인 중', tone: 'muted' };
+        if (server?.status === 'ready') return { label: t('badge.ready'), tone: 'success' };
+        if (server?.status === 'pending') return { label: t('badge.preparing'), tone: 'progress' };
+        if (server?.status === 'failed') return { label: t('badge.failed'), tone: 'danger' };
+        if (server === undefined) return { label: t('badge.checking'), tone: 'muted' };
     }
     const timing = prepareTimingOf(alarm);
     if (timing === 'none') {
-        return { label: '자동 준비 안 함', detail: '알람이 울릴 때 준비해요', tone: 'muted' };
+        return { label: t('badge.manual'), detail: t('badge.whenRinging'), tone: 'muted' };
     }
     return {
-        label: '준비 예정',
+        label: t('badge.scheduled'),
         detail:
-            timing === 'before_alarm' ? `알람 ${prepareHoursOf(alarm)}시간 전` : '문제 풀이 직후',
+            timing === 'before_alarm'
+                ? t('badge.hoursBefore', { hours: prepareHoursOf(alarm) })
+                : t('badge.afterSolve'),
         tone: 'muted',
     };
 }
 
 export function useAlarmPreparation(alarm: Alarm) {
+    const { t } = useTranslation();
+    const queryClient = useQueryClient();
     const pending = useAlarmStore(
         (state) => state.pendingQuestionSyncByUser[alarm.userId]?.[alarm.id],
     );
@@ -64,12 +72,22 @@ export function useAlarmPreparation(alarm: Alarm) {
             (pending && pending.action !== 'cancel') || current.state.data?.status === 'pending'
                 ? 3000
                 : false,
-        ...freshQuery,
+        ...cachedQuery(freshness.preparation),
     });
     // 조회에 실패하면 상태를 단정하지 않고 기기 설정만으로 보여 준다.
     const server = query.isError ? null : query.data;
+    const badge = describePreparation(alarm, pending, server, t);
+    const retry = useCallback(() => {
+        useAlarmStore.getState().retryPreparation(alarm.userId, alarm.id);
+        void queryClient.invalidateQueries({
+            queryKey: preparationKeys.detail(alarm.userId, alarm.id),
+        });
+    }, [alarm.userId, alarm.id, queryClient]);
     return {
-        badge: describePreparation(alarm, pending, server),
+        badge,
+        // 문제 준비에 실패했으면 카드에서 바로 다시 시도할 수 있다.
+        canRetry: alarm.isEnabled && badge?.tone === 'danger',
+        retry,
         isReady: pending?.action !== 'cancel' && query.data?.status === 'ready',
         // 끄기 전 같은 설정으로 보류된 문제가 있어 다시 쓸 수 있는지
         canResume: !alarm.isEnabled && held !== undefined && held === settingsKeyOf(alarm),

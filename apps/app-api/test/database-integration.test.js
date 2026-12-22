@@ -19,6 +19,7 @@ const migrations = [
     '0000_faithful_blizzard', '0001_great_proudstar', '0002_strong_victor_mancha', '0003_sad_fat_cobra',
     '0004_nosy_titania', '0005_eminent_marten_broadcloak', '0006_odd_madame_web', '0007_jazzy_jean_grey',
     '0008_dear_bloodaxe', '0009_held_preparations', '0010_store_payments', '0011_pending_signups',
+    '0012_user_messages', '0013_push_tokens',
 ];
 const verified = (overrides = {}) => ({
     store: 'APP_STORE', environment: 'SANDBOX', transactionId: 'transaction-1', storeProductId: 'ios.coin100',
@@ -244,7 +245,7 @@ test('product updates retain historical purchase terms and audit changes', async
 test('migration 0010 keeps legacy payment and event rows under the new names', async (t) => {
     const client = new PGlite();
     t.after(() => client.close());
-    await migrate(client, migrations.slice(0, -2));
+    await migrate(client, migrations.slice(0, migrations.indexOf('0010_store_payments')));
     await seed(client);
     await client.exec(`
         insert into revenuecat_events (event_id, event_type, environment, store, transaction_id, event_at, payload, status)
@@ -255,7 +256,7 @@ test('migration 0010 keeps legacy payment and event rows under the new names', a
          values ($1, 'revenuecat:SANDBOX:APP_STORE', 'legacy-tx', 'coin_100', 100, 'succeeded', 'revenuecat:legacy', $2)`,
         [userId, userId],
     );
-    await migrate(client, migrations.slice(-2));
+    await migrate(client, migrations.slice(migrations.indexOf('0010_store_payments')));
     assert.equal((await client.query("select count(*)::int as count from store_events where event_id = 'legacy-event'")).rows[0].count, 1);
     const payment = (await client.query("select provider, store_account_ref from payments where provider_transaction_id = 'legacy-tx'")).rows[0];
     assert.equal(payment.provider, 'revenuecat:SANDBOX:APP_STORE');
