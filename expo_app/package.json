@@ -57,7 +57,8 @@
         "ios": "expo run:ios",
         "ios:release": "expo run:ios --configuration Release --device",
         "web": "expo start --web",
-        "lint": "expo lint"
+        "lint": "expo lint",
+        "licenses": "node scripts/generate-licenses.js"
     },
     "private": true
 }
