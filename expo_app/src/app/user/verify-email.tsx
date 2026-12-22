@@ -30,13 +30,15 @@ export default function VerifyEmailScreen() {
     const { data: user, isPending: userPending } = useUser();
     const status = useEmailStatus(!!user);
     const { send, verify } = useEmailVerification();
+    const { mutateAsync: sendMutate } = send;
+    const email = status.data?.email;
 
     const [code, setCode] = useState('');
     const [message, setMessage] = useState(sent === '1' ? t('verify.sent') : '');
     const [errorMessage, setErrorMessage] = useState(
         sendFailed === '1' ? t('verify.sendFailed') : '',
     );
-    const [availableAt, setAvailableAt] = useState(
+    const [availableAt, setAvailableAt] = useState(() =>
         sent === '1' ? Date.now() + policy.resendCooldownSeconds * 1000 : 0,
     );
     const [now, setNow] = useState(() => Date.now());
@@ -63,15 +65,15 @@ export default function VerifyEmailScreen() {
         setErrorMessage('');
         setMessage('');
         try {
-            await send.mutateAsync();
-            setMessage(t('verify.sentTo', { email: status.data?.email ?? t('user.email') }));
+            await sendMutate();
+            setMessage(t('verify.sentTo', { email: email ?? t('user.email') }));
         } catch (error) {
             console.error(error);
             setErrorMessage(sendCodeErrorMessage(error));
             if (!isResendCooldown(error)) return;
         }
         startCooldown();
-    }, [send, startCooldown, status.data?.email, t]);
+    }, [sendMutate, startCooldown, email, t]);
 
     // 미인증 계정으로 다시 로그인하면 인증번호를 보낸다.
     const canSend = status.data?.deliveryAvailable && status.data.verified === false;
