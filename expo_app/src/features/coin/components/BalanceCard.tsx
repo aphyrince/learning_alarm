@@ -1,8 +1,9 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { CircleLetterC, Plus } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import PressableScale from '@/shared/PressableScale';
+import Text from '@/shared/Text';
 
 interface Props {
     balance: number | undefined;

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { Volume2 } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
@@ -11,6 +11,7 @@ import { getAlarmModule, hasAlarmModule } from '../../../../modules/alarm-module
 import type { AlarmSoundType } from '../types/Alarm';
 import { defaultSoundSettings, type SoundSettings } from '../utils/sound';
 import LevelSlider from './LevelSlider';
+import Text from '@/shared/Text';
 
 const soundTypes: AlarmSoundType[] = ['alarm', 'notification', 'ringtone'];
 const MIN_VIBRATION = 10;

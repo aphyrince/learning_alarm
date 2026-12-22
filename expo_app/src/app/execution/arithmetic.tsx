@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, TextInput } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,6 +16,7 @@ import { silenceAlarm } from '@/features/execution/ringing';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 import { useShake } from '@/shared/useShake';
+import Text from '@/shared/Text';
 
 type Reason = 'insufficient_coins' | 'unavailable';
 

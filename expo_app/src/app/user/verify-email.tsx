@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import PageLayout from '@/shared/PageLayout';
+import Text from '@/shared/Text';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 import InputCard from '@/features/user/components/InputCard';
 import { useUser } from '@/features/user/hooks/useUser';

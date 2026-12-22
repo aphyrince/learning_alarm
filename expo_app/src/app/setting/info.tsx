@@ -1,7 +1,8 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import Constants from 'expo-constants';
 import PageLayout from '@/shared/PageLayout';
 import HorizonLine from '@/shared/HorizonLine';
+import Text from '@/shared/Text';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import LinkRow from '@/features/settings/components/LinkRow';
 

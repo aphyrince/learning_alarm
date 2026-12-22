@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import { router } from 'expo-router';
 import { z } from 'zod';
 import AuthLayout from '@/features/user/components/AuthLayout';
@@ -17,6 +17,7 @@ import {
     verifyCodeErrorMessage,
 } from '@/features/user/emailVerificationLogic';
 import PageLayout from '@/shared/PageLayout';
+import Text from '@/shared/Text';
 
 type Step = 'email' | 'reset' | 'done';
 

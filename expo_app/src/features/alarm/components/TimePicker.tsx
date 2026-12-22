@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { useColorScheme, useUnstableNativeVariable } from 'nativewind';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import PressableScale from '@/shared/PressableScale';
+import Text from '@/shared/Text';
 import { formatTime, parseTime, toTimeString } from '../utils/time';
 
 interface Props {

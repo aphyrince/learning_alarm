@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -25,6 +25,7 @@ import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 import { useUser } from '@/features/user/hooks/useUser';
 import { ApiError } from '@/lib/api/request';
+import Text from '@/shared/Text';
 
 const PREPARATION_TIMEOUT_MS = 15_000;
 

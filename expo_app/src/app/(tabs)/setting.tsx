@@ -1,4 +1,4 @@
-import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, TouchableOpacity, View } from 'react-native';
 import PageLayout from '@/shared/PageLayout';
 import HorizonLine from '@/shared/HorizonLine';
 import SettingCard from '@/features/settings/components/SettingCard';
@@ -10,6 +10,7 @@ import AccountActions from '@/features/user/components/AccountActions';
 import { useUser } from '@/features/user/hooks/useUser';
 import { useInbox } from '@/features/inbox/hooks/useInbox';
 import { useTabBarInset } from '@/shared/useTabBarInset';
+import Text from '@/shared/Text';
 import { Bell } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
 import { router } from 'expo-router';

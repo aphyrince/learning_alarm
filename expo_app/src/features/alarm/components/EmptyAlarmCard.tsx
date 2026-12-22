@@ -1,6 +1,7 @@
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
 import React from 'react';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
+import Text from '@/shared/Text';
 
 export default React.memo(function EmptyAlarmCard() {
     const { t } = useTranslation();

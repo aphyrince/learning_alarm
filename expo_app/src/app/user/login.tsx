@@ -5,12 +5,13 @@ import { useLogin } from '@/features/user/hooks/useLogin';
 import AuthLayout from '@/features/user/components/AuthLayout';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, View, Text, TouchableOpacity } from 'react-native';
+import { Alert, View, TouchableOpacity } from 'react-native';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { ApiError } from '@/lib/api/request';
 import { getEmailStatus } from '@/features/user/api/emailVerification';
 import { leaveAuth } from '@/features/user/utils/leaveAuth';
 import PageLayout from '@/shared/PageLayout';
+import Text from '@/shared/Text';
 
 export default function LoginScreen() {
     const { t } = useTranslation();

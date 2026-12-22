@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
-import { Text } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import PageLayout from '@/shared/PageLayout';
+import Text from '@/shared/Text';
 import ChargeLayout from '@/features/coin/components/ChargeLayout';
 import CoinProductCard from '@/features/coin/components/CoinProductCard';
 import StoreChargeScreen from '@/features/coin/components/StoreChargeScreen';

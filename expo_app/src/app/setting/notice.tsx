@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { RefreshControl, SectionList, Text, TextInput, View } from 'react-native';
+import { RefreshControl, SectionList, TextInput, View } from 'react-native';
 import { Megaphone, Search } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
 import PageLayout from '@/shared/PageLayout';
+import Text from '@/shared/Text';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import NoticeCard from '@/features/notice/components/NoticeCard';
 import { useNotices } from '@/features/notice/hooks/useNotice';

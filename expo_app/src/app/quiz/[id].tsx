@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { difficultyLabel } from '@/features/question/utils/difficulty';
 import PageLayout from '@/shared/PageLayout';
 import HorizonLine from '@/shared/HorizonLine';
 import InfoRow from '@/shared/InfoRow';
+import Text from '@/shared/Text';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 import SelectionRow from '@/features/question/components/SelectionRow';
 import { useQuestion } from '@/features/question/hooks/useQuestion';

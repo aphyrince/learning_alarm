@@ -1,9 +1,10 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import Dropdown from '@/shared/Dropdown';
 import HorizonLine from '@/shared/HorizonLine';
 import PageLayout from '@/shared/PageLayout';
 import Segments from '@/shared/Segments';
 import ThemedSwitch from '@/shared/ThemedSwitch';
+import Text from '@/shared/Text';
 import {
     setFontSize,
     setLanguage,

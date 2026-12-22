@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, type KeyboardTypeOptions } from 'react-native';
+import { View, TextInput, TouchableOpacity, type KeyboardTypeOptions } from 'react-native';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import cn from '@/lib/utils/cn';
+import Text from '@/shared/Text';
 
 interface Props {
     label: string;

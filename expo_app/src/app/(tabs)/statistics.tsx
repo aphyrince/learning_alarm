@@ -1,7 +1,8 @@
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
 import React from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PageLayout from '@/shared/PageLayout';
+import Text from '@/shared/Text';
 
 export default function StatisticsScreen() {
     return (

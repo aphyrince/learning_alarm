@@ -1,7 +1,8 @@
 import { Slider } from '@expo/ui';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import NativeHost from '@/shared/NativeHost';
+import Text from '@/shared/Text';
 
 const STEP = 5;
 

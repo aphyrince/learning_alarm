@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import PageLayout from '@/shared/PageLayout';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 import BalanceCard from './BalanceCard';
+import Text from '@/shared/Text';
 
 interface Props {
     balance: number | undefined;

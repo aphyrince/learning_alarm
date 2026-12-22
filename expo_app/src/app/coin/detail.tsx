@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { RefreshControl, ScrollView, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { formatDateTime } from '@/features/question/utils/attempts';
 import PageLayout from '@/shared/PageLayout';
+import Text from '@/shared/Text';
 import BalanceCard from '@/features/coin/components/BalanceCard';
 import { useCoin } from '@/features/coin/hooks/useCoin';
 import cn from '@/lib/utils/cn';

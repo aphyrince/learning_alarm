@@ -1,6 +1,7 @@
-import { Linking, Text, TouchableOpacity } from 'react-native';
+import { Linking, TouchableOpacity } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
+import Text from '@/shared/Text';
 
 interface Props {
     text: string;

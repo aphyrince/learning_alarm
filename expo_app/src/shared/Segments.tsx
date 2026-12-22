@@ -1,7 +1,8 @@
 import { SegmentedControl } from '@expo/ui/community/segmented-control';
 import { useColorScheme } from 'nativewind';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import type { Option } from './Dropdown';
+import Text from '@/shared/Text';
 
 interface Props<T extends string> {
     label: string;

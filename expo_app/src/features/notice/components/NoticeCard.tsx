@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { ChevronDown, Pin } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
 import Animated, { LinearTransition, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import cn from '@/lib/utils/cn';
 import type Notice from '../types/Notice';
+import Text from '@/shared/Text';
 
 interface Props {
     notice: Notice;

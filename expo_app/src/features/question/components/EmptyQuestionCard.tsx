@@ -1,8 +1,9 @@
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
 import { UseQueryResult } from '@tanstack/react-query';
 import Question from '../types/Question';
 import React from 'react';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
+import Text from '@/shared/Text';
 
 type Props = Pick<UseQueryResult<Question[], Error>, 'isPending' | 'isError' | 'isSuccess'>;
 

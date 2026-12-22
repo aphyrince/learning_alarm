@@ -1,9 +1,10 @@
-import { Text, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import { router } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { useUser } from '../hooks/useUser';
+import Text from '@/shared/Text';
 
 // 설정 화면 상단의 사용자 정보. 로그인하지 않았으면 로그인 화면으로 이동한다.
 export default function UserCard() {

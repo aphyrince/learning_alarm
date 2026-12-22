@@ -1,4 +1,4 @@
-import { Alert, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, TouchableOpacity, View } from 'react-native';
 import { router } from 'expo-router';
 import ThemedSwitch from '@/shared/ThemedSwitch';
 import cn from '@/lib/utils/cn';
@@ -11,6 +11,7 @@ import { useAlarmPreparation } from '../hooks/useAlarmPreparation';
 import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
 import AlarmPreparationBadge from './AlarmPreparationBadge';
+import Text from '@/shared/Text';
 
 interface Props {
     alarm: Alarm;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -37,6 +37,7 @@ import { silenceAlarm } from '@/features/execution/ringing';
 import { attachPreparedQuestion } from '@/features/execution/preparedQuestion';
 import { difficultyLabel } from '@/features/question/utils/difficulty';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
+import Text from '@/shared/Text';
 
 // 문제가 이 시간 안에 오지 않으면 계산 문제로 끌 수 있게 한다.
 const SLOW_LOADING_MS = 20_000;

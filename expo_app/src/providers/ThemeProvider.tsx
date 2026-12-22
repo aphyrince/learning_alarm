@@ -27,6 +27,7 @@ const navigationThemes = {
 
 export default function ThemeProvider({ children }: PropsWithChildren) {
     const themeMode = useSettingStore((s) => s.theme);
+    const fontSize = useSettingStore((s) => s.fontSize);
     const { colorScheme, setColorScheme } = useColorScheme();
 
     useEffect(() => {
@@ -37,7 +38,7 @@ export default function ThemeProvider({ children }: PropsWithChildren) {
 
     return (
         <NavigationThemeProvider value={navigationThemes[scheme]}>
-            <View style={[{ flex: 1 }, themes[scheme]]}>{children}</View>
+            <View style={[{ flex: 1 }, themes[scheme][fontSize]]}>{children}</View>
         </NavigationThemeProvider>
     );
 }

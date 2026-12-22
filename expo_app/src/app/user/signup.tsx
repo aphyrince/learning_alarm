@@ -1,4 +1,4 @@
-import { View, Text, TouchableOpacity } from 'react-native';
+import { View, TouchableOpacity } from 'react-native';
 import AuthLayout from '@/features/user/components/AuthLayout';
 import InputCard from '@/features/user/components/InputCard';
 import { useState } from 'react';
@@ -12,6 +12,7 @@ import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { ApiError } from '@/lib/api/request';
 import { leaveAuth } from '@/features/user/utils/leaveAuth';
 import PageLayout from '@/shared/PageLayout';
+import Text from '@/shared/Text';
 
 export default function SignupScreen() {
     const { t } = useTranslation();

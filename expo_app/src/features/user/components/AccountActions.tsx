@@ -1,11 +1,12 @@
 import { useCallback } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { useUser } from '../hooks/useUser';
 import { useLogout } from '../hooks/useLogout';
 import { useDeleteAccount } from '../hooks/useDeleteAccount';
 import ConFirmButton from './ConFirmButton';
+import Text from '@/shared/Text';
 
 // 설정 화면 하단의 로그아웃·회원 탈퇴 버튼. 로그인했을 때만 보여 준다.
 // 성공하면 사용자 정보가 사라져 설정 화면은 로그인 안내로 바뀌고, 로그인 화면을 띄운다.

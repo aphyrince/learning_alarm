@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import Text from '@/shared/Text';
 
 export default function Field({ label, children }: PropsWithChildren<{ label: string }>) {
     return (

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { ArrowDownLeft, ArrowUpRight, Mail, Megaphone } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { formatDateTime } from '@/features/question/utils/attempts';
 import Reveal from '@/shared/Reveal';
+import Text from '@/shared/Text';
 import cn from '@/lib/utils/cn';
 import type { InboxItem } from '../hooks/useInbox';
 

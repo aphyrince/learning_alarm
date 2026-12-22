@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import HorizonLine from '@/shared/HorizonLine';
+import Text from '@/shared/Text';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { difficultyLabel } from '../utils/difficulty';
 import cn from '@/lib/utils/cn';

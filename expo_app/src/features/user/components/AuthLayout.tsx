@@ -1,7 +1,8 @@
 import type { PropsWithChildren } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
+import Text from '@/shared/Text';
 
 type Props = PropsWithChildren<{ title: string; subtitle: string }>;
 
