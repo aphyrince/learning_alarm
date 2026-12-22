@@ -10,6 +10,7 @@ import { router } from 'expo-router';
 import { z } from 'zod';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { ApiError } from '@/lib/api/request';
+import { leaveAuth } from '@/features/user/utils/leaveAuth';
 import PageLayout from '@/shared/PageLayout';
 
 export default function SignupScreen() {
@@ -85,7 +86,7 @@ export default function SignupScreen() {
         }
         try {
             await loginMutate({ email: email.trim(), password });
-            router.replace('/');
+            leaveAuth();
         } catch (error) {
             console.error(error);
             setErrorMessage(t('signup.loginAfterVerify'));
@@ -115,7 +116,7 @@ export default function SignupScreen() {
                             <Text className='text-success'>{t('user.verified')}</Text>
                             <ConFirmButton
                                 size='md'
-                                onPress={() => router.replace('/user/login')}
+                                onPress={() => router.dismissTo('/user/login')}
                                 text={t('signup.goLogin')}
                             />
                         </>
@@ -152,7 +153,7 @@ export default function SignupScreen() {
                                 <Text className='text-primary'>{t('signup.resend')}</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
-                                onPress={() => router.replace('/user/login')}
+                                onPress={() => router.dismissTo('/user/login')}
                                 className='items-center py-2'
                             >
                                 <Text className='text-foreground-secondary'>
@@ -200,7 +201,7 @@ export default function SignupScreen() {
                             />
                             <TouchableOpacity
                                 disabled={checking || isPending || loginPending}
-                                onPress={() => router.replace('/user/login')}
+                                onPress={() => router.dismissTo('/user/login')}
                                 className='items-center py-2'
                             >
                                 <Text className='text-foreground-secondary'>

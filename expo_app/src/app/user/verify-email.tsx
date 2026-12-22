@@ -8,6 +8,7 @@ import InputCard from '@/features/user/components/InputCard';
 import { useUser } from '@/features/user/hooks/useUser';
 import { useEmailStatus, useEmailVerification } from '@/features/user/hooks/useEmailVerification';
 import { useFeatures } from '@/features/config/hooks/useFeatures';
+import { leaveAuth } from '@/features/user/utils/leaveAuth';
 import {
     cooldownSecondsLeft,
     formatCountdown,
@@ -99,8 +100,6 @@ export default function VerifyEmailScreen() {
         }
     };
 
-    const goHome = () => router.replace('/');
-
     return (
         <PageLayout title={t('verify.title')}>
             <View className='gap-6'>
@@ -116,7 +115,7 @@ export default function VerifyEmailScreen() {
                 {status.data?.verified && (
                     <View className='gap-6'>
                         <Text className='text-success text-xl'>{t('user.verified')}</Text>
-                        <ConFirmButton text={t('common.confirm')} onPress={goHome} />
+                        <ConFirmButton text={t('common.confirm')} onPress={leaveAuth} />
                     </View>
                 )}
 
@@ -172,7 +171,7 @@ export default function VerifyEmailScreen() {
                                 </TouchableOpacity>
                             </>
                         )}
-                        <TouchableOpacity onPress={goHome} className='items-center'>
+                        <TouchableOpacity onPress={leaveAuth} className='items-center'>
                             <Text className='text-foreground-secondary'>{t('verify.later')}</Text>
                         </TouchableOpacity>
                     </View>

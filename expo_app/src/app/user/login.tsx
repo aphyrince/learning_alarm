@@ -9,6 +9,7 @@ import { Alert, View, Text, TouchableOpacity } from 'react-native';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { ApiError } from '@/lib/api/request';
 import { getEmailStatus } from '@/features/user/api/emailVerification';
+import { leaveAuth } from '@/features/user/utils/leaveAuth';
 import PageLayout from '@/shared/PageLayout';
 
 export default function LoginScreen() {
@@ -50,7 +51,7 @@ export default function LoginScreen() {
         } finally {
             setCheckingStatus(false);
         }
-        router.back();
+        leaveAuth();
     };
 
     return (
@@ -91,7 +92,7 @@ export default function LoginScreen() {
                         </TouchableOpacity>
                     </View>
 
-                    <SocialLoginButtons onSuccess={() => router.back()} />
+                    <SocialLoginButtons onSuccess={leaveAuth} />
                 </View>
             </AuthLayout>
         </PageLayout>
