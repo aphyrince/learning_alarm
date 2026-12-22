@@ -83,7 +83,7 @@ const ko = {
     'form.time': '시간',
     'form.repeat': '반복 (선택하지 않으면 한 번만 울립니다)',
     'form.soundAndVibration': '알람음과 진동',
-    'form.soundType': '벨소리 종류',
+    'form.soundType': '소리 종류',
     'form.soundVolume': '소리 크기',
     'form.vibration': '진동',
     'form.vibrationStrength': '진동 세기',
@@ -114,9 +114,9 @@ const ko = {
         '문제를 준비할 때 문제 준비 비용과 오답·패스 페널티 코인이 먼저 차감되고, 정답을 맞히면 페널티 코인은 돌려받습니다.',
 
     // 벨소리 종류
-    'sound.alarm': '알람음',
-    'sound.notification': '알림음',
-    'sound.ringtone': '벨소리',
+    'sound.alarm': '기본 알람',
+    'sound.notification': '짧은 알림',
+    'sound.ringtone': '전화벨',
     'sound.siren': '사이렌',
     'sound.digital': '디지털 시계',
     'sound.bell': '종소리',
