@@ -8,7 +8,7 @@ interface SettingState {
     theme: 'system' | 'dark' | 'light';
     fontSize: 'medium' | 'large';
     language: Language;
-    // 알림 사용 여부. OS 알림 권한과 연결되기 전까지는 사용자의 선택만 저장한다.
+    // 문제 준비 완료 같은 안내 알림을 받을지. 알람은 이 값과 관계없이 울린다.
     notificationsEnabled: boolean;
 }
 

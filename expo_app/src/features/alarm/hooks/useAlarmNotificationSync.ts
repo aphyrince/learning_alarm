@@ -26,14 +26,13 @@ import { removePreparedQuestion } from '@/features/question/preparedQuestions';
 const noAlarms: Alarm[] = [];
 
 // 저장된 알람 목록과 예약된 알림을 일치시킨다. 앱 최상단에서 한 번만 사용한다.
-// 알람·로그인 사용자·알림·언어 설정이 바뀔 때마다 다시 예약한다.
+// 알람·로그인 사용자·언어 설정이 바뀔 때마다 다시 예약한다. 알림 설정은 알람에 영향을 주지 않는다.
 export function useAlarmNotificationSync() {
     const hydrated = useAlarmStoreHydrated();
     const { data: user, isPending } = useUser();
     const userId = user?.id ?? '';
     const alarms = useAlarmStore((state) => state.alarmsByUser[userId] ?? noAlarms);
     const pendingQuestionSync = useAlarmStore((state) => selectPendingQuestionSync(state, userId));
-    const notificationsEnabled = useSettingStore((state) => state.notificationsEnabled);
     const language = useSettingStore((state) => state.language);
     const reconciledUser = useRef<string | null>(null);
     const warned = useRef(new Set<string>());
@@ -172,11 +171,6 @@ export function useAlarmNotificationSync() {
                     }
                 }
             }
-            if (!notificationsEnabled) {
-                reconciledUser.current = null;
-                await cancelAllAlarmNotifications();
-                return;
-            }
             if (!userId) {
                 if (await withSessionLock(readSession)) return;
                 if (!active) return;
@@ -257,5 +251,5 @@ export function useAlarmNotificationSync() {
             }
         });
         return () => { active = false; };
-    }, [hydrated, isPending, userId, alarms, pendingQuestionSync, notificationsEnabled, language, resume]);
+    }, [hydrated, isPending, userId, alarms, pendingQuestionSync, language, resume]);
 }
