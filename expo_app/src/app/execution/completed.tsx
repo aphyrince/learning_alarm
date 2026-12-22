@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { useCoinBalance } from '@/features/coin/hooks/useCoin';
@@ -9,6 +9,7 @@ import SelectionRow from '@/features/question/components/SelectionRow';
 import { formatSolveTime } from '@/features/question/utils/attempts';
 import InfoRow from '@/shared/InfoRow';
 import PageLayout from '@/shared/PageLayout';
+import Text from '@/shared/Text';
 import { acknowledgeResult } from '@/features/execution/occurrences';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import ConFirmButton from '@/features/user/components/ConFirmButton';

@@ -1,18 +1,4 @@
 import type { Translate } from '@/lib/i18n';
-import type QuestionAttempt from '../types/QuestionAttempt';
-
-// 문제별로 가장 최근 풀이만 남긴다.
-export function latestAttemptByQuestion(attempts: QuestionAttempt[] = []) {
-    const latest = new Map<string, QuestionAttempt>();
-
-    for (const attempt of attempts) {
-        const current = latest.get(attempt.questionId);
-        if (!current || attempt.solvedAt > current.solvedAt)
-            latest.set(attempt.questionId, attempt);
-    }
-
-    return latest;
-}
 
 export const formatDateTime = (date: Date, locale: string) =>
     date.toLocaleString(locale, {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import ConFirmButton from './ConFirmButton';
+import Text from '@/shared/Text';
 import { useFeatures } from '@/features/config/hooks/useFeatures';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { useSocialLogin } from '../hooks/useSocialLogin';

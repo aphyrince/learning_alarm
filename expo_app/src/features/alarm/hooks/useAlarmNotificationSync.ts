@@ -26,14 +26,13 @@ import { removePreparedQuestion } from '@/features/question/preparedQuestions';
 const noAlarms: Alarm[] = [];
 
 // 저장된 알람 목록과 예약된 알림을 일치시킨다. 앱 최상단에서 한 번만 사용한다.
-// 알람·로그인 사용자·알림·언어 설정이 바뀔 때마다 다시 예약한다.
+// 알람·로그인 사용자·언어 설정이 바뀔 때마다 다시 예약한다. 알림 설정은 알람에 영향을 주지 않는다.
 export function useAlarmNotificationSync() {
     const hydrated = useAlarmStoreHydrated();
     const { data: user, isPending } = useUser();
     const userId = user?.id ?? '';
     const alarms = useAlarmStore((state) => state.alarmsByUser[userId] ?? noAlarms);
     const pendingQuestionSync = useAlarmStore((state) => selectPendingQuestionSync(state, userId));
-    const notificationsEnabled = useSettingStore((state) => state.notificationsEnabled);
     const language = useSettingStore((state) => state.language);
     const reconciledUser = useRef<string | null>(null);
     const warned = useRef(new Set<string>());
@@ -117,6 +116,8 @@ export function useAlarmNotificationSync() {
                         let prepared: Awaited<ReturnType<typeof queueQuestionPreparation>> | { status: 'ready' } | undefined;
                         if (pending.holdExisting) {
                             const held = await cancelQuestionPreparation(alarmId, 'disabled');
+                            // 새 문제를 받기로 했으므로 보여 준 적 없는 이전 문제를 기기에서 지운다.
+                            await removePreparedQuestion(userId, alarmId);
                             if (held.held) {
                                 useAlarmStore.getState().markHeldPreparation(
                                     userId,
@@ -137,6 +138,7 @@ export function useAlarmNotificationSync() {
                             if (!(error instanceof ApiError && error.code === 'PREPARATION_EXISTS')) throw error;
                             if (!active || useAlarmStore.getState().pendingQuestionSyncByUser[userId]?.[alarmId]?.requestId !== pending.requestId) continue;
                             await cancelQuestionPreparation(alarmId, 'settings_changed');
+                            await removePreparedQuestion(userId, alarmId);
                             prepared = await queueQuestionPreparation(input);
                         }
                         // 바로 준비된 문제는 상태 조회를 기다리지 않고 기기에 저장한다.
@@ -171,11 +173,6 @@ export function useAlarmNotificationSync() {
                         Alert.alert(t('sync.prepareFailed'), t('sync.prepareFailedBody'));
                     }
                 }
-            }
-            if (!notificationsEnabled) {
-                reconciledUser.current = null;
-                await cancelAllAlarmNotifications();
-                return;
             }
             if (!userId) {
                 if (await withSessionLock(readSession)) return;
@@ -257,5 +254,5 @@ export function useAlarmNotificationSync() {
             }
         });
         return () => { active = false; };
-    }, [hydrated, isPending, userId, alarms, pendingQuestionSync, notificationsEnabled, language, resume]);
+    }, [hydrated, isPending, userId, alarms, pendingQuestionSync, language, resume]);
 }

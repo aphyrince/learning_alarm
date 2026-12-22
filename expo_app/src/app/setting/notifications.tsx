@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { FlatList, RefreshControl, Text } from 'react-native';
+import { FlatList, RefreshControl } from 'react-native';
 import PageLayout from '@/shared/PageLayout';
+import Text from '@/shared/Text';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import InboxItemCard from '@/features/inbox/components/InboxItemCard';
 import { useInbox } from '@/features/inbox/hooks/useInbox';

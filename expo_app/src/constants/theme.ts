@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { vars } from 'nativewind';
 
 // const lightColors = {
@@ -76,7 +77,55 @@ const darkColors = {
 // 네이티브 헤더와 탭처럼 CSS 변수를 쓸 수 없는 곳에서 쓴다.
 export const palettes = { light: lightColors, dark: darkColors };
 
+// [글자 크기, 줄 높이]. 단위는 rem이고, large는 큰 글씨 설정에서의 배율이다.
+// 화면을 넘치지 않도록 원래 큰 글자일수록 덜 키운다.
+const textSizes = {
+    xs: [0.75, 1, 1.2],
+    sm: [0.875, 1.25, 1.2],
+    base: [1, 1.5, 1.2],
+    lg: [1.125, 1.75, 1.2],
+    xl: [1.25, 1.75, 1.2],
+    '2xl': [1.5, 2, 1.15],
+    '3xl': [1.875, 2.25, 1.15],
+    '4xl': [2.25, 2.5, 1.1],
+    '5xl': [3, 3, 1.1],
+    '6xl': [3.75, 3.75, 1.05],
+    '7xl': [4.5, 4.5, 1.05],
+} as const;
+
+// 크기 클래스가 없는 글자의 기본 크기(px).
+const BODY_SIZE = 14;
+// NativeWind가 네이티브에서 쓰는 1rem 크기에 맞춘다.
+const REM = Platform.OS === 'web' ? 16 : 14;
+
+// 웹의 CSS 변수에는 단위가 필요하고, 네이티브에는 숫자를 그대로 넘긴다.
+function toLength(value: number) {
+    const rounded = Math.round(value * 100) / 100;
+    return Platform.OS === 'web' ? `${rounded}px` : rounded;
+}
+
+function createTextVars(isLarge: boolean) {
+    const result: Record<string, string | number> = {
+        '--text-body': toLength(BODY_SIZE * (isLarge ? textSizes.base[2] : 1)),
+    };
+    for (const [name, [size, lineHeight, large]] of Object.entries(textSizes)) {
+        const scale = REM * (isLarge ? large : 1);
+        result[`--text-${name}`] = toLength(size * scale);
+        result[`--leading-${name}`] = toLength(lineHeight * scale);
+    }
+    return result;
+}
+
+const textVars = { medium: createTextVars(false), large: createTextVars(true) };
+
+// 색상 모드와 글자 크기 조합마다 미리 만들어 둔다.
 export const themes = {
-    light: vars(lightColors),
-    dark: vars(darkColors),
+    light: {
+        medium: vars({ ...lightColors, ...textVars.medium }),
+        large: vars({ ...lightColors, ...textVars.large }),
+    },
+    dark: {
+        medium: vars({ ...darkColors, ...textVars.medium }),
+        large: vars({ ...darkColors, ...textVars.large }),
+    },
 };

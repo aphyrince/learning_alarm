@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { Check } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
 import {
@@ -27,6 +27,7 @@ import { defaultSoundSettings, soundSettingsOf } from '../utils/sound';
 import { displayDayOrder } from '../utils/time';
 import SoundFields from './SoundFields';
 import TimePicker from './TimePicker';
+import Text from '@/shared/Text';
 
 // 'before_alarm'은 저장된 알람에서만 지원하고 새로 고를 수는 없다.
 const prepareTimings: PrepareTiming[] = ['after_solve', 'none'];

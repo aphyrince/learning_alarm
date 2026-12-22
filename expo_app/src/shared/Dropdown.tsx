@@ -1,6 +1,7 @@
 import { Picker } from '@expo/ui';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import NativeHost from './NativeHost';
+import Text from '@/shared/Text';
 
 export interface Option<T extends string> {
     value: T;

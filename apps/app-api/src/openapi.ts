@@ -17,6 +17,7 @@ import {
     verifyEmailCodeBody,
     resetRequestBody,
     resetPasswordBody,
+    resetPasswordCodeBody,
     changePasswordBody,
 } from './modules/auth/email-routes.js';
 import { featureConfigSchema } from './modules/config/features.js';
@@ -157,6 +158,7 @@ export const openApiDocument = {
             FeatureConfig: schema(featureConfigSchema),
             PasswordResetRequest: schema(resetRequestBody),
             PasswordResetConfirm: schema(resetPasswordBody),
+            PasswordResetCodeConfirm: schema(resetPasswordCodeBody),
             PasswordChangeRequest: schema(changePasswordBody),
             CreateAlarmRequest: schema(createAlarmBodySchema),
             UpdateAlarmRequest: schema(updateAlarmBodySchema),
@@ -263,6 +265,14 @@ export const openApiDocument = {
                     summary: 'Reset a password with a one-time token',
                     requestBody: requestBody('PasswordResetConfirm'),
                     responses: { '204': emptyResponse, '400': errorResponse },
+                },
+            },
+            '/v1/auth/password/reset/verify-code': {
+                post: {
+                    tags: ['Authentication'],
+                    summary: 'Reset a password with the six-digit code sent by email',
+                    requestBody: requestBody('PasswordResetCodeConfirm'),
+                    responses: { '204': emptyResponse, '400': errorResponse, '429': errorResponse },
                 },
             },
             '/v1/auth/password/change': {

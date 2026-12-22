@@ -1,5 +1,5 @@
-import { Text } from 'react-native';
 import PressableScale from '@/shared/PressableScale';
+import Text from '@/shared/Text';
 import cn from '@/lib/utils/cn';
 
 interface Props {

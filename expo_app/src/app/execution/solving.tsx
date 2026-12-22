@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -15,6 +15,7 @@ import { usePreventBack } from '@/features/execution/hooks/usePreventBack';
 import { useUser } from '@/features/user/hooks/useUser';
 import { useGeneratedQuestion } from '@/features/question/hooks/useGeneratedQuestion';
 import { useSubmitAttempt } from '@/features/question/hooks/useQuestionAttempt';
+import { saveRecords } from '@/features/question/records';
 import type { AttemptInput } from '@/features/question/api/attempts';
 import SelectionRow from '@/features/question/components/SelectionRow';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
@@ -37,6 +38,7 @@ import { silenceAlarm } from '@/features/execution/ringing';
 import { attachPreparedQuestion } from '@/features/execution/preparedQuestion';
 import { difficultyLabel } from '@/features/question/utils/difficulty';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
+import Text from '@/shared/Text';
 
 // 문제가 이 시간 안에 오지 않으면 계산 문제로 끌 수 있게 한다.
 const SLOW_LOADING_MS = 20_000;
@@ -190,6 +192,8 @@ export default function SolvingScreen() {
                     explanation: attempt.explanation,
                 };
                 await saveScore(occurrenceId, score);
+                // 기록을 저장하지 못해도 알람은 꺼야 한다. 빠진 기록은 다음 동기화에서 채워진다.
+                await saveRecords(attempt.userId, [{ question, attempt }]).catch(console.error);
                 scored.current = score;
             }
             const result: ExecutionResult = input.giveUp

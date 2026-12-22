@@ -1,6 +1,7 @@
 import type { PropsWithChildren, ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Text from '@/shared/Text';
 
 type Props = PropsWithChildren<{
     // 화면 상단에 표시할 제목. 없으면 탭 화면으로 본다.

@@ -1,7 +1,8 @@
-import { View, Text } from 'react-native';
+import { View } from 'react-native';
 import React from 'react';
 import { PreparationBadge } from '../hooks/useAlarmPreparation';
 import cn from '@/lib/utils/cn';
+import Text from '@/shared/Text';
 
 interface Props {
     badge: PreparationBadge | null;

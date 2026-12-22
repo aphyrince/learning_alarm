@@ -1,10 +1,11 @@
-import { View, Text, TouchableOpacity } from 'react-native';
+import { View, TouchableOpacity } from 'react-native';
 import { useAlarms } from '../hooks/useAlarms';
 import useAlarmReordering from '../hooks/useAlarmReordering';
 import { Check, SlidersHorizontal } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import cn from '@/lib/utils/cn';
+import Text from '@/shared/Text';
 
 export default function AlarmListHeader() {
     const { t } = useTranslation();

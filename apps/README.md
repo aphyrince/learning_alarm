@@ -54,6 +54,11 @@ node-postgres driver; other PostgreSQL URLs use the Neon serverless driver. Use 
 Neon pooled connection string with `sslmode=require` in deployed environments.
 `db:generate` and tests do not connect to a database.
 
+Vercel production builds run `npm run vercel-build` (see `apps/app-api/vercel.json`), which applies
+pending migrations with the deployment's `DATABASE_URL` before the new code goes live. A failed
+migration fails the build, so the previous deployment keeps serving. Preview builds skip this step;
+use `npm run db:migrate` for other databases.
+
 ## AI Question API
 
 ```sh
@@ -404,8 +409,9 @@ Authenticated users may request a six-digit verification code with
 `POST /v1/auth/email/verify`.
 `POST /v1/auth/password/reset/request` accepts an email and returns the same 202 for
 known and unknown addresses; only verified email accounts with a password are eligible.
-Complete a reset with `POST /v1/auth/password/reset`, or use the authenticated
-`POST /v1/auth/password/change`. Password changes and resets revoke all sessions.
+The app completes a reset with the emailed six-digit code through
+`POST /v1/auth/password/reset/verify-code` (`email`, `code`, `newPassword`). `POST /v1/auth/password/reset` still
+accepts the older one-time token. Signed-in users can use `POST /v1/auth/password/change`. Password changes and resets revoke all sessions.
 Email/password login does not require verified email.
 
 The in-memory mock email provider is for isolated development and tests only and

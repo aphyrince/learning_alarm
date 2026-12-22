@@ -1,9 +1,10 @@
-import { Text, View } from 'react-native';
+import { Alert, Linking, View } from 'react-native';
 import Dropdown from '@/shared/Dropdown';
 import HorizonLine from '@/shared/HorizonLine';
 import PageLayout from '@/shared/PageLayout';
 import Segments from '@/shared/Segments';
 import ThemedSwitch from '@/shared/ThemedSwitch';
+import Text from '@/shared/Text';
 import {
     setFontSize,
     setLanguage,
@@ -12,6 +13,7 @@ import {
     useSettingStore,
 } from '@/features/settings/hooks/useSettingStore';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
+import { ensureNotificationPermission } from '@/features/alarm/notifications/scheduler';
 import { languages } from '@/lib/i18n';
 
 const fontSizes = ['medium', 'large'] as const;
@@ -22,6 +24,25 @@ export default function AppSettingScreen() {
     const fontSize = useSettingStore((s) => s.fontSize);
     const theme = useSettingStore((s) => s.theme);
     const notificationsEnabled = useSettingStore((s) => s.notificationsEnabled);
+
+    // 알림을 켤 때 OS 권한도 함께 확인한다. 권한이 없으면 켜도 알림이 오지 않는다.
+    const handleNotifications = async (enabled: boolean) => {
+        if (!enabled) {
+            setNotificationsEnabled(false);
+            return;
+        }
+        if (await ensureNotificationPermission()) {
+            setNotificationsEnabled(true);
+            return;
+        }
+        Alert.alert(t('setting.notifications.denied'), t('setting.notifications.deniedBody'), [
+            { text: t('common.later'), style: 'cancel' },
+            {
+                text: t('common.openSettings'),
+                onPress: () => void Linking.openSettings().catch(console.error),
+            },
+        ]);
+    };
 
     return (
         <PageLayout title={t('setting.app')}>
@@ -49,11 +70,16 @@ export default function AppSettingScreen() {
                 onChange={setFontSize}
             />
             <HorizonLine />
-            <View className='flex flex-row items-center justify-between'>
-                <Text className='text-foreground text-lg'>{t('setting.notifications')}</Text>
+            <View className='flex flex-row items-center justify-between gap-4'>
+                <View className='flex-1 gap-1'>
+                    <Text className='text-foreground text-lg'>{t('setting.notifications')}</Text>
+                    <Text className='text-foreground-secondary'>
+                        {t('setting.notifications.hint')}
+                    </Text>
+                </View>
                 <ThemedSwitch
                     value={notificationsEnabled}
-                    onValueChange={setNotificationsEnabled}
+                    onValueChange={(enabled) => void handleNotifications(enabled).catch(console.error)}
                 />
             </View>
         </PageLayout>

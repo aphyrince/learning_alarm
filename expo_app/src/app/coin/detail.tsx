@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { RefreshControl, ScrollView, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { formatDateTime } from '@/features/question/utils/attempts';
 import PageLayout from '@/shared/PageLayout';
-import ConFirmButton from '@/features/user/components/ConFirmButton';
+import Text from '@/shared/Text';
 import BalanceCard from '@/features/coin/components/BalanceCard';
 import { useCoin } from '@/features/coin/hooks/useCoin';
 import cn from '@/lib/utils/cn';
@@ -27,13 +27,11 @@ export default function CoinDetailScreen() {
 
     return (
         <PageLayout title={t('coin.mine')}>
-            <BalanceCard balance={balance.data} isError={balance.isError}>
-                <ConFirmButton
-                    size='md'
-                    text={t('coin.chargeAction')}
-                    onPress={() => router.push('/coin/charge')}
-                />
-            </BalanceCard>
+            <BalanceCard
+                balance={balance.data}
+                isError={balance.isError}
+                onCharge={() => router.push('/coin/charge')}
+            />
 
             <Text className='text-foreground text-xl'>{t('coin.history')}</Text>
             {transactions.isPending && (

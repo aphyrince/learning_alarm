@@ -5,10 +5,13 @@ import { useLogin } from '@/features/user/hooks/useLogin';
 import AuthLayout from '@/features/user/components/AuthLayout';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, View, Text, TouchableOpacity } from 'react-native';
+import { Alert, View, TouchableOpacity } from 'react-native';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { ApiError } from '@/lib/api/request';
 import { getEmailStatus } from '@/features/user/api/emailVerification';
+import { leaveAuth } from '@/features/user/utils/leaveAuth';
+import PageLayout from '@/shared/PageLayout';
+import Text from '@/shared/Text';
 
 export default function LoginScreen() {
     const { t } = useTranslation();
@@ -29,9 +32,11 @@ export default function LoginScreen() {
             await loginMutate({ email: email.trim(), password });
         } catch (error) {
             console.error(error);
-            setErrorMessage(error instanceof ApiError && error.status === 401
-                ? t('login.invalid')
-                : t('login.failed'));
+            setErrorMessage(
+                error instanceof ApiError && error.status === 401
+                    ? t('login.invalid')
+                    : t('login.failed'),
+            );
             return;
         }
         setCheckingStatus(true);
@@ -47,41 +52,50 @@ export default function LoginScreen() {
         } finally {
             setCheckingStatus(false);
         }
-        router.back();
+        leaveAuth();
     };
 
     return (
-        <AuthLayout title={t('login.title')} subtitle={t('login.subtitle')}>
-            <View className='gap-5'>
-                <InputCard
-                    label={t('user.email')}
-                    value={email}
-                    onChangeText={setEmail}
-                    placeholder='example@test.com'
-                    keyboardType='email-address'
-                />
-                <InputCard
-                    label={t('user.password')}
-                    value={password}
-                    onChangeText={setPassword}
-                    placeholder={t('login.passwordPlaceholder')}
-                    secure
-                />
-                {errorMessage ? <Text className='text-danger'>{errorMessage}</Text> : null}
-                <ConFirmButton size='md' isPending={isPending || checkingStatus} text={t('user.login')} onPress={handleLogin} />
+        <PageLayout title={<></>}>
+            <AuthLayout title={t('login.title')} subtitle={t('login.subtitle')}>
+                <View className='gap-5'>
+                    <InputCard
+                        label={t('user.email')}
+                        value={email}
+                        onChangeText={setEmail}
+                        placeholder='example@test.com'
+                        keyboardType='email-address'
+                    />
+                    <InputCard
+                        label={t('user.password')}
+                        value={password}
+                        onChangeText={setPassword}
+                        placeholder={t('login.passwordPlaceholder')}
+                        secure
+                    />
+                    {errorMessage ? <Text className='text-danger'>{errorMessage}</Text> : null}
+                    <ConFirmButton
+                        size='md'
+                        isPending={isPending || checkingStatus}
+                        text={t('user.login')}
+                        onPress={handleLogin}
+                    />
 
-                <View className='flex-row justify-center gap-8 py-2'>
-                    <TouchableOpacity onPress={() => router.push('/user/signup')}>
-                        <Text className='text-primary font-semibold'>{t('user.signup')}</Text>
-                    </TouchableOpacity>
+                    <View className='flex-row justify-center gap-8 py-2'>
+                        <TouchableOpacity onPress={() => router.push('/user/signup')}>
+                            <Text className='text-primary font-semibold'>{t('user.signup')}</Text>
+                        </TouchableOpacity>
 
-                    <TouchableOpacity disabled accessibilityState={{ disabled: true }}>
-                        <Text className='text-foreground-secondary'>{t('login.recoveryPending')}</Text>
-                    </TouchableOpacity>
+                        <TouchableOpacity onPress={() => router.push('/user/recovery')}>
+                            <Text className='text-foreground-secondary'>
+                                {t('recovery.title')}
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+
+                    <SocialLoginButtons onSuccess={leaveAuth} />
                 </View>
-
-                <SocialLoginButtons onSuccess={() => router.back()} />
-            </View>
-        </AuthLayout>
+            </AuthLayout>
+        </PageLayout>
     );
 }

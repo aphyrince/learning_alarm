@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import PageLayout from '@/shared/PageLayout';
+import Text from '@/shared/Text';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 import InputCard from '@/features/user/components/InputCard';
 import { useUser } from '@/features/user/hooks/useUser';
 import { useEmailStatus, useEmailVerification } from '@/features/user/hooks/useEmailVerification';
 import { useFeatures } from '@/features/config/hooks/useFeatures';
+import { leaveAuth } from '@/features/user/utils/leaveAuth';
 import {
     cooldownSecondsLeft,
     formatCountdown,
@@ -20,19 +22,25 @@ import {
 
 export default function VerifyEmailScreen() {
     const { t } = useTranslation();
-    const { auto, sent, sendFailed } = useLocalSearchParams<{ auto?: string; sent?: string; sendFailed?: string }>();
+    const { auto, sent, sendFailed } = useLocalSearchParams<{
+        auto?: string;
+        sent?: string;
+        sendFailed?: string;
+    }>();
     const { features } = useFeatures();
     const policy = features.emailVerification;
     const { data: user, isPending: userPending } = useUser();
     const status = useEmailStatus(!!user);
     const { send, verify } = useEmailVerification();
+    const { mutateAsync: sendMutate } = send;
+    const email = status.data?.email;
 
     const [code, setCode] = useState('');
     const [message, setMessage] = useState(sent === '1' ? t('verify.sent') : '');
     const [errorMessage, setErrorMessage] = useState(
         sendFailed === '1' ? t('verify.sendFailed') : '',
     );
-    const [availableAt, setAvailableAt] = useState(
+    const [availableAt, setAvailableAt] = useState(() =>
         sent === '1' ? Date.now() + policy.resendCooldownSeconds * 1000 : 0,
     );
     const [now, setNow] = useState(() => Date.now());
@@ -59,15 +67,15 @@ export default function VerifyEmailScreen() {
         setErrorMessage('');
         setMessage('');
         try {
-            await send.mutateAsync();
-            setMessage(t('verify.sentTo', { email: status.data?.email ?? t('user.email') }));
+            await sendMutate();
+            setMessage(t('verify.sentTo', { email: email ?? t('user.email') }));
         } catch (error) {
             console.error(error);
             setErrorMessage(sendCodeErrorMessage(error));
             if (!isResendCooldown(error)) return;
         }
         startCooldown();
-    }, [send, startCooldown, status.data?.email, t]);
+    }, [sendMutate, startCooldown, email, t]);
 
     // 미인증 계정으로 다시 로그인하면 인증번호를 보낸다.
     const canSend = status.data?.deliveryAvailable && status.data.verified === false;
@@ -93,26 +101,22 @@ export default function VerifyEmailScreen() {
         }
     };
 
-    const goHome = () => router.replace('/');
-
     return (
         <PageLayout title={t('verify.title')}>
             <View className='gap-6'>
-                {status.isPending && <Text className='text-foreground-secondary'>{t('common.loading')}</Text>}
-                {status.isError && (
-                    <Text className='text-danger'>{t('verify.statusFailed')}</Text>
+                {status.isPending && (
+                    <Text className='text-foreground-secondary'>{t('common.loading')}</Text>
                 )}
+                {status.isError && <Text className='text-danger'>{t('verify.statusFailed')}</Text>}
 
                 {status.data && !status.data.email && (
-                    <Text className='text-foreground-secondary'>
-                        {t('verify.noEmail')}
-                    </Text>
+                    <Text className='text-foreground-secondary'>{t('verify.noEmail')}</Text>
                 )}
 
                 {status.data?.verified && (
                     <View className='gap-6'>
                         <Text className='text-success text-xl'>{t('user.verified')}</Text>
-                        <ConFirmButton text={t('common.confirm')} onPress={goHome} />
+                        <ConFirmButton text={t('common.confirm')} onPress={leaveAuth} />
                     </View>
                 )}
 
@@ -160,13 +164,15 @@ export default function VerifyEmailScreen() {
                                         }
                                     >
                                         {secondsLeft > 0
-                                            ? t('verify.resendIn', { time: formatCountdown(secondsLeft) })
+                                            ? t('verify.resendIn', {
+                                                  time: formatCountdown(secondsLeft),
+                                              })
                                             : t('verify.resend')}
                                     </Text>
                                 </TouchableOpacity>
                             </>
                         )}
-                        <TouchableOpacity onPress={goHome} className='items-center'>
+                        <TouchableOpacity onPress={leaveAuth} className='items-center'>
                             <Text className='text-foreground-secondary'>{t('verify.later')}</Text>
                         </TouchableOpacity>
                     </View>

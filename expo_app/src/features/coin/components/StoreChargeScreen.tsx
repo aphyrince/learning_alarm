@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { Platform, Text } from 'react-native';
+import { Platform } from 'react-native';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import cn from '@/lib/utils/cn';
 import ChargeLayout from './ChargeLayout';
 import CoinProductCard from './CoinProductCard';
+import Text from '@/shared/Text';
 import { useCoinBalance } from '../hooks/useCoin';
 import { useStorePurchase } from '../hooks/useStorePurchase';
 import { purchaseErrorMessage, storeProductIdFor } from '../purchase/purchaseLogic';

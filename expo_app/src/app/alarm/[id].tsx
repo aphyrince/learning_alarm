@@ -1,6 +1,7 @@
-import { Alert, Text } from 'react-native';
+import { Alert } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import PageLayout from '@/shared/PageLayout';
+import Text from '@/shared/Text';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 import AlarmForm from '@/features/alarm/components/AlarmForm';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';

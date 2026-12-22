@@ -1,9 +1,10 @@
-import { Text, TouchableOpacity } from 'react-native';
+import { TouchableOpacity } from 'react-native';
 import { router } from 'expo-router';
 import { CircleLetterC } from 'lucide-react-native';
 import { useUnstableNativeVariable } from 'nativewind';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { useCoinBalance } from '../hooks/useCoin';
+import Text from '@/shared/Text';
 
 export default function MyCoinCard() {
     const { t } = useTranslation();

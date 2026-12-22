@@ -1,47 +1,44 @@
 import { useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { difficultyLabel } from '@/features/question/utils/difficulty';
 import PageLayout from '@/shared/PageLayout';
 import HorizonLine from '@/shared/HorizonLine';
 import InfoRow from '@/shared/InfoRow';
+import Text from '@/shared/Text';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
 import SelectionRow from '@/features/question/components/SelectionRow';
-import { useQuestion } from '@/features/question/hooks/useQuestion';
-import { useQuestionAttempt } from '@/features/question/hooks/useQuestionAttempt';
-import {
-    formatDateTime,
-    formatSolveTime,
-    latestAttemptByQuestion,
-} from '@/features/question/utils/attempts';
+import { useQuestionRecords } from '@/features/question/hooks/useQuestionRecords';
+import { useSubmitAttempt } from '@/features/question/hooks/useQuestionAttempt';
+import { saveRecords } from '@/features/question/records';
+import { formatDateTime, formatSolveTime } from '@/features/question/utils/attempts';
 
+// 기기에 저장된 풀이 기록을 보여 준다. 다시 풀 때만 서버에 제출한다.
 export default function QuizScreen() {
     const { t, locale } = useTranslation();
     const { id } = useLocalSearchParams<{ id: string }>();
-    const { data: question, isPending, isError } = useQuestion(id);
-    const { attempts, submit } = useQuestionAttempt();
+    const { userId, records, isLoaded } = useQuestionRecords();
+    const { question, attempt } = records?.[id] ?? {};
+    const submit = useSubmitAttempt();
     const [selected, setSelected] = useState<string | null>(null);
     const [retrying, setRetrying] = useState(false);
     // 문제를 연 시각부터 제출까지를 풀이 시간으로 잰다.
     const startedAt = useRef(Date.now());
 
-    const latest = latestAttemptByQuestion(attempts.data).get(id);
-    const justSubmitted = submit.data?.questionId === id ? submit.data : undefined;
-    const attempt = justSubmitted ?? latest;
-    const solving = !attempt || retrying;
     const correctAnswer = attempt?.correctAnswer ?? question?.answer;
     const explanation = attempt?.explanation ?? question?.explanation;
 
     const handleSubmit = async () => {
         if (!question || !selected) return;
         try {
-            await submit.mutateAsync({
+            const result = await submit.mutateAsync({
                 questionId: question.id,
                 submittedAnswer: selected,
                 solvedAt: new Date(),
                 solveTime: Math.max(0, Math.round((Date.now() - startedAt.current) / 1000)),
             });
+            await saveRecords(userId, [{ question, attempt: result }]);
             setRetrying(false);
         } catch (error) {
             console.error(error);
@@ -55,11 +52,12 @@ export default function QuizScreen() {
         setRetrying(true);
     };
 
-    if (!question) {
+    if (!question || !attempt) {
         return (
             <PageLayout title={t('question.title')}>
-                {isPending && <Text className='text-foreground-secondary'>{t('common.loading')}</Text>}
-                {isError && <Text className='text-danger'>{t('question.loadFailed')}</Text>}
+                <Text className='text-foreground-secondary'>
+                    {t(isLoaded ? 'question.notFound' : 'common.loading')}
+                </Text>
             </PageLayout>
         );
     }
@@ -84,27 +82,27 @@ export default function QuizScreen() {
                 <View className='gap-3'>
                     {question.selections.map((selection) => {
                         // 풀이 후에는 정답과 내가 고른 오답을 표시한다.
-                        const state = solving
+                        const state = retrying
                             ? undefined
                             : selection === correctAnswer
                               ? 'correct'
-                              : selection === attempt?.submittedAnswer
+                              : selection === attempt.submittedAnswer
                                 ? 'wrong'
                                 : undefined;
                         return (
                             <SelectionRow
                                 key={selection}
                                 label={selection}
-                                selected={solving && selected === selection}
+                                selected={retrying && selected === selection}
                                 state={state}
-                                disabled={!solving}
+                                disabled={!retrying}
                                 onPress={() => setSelected(selection)}
                             />
                         );
                     })}
                 </View>
 
-                {solving ? (
+                {retrying ? (
                     <>
                         {submit.isError && (
                             <Text className='text-danger'>{t('question.submitFailed')}</Text>

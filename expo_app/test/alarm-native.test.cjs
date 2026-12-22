@@ -249,7 +249,7 @@ test('permission denial still reconciles deleted Android alarms in the sync hook
                 readSession: async () => null,
                 withSessionLock: async (operation) => operation(),
             },
-            '@/features/settings/hooks/useSettingStore': { useSettingStore: (selector) => selector({ notificationsEnabled: true }) },
+            '@/features/settings/hooks/useSettingStore': { useSettingStore: (selector) => selector({ notificationsEnabled: false }) },
             './useAlarmStore': {
                 useAlarmStore,
                 selectPendingQuestionSync: (state, userId) =>
@@ -261,6 +261,9 @@ test('permission denial still reconciles deleted Android alarms in the sync hook
                 cancelQuestionPreparation: async () => {},
                 queueQuestionPreparation: async () => {},
             },
+            '../notifications/preparationReady': { markPreparing() {} },
+            '../utils/rememberPreparation': { rememberPreparation: async () => {} },
+            '@/features/question/preparedQuestions': { removePreparedQuestion: async () => {} },
             '../notifications/scheduler': {
                 setupNotifications: async () => {},
                 cancelMissingNativeAlarms: async (alarms) => calls.push(['cancel', alarms.map((item) => item.id)]),
@@ -288,12 +291,12 @@ test('preparation sync reuses requests, replaces conflicts and retains terminal 
     const code = ts.transpileModule(source, {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText;
-    for (const scenario of ['reuse', 'conflict', 'failed']) {
+    for (const scenario of ['reuse', 'conflict', 'failed', 'hold']) {
         const calls = [];
         class ApiError extends Error {
             constructor(code) { super(code); this.code = code; }
         }
-        const pending = { requestId: 'request', action: 'prepare', alarm };
+        const pending = { requestId: 'request', action: 'prepare', alarm, holdExisting: scenario === 'hold' };
         const state = {
             alarmsByUser: { user: [alarm] },
             pendingQuestionSyncByUser: { user: { a: pending } },
@@ -314,7 +317,7 @@ test('preparation sync reuses requests, replaces conflicts and retains terminal 
             '../../../../modules/alarm-module/src': { usesNativeAlarm: () => false },
             '@/lib/i18n': { t: (key) => key },
             '@/features/user/hooks/useUser': { useUser: () => ({ data: { id: 'user' }, isPending: false }) },
-            '@/features/settings/hooks/useSettingStore': { useSettingStore: (selector) => selector({ notificationsEnabled: true }) },
+            '@/features/settings/hooks/useSettingStore': { useSettingStore: (selector) => selector({ notificationsEnabled: false }) },
             './useAlarmStore': { useAlarmStore, selectPendingQuestionSync: (item, userId) => item.pendingQuestionSyncByUser[userId] },
             './useAlarmStoreHydrated': { useAlarmStoreHydrated: () => true },
             '../utils/preparation': { settingsKeyOf: () => 'key' },
@@ -326,8 +329,11 @@ test('preparation sync reuses requests, replaces conflicts and retains terminal 
                     if (scenario === 'conflict' && attempts++ === 0) throw new ApiError('PREPARATION_EXISTS');
                     return { status: scenario === 'failed' ? 'failed' : 'pending' };
                 },
-                cancelQuestionPreparation: async () => calls.push('cancel'),
+                cancelQuestionPreparation: async () => { calls.push('cancel'); return {}; },
             },
+            '../notifications/preparationReady': { markPreparing() {} },
+            '../utils/rememberPreparation': { rememberPreparation: async () => {} },
+            '@/features/question/preparedQuestions': { removePreparedQuestion: async () => { calls.push('removeStored'); } },
             '../notifications/scheduler': {
                 setupNotifications: async () => {}, ensureNotificationPermission: async () => false,
             },
@@ -344,7 +350,8 @@ test('preparation sync reuses requests, replaces conflicts and retains terminal 
         module.exports.useAlarmNotificationSync();
         await new Promise((resolve) => setImmediate(resolve));
         assert.deepEqual(calls, scenario === 'conflict'
-            ? ['prepare', 'cancel', 'prepare', 'clear']
+            ? ['prepare', 'cancel', 'removeStored', 'prepare', 'clear']
+            : scenario === 'hold' ? ['cancel', 'removeStored', 'prepare', 'clear']
             : scenario === 'failed' ? ['prepare', 'retry'] : ['prepare', 'clear']);
     }
 });
@@ -365,7 +372,7 @@ test('a failed user lookup preserves reservations while a saved session exists',
             '../../../../modules/alarm-module/src': { usesNativeAlarm: () => false },
             '@/lib/i18n': { t: (key) => key },
             '@/features/user/hooks/useUser': { useUser: () => ({ data: undefined, isPending: false }) },
-            '@/features/settings/hooks/useSettingStore': { useSettingStore: (selector) => selector({ notificationsEnabled: true }) },
+            '@/features/settings/hooks/useSettingStore': { useSettingStore: (selector) => selector({ notificationsEnabled: false }) },
             './useAlarmStore': { useAlarmStore, selectPendingQuestionSync: () => ({}) },
             './useAlarmStoreHydrated': { useAlarmStoreHydrated: () => true },
             '../utils/preparation': { settingsKeyOf: () => 'key' },
@@ -375,6 +382,9 @@ test('a failed user lookup preserves reservations while a saved session exists',
                 withSessionLock: async (operation) => operation(),
             },
             '@/features/question/api/recommendations': {},
+            '../notifications/preparationReady': { markPreparing() {} },
+            '../utils/rememberPreparation': { rememberPreparation: async () => {} },
+            '@/features/question/preparedQuestions': { removePreparedQuestion: async () => {} },
             '../notifications/scheduler': {
                 setupNotifications: async () => {},
                 cancelAllAlarmNotifications: async () => calls.push('cancel'),
