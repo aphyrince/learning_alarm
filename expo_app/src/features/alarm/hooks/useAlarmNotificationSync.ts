@@ -116,6 +116,8 @@ export function useAlarmNotificationSync() {
                         let prepared: Awaited<ReturnType<typeof queueQuestionPreparation>> | { status: 'ready' } | undefined;
                         if (pending.holdExisting) {
                             const held = await cancelQuestionPreparation(alarmId, 'disabled');
+                            // 새 문제를 받기로 했으므로 보여 준 적 없는 이전 문제를 기기에서 지운다.
+                            await removePreparedQuestion(userId, alarmId);
                             if (held.held) {
                                 useAlarmStore.getState().markHeldPreparation(
                                     userId,
@@ -136,6 +138,7 @@ export function useAlarmNotificationSync() {
                             if (!(error instanceof ApiError && error.code === 'PREPARATION_EXISTS')) throw error;
                             if (!active || useAlarmStore.getState().pendingQuestionSyncByUser[userId]?.[alarmId]?.requestId !== pending.requestId) continue;
                             await cancelQuestionPreparation(alarmId, 'settings_changed');
+                            await removePreparedQuestion(userId, alarmId);
                             prepared = await queueQuestionPreparation(input);
                         }
                         // 바로 준비된 문제는 상태 조회를 기다리지 않고 기기에 저장한다.

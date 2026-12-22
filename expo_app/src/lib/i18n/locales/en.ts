@@ -168,7 +168,6 @@ const en: Record<TranslationKey, string> = {
     'question.loadFailed': 'Could not load questions.',
     'question.empty': 'You have not solved any questions yet.',
     'question.notFound': 'This record was not found on this device.',
-    'question.notAttempted': 'Not solved',
     'question.gaveUp': 'Gave up',
     'question.correct': 'Correct',
     'question.wrong': 'Wrong',

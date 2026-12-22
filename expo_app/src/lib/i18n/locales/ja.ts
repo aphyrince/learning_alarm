@@ -168,7 +168,6 @@ const ja: Record<TranslationKey, string> = {
     'question.loadFailed': '問題を読み込めませんでした。',
     'question.empty': 'まだ解いた問題がありません。',
     'question.notFound': 'この端末に記録が見つかりません。',
-    'question.notAttempted': '未解答',
     'question.gaveUp': 'あきらめ',
     'question.correct': '正解',
     'question.wrong': '不正解',

@@ -189,7 +189,6 @@ const ko = {
     'question.loadFailed': '문제를 불러오지 못했습니다.',
     'question.empty': '아직 푼 문제가 없어요.',
     'question.notFound': '이 기기에서 풀이 기록을 찾을 수 없어요.',
-    'question.notAttempted': '미풀이',
     'question.gaveUp': '포기',
     'question.correct': '정답',
     'question.wrong': '오답',
