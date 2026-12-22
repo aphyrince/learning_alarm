@@ -188,7 +188,7 @@ test('sync resumes a held question without paying again and falls back to a new 
         const state = {
             alarmsByUser: { user: [alarm] },
             pendingQuestionSyncByUser: { user: { a: { requestId: 'r', action: 'resume', alarm } } },
-            clearQuestionSync: () => calls.push('clear'),
+            clearQuestionSync: () => calls.push('clear'), markHeldPreparation() {},
             retryQuestionSync() {}, failQuestionSync() {}, enqueueDuePreparations() {},
         };
         const useAlarmStore = (selector) => selector(state);
@@ -210,6 +210,9 @@ test('sync resumes a held question without paying again and falls back to a new 
                 queueQuestionPreparation: async () => { calls.push('prepare'); return { status: 'ready' }; },
                 cancelQuestionPreparation: async () => ({ cancelled: true }),
             },
+            '../notifications/preparationReady': { markPreparing() {} },
+            '../utils/rememberPreparation': { rememberPreparation: async () => {} },
+            '@/features/question/preparedQuestions': { removePreparedQuestion: async () => {} },
             '../notifications/scheduler': { setupNotifications: async () => {}, ensureNotificationPermission: async () => false },
         };
         const module = { exports: {} };
