@@ -149,7 +149,7 @@ internal object AlarmStore {
       old.optInt("vibrationStrength", 100) == vibrationStrength &&
       sameLabels(old.optJSONObject("labels"), labels)
     if (unchanged && ((old!!.optBoolean("enabled") && old.optBoolean("registered", true)) ||
-        (!old.optBoolean("enabled") && (old.optString("state") in setOf("ringing", "failed") || old.optBoolean("pendingStop")))) return
+        (!old.optBoolean("enabled") && (old.optString("state") in setOf("ringing", "failed") || old.optBoolean("pendingStop"))))) return
     check(canSchedule(context)) { "Exact alarm permission is not granted" }
     val alarm = JSONObject()
       .put("id", id).put("title", title).put("hour", hour).put("minute", minute)
@@ -247,7 +247,7 @@ internal object AlarmStore {
       if (alarm.optString("audioError") == (message ?: "")) continue
       if (message == null) alarm.remove("audioError") else alarm.put("audioError", message)
       val current = data.optJSONObject(alarm.optString("id"))
-      if (current?.optString("occurrenceId") == id) {
+      if (current != null && current.optString("occurrenceId") == id) {
         if (message == null) current.remove("audioError") else current.put("audioError", message)
       }
       changed = true
