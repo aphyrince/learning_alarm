@@ -15,6 +15,7 @@ import { usePreventBack } from '@/features/execution/hooks/usePreventBack';
 import { useUser } from '@/features/user/hooks/useUser';
 import { useGeneratedQuestion } from '@/features/question/hooks/useGeneratedQuestion';
 import { useSubmitAttempt } from '@/features/question/hooks/useQuestionAttempt';
+import { saveRecords } from '@/features/question/records';
 import type { AttemptInput } from '@/features/question/api/attempts';
 import SelectionRow from '@/features/question/components/SelectionRow';
 import ConFirmButton from '@/features/user/components/ConFirmButton';
@@ -191,6 +192,8 @@ export default function SolvingScreen() {
                     explanation: attempt.explanation,
                 };
                 await saveScore(occurrenceId, score);
+                // 기록을 저장하지 못해도 알람은 꺼야 한다. 빠진 기록은 다음 동기화에서 채워진다.
+                await saveRecords(attempt.userId, [{ question, attempt }]).catch(console.error);
                 scored.current = score;
             }
             const result: ExecutionResult = input.giveUp

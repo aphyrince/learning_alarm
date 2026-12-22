@@ -19,10 +19,9 @@ export const freshness = {
     user: 5 * MINUTE,
     attempts: 5 * MINUTE,
     history: 5 * MINUTE,
-    questions: 5 * MINUTE,
     notices: 10 * MINUTE,
     features: 10 * MINUTE,
     products: 60 * MINUTE,
-    // 한 번 만든 문제나 인증 완료 여부처럼 앱이 직접 바꿀 때만 달라지는 데이터.
+    // 인증 완료 여부처럼 앱이 직접 바꿀 때만 달라지는 데이터.
     immutable: Infinity,
 } as const;

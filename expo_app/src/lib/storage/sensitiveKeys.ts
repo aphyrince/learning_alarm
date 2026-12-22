@@ -1,6 +1,6 @@
 import { alarmKeys } from '@/features/alarm/queries/alarm.keys';
 import { coinKeys } from '@/features/coin/queries/coin.keys';
-import { attemptKeys } from '@/features/question/queries/question.keys';
+import { attemptKeys, questionKeys } from '@/features/question/queries/question.keys';
 import { userKeys } from '@/features/user/queries/user.keys';
 import { inboxKeys } from '@/features/inbox/queries/inbox.keys';
 
@@ -11,6 +11,7 @@ export const sensitiveQueryKeys = [
     coinKeys.all,
     alarmKeys.all,
     attemptKeys.all,
+    questionKeys.all,
     inboxKeys.all,
 ] as const;
 
