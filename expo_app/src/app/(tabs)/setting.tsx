@@ -5,9 +5,7 @@ import SettingCard from '@/features/settings/components/SettingCard';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import UserCard from '@/features/user/components/UserCard';
 import MyCoinCard from '@/features/coin/components/MyCoinCard';
-import ProfileInfo from '@/features/user/components/ProfileInfo';
 import AccountActions from '@/features/user/components/AccountActions';
-import { useUser } from '@/features/user/hooks/useUser';
 import { useInbox } from '@/features/inbox/hooks/useInbox';
 import { useTabBarInset } from '@/shared/useTabBarInset';
 import Text from '@/shared/Text';
@@ -18,7 +16,6 @@ import { router } from 'expo-router';
 export default function SettingScreen() {
     const { t } = useTranslation();
     const bottomInset = useTabBarInset();
-    const loggedIn = !!useUser().data;
     const { unreadCount } = useInbox();
 
     const foreground = useUnstableNativeVariable('--color-foreground');
@@ -45,15 +42,8 @@ export default function SettingScreen() {
                         )}
                     </TouchableOpacity>
                 </View>
-                <View className='bg-surface p-4 rounded-2xl gap-4'>
+                <View className='bg-surface p-5 rounded-3xl gap-5'>
                     <UserCard />
-                    {loggedIn && (
-                        <>
-                            <HorizonLine />
-                            <ProfileInfo />
-                        </>
-                    )}
-                    <HorizonLine />
                     <MyCoinCard />
                 </View>
                 <View className='px-2'>

@@ -11,10 +11,11 @@ class AlarmReceiver : BroadcastReceiver() {
     if (intent.action == AlarmStore.ACTION_RESUME) resume(context) else fire(context, intent)
   }
 
-  /** 재부팅 등으로 끊긴 울림을 이어 간다. */
+  /** 재부팅이나 앱 종료로 끊긴 울림을 이어 간다. 이미 울리고 있으면 서비스가 그대로 둔다. */
   private fun resume(context: Context) {
-    if (AlarmStore.ringing(context) == null) return
     try {
+      AlarmStore.reviveFailed(context)
+      if (AlarmStore.ringing(context) == null) return
       AlarmWakeLock.acquire(context)
       AlarmService.start(context)
     } catch (error: Exception) {

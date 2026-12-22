@@ -83,15 +83,16 @@ internal object AlarmStore {
     return Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms()
   }
 
-  /** 아직 문제를 풀지 않은 알람이 있으면 잠시 뒤 다시 울리게 한다. */
-  fun scheduleResume(context: Context) {
-    if (ringing(context) == null || !canSchedule(context)) return
+  /** 아직 문제를 풀지 않은 알람이 있으면 잠시 뒤 다시 울리게 한다. 다시 부르면 그 시각으로 미뤄진다. */
+  fun scheduleResume(context: Context, delayMs: Long = RESUME_DELAY_MS) {
+    val unsolved = pendingOccurrences(context).any { it.isRinging || it.optString("state") == "failed" }
+    if (!unsolved || !canSchedule(context)) return
     val intent = Intent(context, AlarmReceiver::class.java).setAction(ACTION_RESUME)
     val resume = PendingIntent.getBroadcast(
       context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
     context.getSystemService(AlarmManager::class.java).setExactAndAllowWhileIdle(
-      AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + RESUME_DELAY_MS, resume
+      AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delayMs, resume
     )
   }
 

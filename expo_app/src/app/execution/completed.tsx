@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { useCoinBalance } from '@/features/coin/hooks/useCoin';
 import { useExecutionStore } from '@/features/execution/hooks/useExecutionStore';
-import { usePreventBack } from '@/features/execution/hooks/usePreventBack';
 import SelectionRow from '@/features/question/components/SelectionRow';
 import { formatSolveTime } from '@/features/question/utils/attempts';
 import InfoRow from '@/shared/InfoRow';
@@ -21,7 +20,6 @@ const titleKeys = {
 } as const;
 
 export default function CompletedScreen() {
-    usePreventBack();
     const { t } = useTranslation();
     const outcome = useExecutionStore((state) => state.outcome);
     const clear = useExecutionStore((state) => state.clear);
@@ -35,8 +33,8 @@ export default function CompletedScreen() {
         setClosing(true);
         try {
             if (occurrenceId) await acknowledgeResult(occurrenceId);
+            // 결과를 비우면 아래 effect가 홈으로 보낸다.
             clear();
-            router.replace('/');
         } catch (error) {
             console.error(error);
             setError(true);
@@ -44,7 +42,10 @@ export default function CompletedScreen() {
         }
     };
 
-    // 결과가 없으면(앱 재시작 등) 홈으로 돌려보낸다.
+    // 확인 처리 없이 나가면 결과 화면이 다시 열리므로, 뒤로 가기도 확인 버튼과 똑같이 처리한다.
+    usePreventRemove(outcome !== null, () => void goHome());
+
+    // 결과가 없으면(확인을 마쳤거나 앱 재시작 등) 홈으로 돌려보낸다.
     useEffect(() => {
         if (!outcome) router.replace('/');
     }, [outcome]);
@@ -106,7 +107,6 @@ export default function CompletedScreen() {
                     <Text className='text-foreground-secondary'>{question.explanation}</Text>
                 </View>
             </ScrollView>
-            {/* 뒤로 가기를 막아 두었으므로 이 버튼으로만 결과 화면을 닫는다. */}
             <View className='pb-8'>
                 <ConFirmButton
                     text={t('common.confirm')}

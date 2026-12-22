@@ -38,7 +38,10 @@ enum AlarmKitBridge {
   private static let followUpCount = 5
   private static let followUpInterval: TimeInterval = 60
   /// 앱이 살아 있는 동안 계속 미루므로 InAppRinger.heartbeatInterval보다 길어야 한다.
-  private static let followUpDelay: TimeInterval = 45
+  private static let followUpDelay: TimeInterval = 30
+  /// 앱을 종료한 뒤 다시 울리기까지의 시간. 예약이 끝나기 전에 지나지 않을 만큼만 둔다.
+  private static let terminationDelay: TimeInterval = 5
+  private static let terminationTimeout: TimeInterval = 3
 
   // JS 숫자는 Expo에서 Double로 전달될 수 있어 정수 값으로 변환한다.
   static func integer(_ value: Any?) -> Int? {
@@ -205,6 +208,27 @@ enum AlarmKitBridge {
   static func postponeFollowUps(_ id: String) async {
     guard let alarm = AlarmPersistence.get(id), alarm.isPending, !alarm.isFinished else { return }
     await scheduleFollowUps(id, from: Date().addingTimeInterval(followUpDelay))
+  }
+
+  /// 앱이 종료되기 직전에 메인 스레드에서 부른다. 앱 안의 울림이 끊기므로 시스템 알람을 곧바로 울린다.
+  /// 이미 예약한 재알람은 이 예약이 실패할 때를 위해 그대로 둔다.
+  static func ringAfterTermination(_ id: String) {
+    guard let alarm = AlarmPersistence.get(id), alarm.isPending, !alarm.isFinished else { return }
+    let uuid = UUID()
+    // 저장 알림은 메인 큐를 기다리므로, 메인 스레드를 막기 전에 저장을 마쳐야 한다.
+    AlarmPersistence.update(id) { $0["followUps"] = $0.followUps + [uuid.uuidString.lowercased()] }
+    let done = DispatchSemaphore(value: 0)
+    Task.detached {
+      defer { done.signal() }
+      guard let alarm = AlarmPersistence.get(id) else { return }
+      do {
+        try await register(uuid, for: alarm, schedule: .fixed(Date().addingTimeInterval(terminationDelay)))
+      } catch {
+        NSLog("LearningAlarm: could not schedule the termination alarm: %@", String(describing: error))
+      }
+    }
+    // 예약을 마치기 전에 프로세스가 끝나지 않도록 잠시 기다린다.
+    _ = done.wait(timeout: .now() + terminationTimeout)
   }
 
   private static func scheduleFollowUps(_ id: String, from date: Date) async {

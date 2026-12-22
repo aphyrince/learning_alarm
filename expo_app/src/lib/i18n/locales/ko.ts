@@ -293,6 +293,7 @@ const ko = {
     'user.name': '이름',
     'user.code': '인증번호',
     'user.login': '로그인',
+    'user.loginHint': '로그인하고 알람과 코인을 관리하세요',
     'user.signup': '회원가입',
     'user.logout': '로그아웃',
     'user.brand': '공부알람',

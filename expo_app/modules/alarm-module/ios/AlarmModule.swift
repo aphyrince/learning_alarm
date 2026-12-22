@@ -1,5 +1,6 @@
 import ExpoModulesCore
 import AVFoundation
+import UIKit
 #if canImport(AlarmKit)
 import AlarmKit
 #endif
@@ -8,6 +9,8 @@ public final class AlarmModule: Module {
   private static let previewDuration: TimeInterval = 4
 
   private var observer: NSObjectProtocol?
+  private var terminationObserver: NSObjectProtocol?
+  private var ringingID: String?
   private var updates: Task<Void, Never>?
   private var previewTimer: Timer?
   private lazy var ringer = InAppRinger(guardsSystemVolume: true)
@@ -23,6 +26,12 @@ public final class AlarmModule: Module {
       ) { [weak self] _ in self?.sendEvent("onAlarmStateChanged", [:]) }
       #if canImport(AlarmKit)
       if #available(iOS 26.0, *) {
+        self.terminationObserver = NotificationCenter.default.addObserver(
+          forName: UIApplication.willTerminateNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+          guard let self = self, self.ringer.isActive, let id = self.ringingID else { return }
+          AlarmKitBridge.ringAfterTermination(id)
+        }
         self.updates = Task {
           for await alarms in AlarmManager.shared.alarmUpdates {
             if Task.isCancelled { break }
@@ -34,7 +43,9 @@ public final class AlarmModule: Module {
     }
     OnDestroy {
       self.updates?.cancel()
-      if let observer = self.observer { NotificationCenter.default.removeObserver(observer) }
+      for observer in [self.observer, self.terminationObserver].compactMap({ $0 }) {
+        NotificationCenter.default.removeObserver(observer)
+      }
       DispatchQueue.main.async {
         self.ringer.stop()
         self.previewer.stop()
@@ -85,6 +96,7 @@ public final class AlarmModule: Module {
           return
         }
         let handOver = { _ = Task { await AlarmKitBridge.handOverToApp(id) } }
+        self.ringingID = id
         if !self.ringer.isActive { handOver() }
         try self.ringer.start(RingSettings(settings), onHeartbeat: handOver)
         return

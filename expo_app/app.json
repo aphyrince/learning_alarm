@@ -2,7 +2,7 @@
     "expo": {
         "name": "공부 알람",
         "slug": "learningalarmapp",
-        "version": "1.0.0",
+        "version": "2.1.0",
         "orientation": "portrait",
         "icon": "./assets/images/appIcon3.png",
         "scheme": "learningalarmapp",

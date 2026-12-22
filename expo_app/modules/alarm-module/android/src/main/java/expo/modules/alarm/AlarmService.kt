@@ -23,6 +23,10 @@ import org.json.JSONObject
 private const val NOTIFICATION_ID = 781042
 private const val CHANNEL_ID = "native_alarm"
 private const val SOUND_RETRY_MS = 5000L
+private const val START_RETRY_MS = 10_000L
+private const val WATCHDOG_REFRESH_MS = 30_000L
+/** 울리는 동안 계속 미루므로 WATCHDOG_REFRESH_MS보다 길어야 한다. */
+private const val WATCHDOG_DELAY_MS = 60_000L
 
 /**
  * 울리는 알람의 소리와 진동을 담당한다. 앱 화면과 무관하게 동작하며,
@@ -36,6 +40,13 @@ class AlarmService : Service() {
   private val handler = Handler(Looper.getMainLooper())
   private val retrySound = Runnable { startSound() }
   private val endPause = Runnable { resumeFromPause() }
+  /** 프로세스가 갑자기 죽어 더 미루지 못하면, 예약해 둔 시각에 다시 울린다. */
+  private val watchdog = object : Runnable {
+    override fun run() {
+      scheduleResume(WATCHDOG_DELAY_MS)
+      handler.postDelayed(this, WATCHDOG_REFRESH_MS)
+    }
+  }
   private val audio by lazy { getSystemService(AudioManager::class.java) }
   private val vibrator by lazy { AlarmVibrator(this) }
   private val volumeGuard by lazy { AlarmVolumeGuard(this) }
@@ -72,10 +83,27 @@ class AlarmService : Service() {
     } catch (error: Exception) {
       Log.e("LearningAlarm", "Could not start alarm service", error)
       markStartFailed()
+      // 백그라운드에서 되살아난 서비스는 시작이 거부될 수 있어, 허용되는 정확한 알람으로 다시 시작한다.
+      scheduleResume(START_RETRY_MS)
       stopSelf()
       START_NOT_STICKY
     } finally {
       AlarmWakeLock.release()
+    }
+  }
+
+  /** 최근 앱에서 앱을 지우면 기기에 따라 서비스까지 종료되므로, 곧바로 다시 울리도록 예약한다. */
+  override fun onTaskRemoved(rootIntent: Intent?) {
+    super.onTaskRemoved(rootIntent)
+    resumeFromPause()
+    scheduleResume()
+  }
+
+  private fun scheduleResume(delayMs: Long? = null) {
+    try {
+      if (delayMs == null) AlarmStore.scheduleResume(this) else AlarmStore.scheduleResume(this, delayMs)
+    } catch (error: Exception) {
+      Log.e("LearningAlarm", "Could not schedule alarm resume", error)
     }
   }
 
@@ -96,6 +124,7 @@ class AlarmService : Service() {
     vibrator.start(alarm.vibrationStrength)
     if (alarm.soundVolume > 0) volumeGuard.start()
     startSound()
+    watchdog.run()
   }
 
   /**
@@ -129,6 +158,7 @@ class AlarmService : Service() {
     isActive = false
     ringingOccurrenceId = null
     pausedUntil = 0L
+    handler.removeCallbacks(watchdog)
     handler.removeCallbacks(endPause)
     handler.removeCallbacks(retrySound)
     releasePlayer()

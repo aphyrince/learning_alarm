@@ -266,6 +266,7 @@ const en: Record<TranslationKey, string> = {
     'user.name': 'Name',
     'user.code': 'Verification code',
     'user.login': 'Log in',
+    'user.loginHint': 'Log in to manage your alarms and coins',
     'user.signup': 'Sign up',
     'user.logout': 'Log out',
     'user.brand': 'Learning Alarm',

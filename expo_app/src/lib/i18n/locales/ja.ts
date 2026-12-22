@@ -266,6 +266,7 @@ const ja: Record<TranslationKey, string> = {
     'user.name': '名前',
     'user.code': '認証番号',
     'user.login': 'ログイン',
+    'user.loginHint': 'ログインしてアラームとコインを管理しましょう',
     'user.signup': '新規登録',
     'user.logout': 'ログアウト',
     'user.brand': '学びアラーム',
