@@ -66,7 +66,8 @@ const ko = {
     'alarm.loginRequired': '로그인이 필요합니다',
     'alarm.loginRequiredBody': '로그인 후 알람을 추가할 수 있습니다.',
     'alarm.resumeTitle': '이전에 준비된 문제가 있어요',
-    'alarm.resumeBody': '알람을 끄기 전에 준비해 둔 문제를 다시 사용할까요?\n• 문제 준비 비용은 다시 차감되지 않아요.\n• 오답·패스 페널티 코인은 다시 예약(차감)되고, 정답을 맞히면 돌려받아요.',
+    'alarm.resumeBody':
+        '알람을 끄기 전에 준비해 둔 문제를 다시 사용할까요?\n• 문제 준비 비용은 다시 차감되지 않아요.\n• 오답·패스 페널티 코인은 다시 예약(차감)되고, 정답을 맞히면 돌려받아요.',
     'alarm.resumeNew': '새 문제 준비',
     'alarm.resumeHeld': '이전 문제 사용',
     'alarm.preparedTitle': '준비된 문제가 있어요',
@@ -91,7 +92,8 @@ const ko = {
     'form.previewHint': '현재 선택한 소리와 진동을 미리 재생합니다.',
     'form.previewFailed': '미리듣기에 실패했습니다.',
     'form.silent': '소리와 진동이 모두 꺼지면 알람을 알 수 없어요. 하나는 켜 주세요.',
-    'form.iosVibration': '앱이 닫혀 있을 때의 시스템 알람 진동은 iOS가 정합니다. 앱이 열려 울리는 동안에는 이 설정을 따릅니다.',
+    'form.iosVibration':
+        '앱이 닫혀 있을 때의 시스템 알람 진동은 iOS가 정합니다. 앱이 열려 울리는 동안에는 이 설정을 따릅니다.',
     'form.soundUnsupported': '이 환경에서는 알람음과 진동을 설정할 수 없습니다.',
     'form.topic': '문제 주제',
     'form.topicPlaceholder': '예: 영어 단어, 한국사',
@@ -99,7 +101,8 @@ const ko = {
     'form.difficulty': '난이도',
     'form.customDifficulty': '커스텀 난이도 설명',
     'form.customDifficultyPlaceholder': '예: 대학교 1학년 미적분 수준, 개념 응용 위주',
-    'form.customDifficultyHint': '원하는 난이도를 자유롭게 적어 주세요. 이 설명에 맞춰 문제를 만듭니다.',
+    'form.customDifficultyHint':
+        '원하는 난이도를 자유롭게 적어 주세요. 이 설명에 맞춰 문제를 만듭니다.',
     'form.customDifficultyMissing': '커스텀 난이도를 입력해 주세요.',
     'form.challenge': '상위 난이도 문제 비율 (%)',
     'form.challengeHint': '0부터 100까지 입력해 주세요. 기본값은 0%입니다.',
@@ -107,7 +110,8 @@ const ko = {
     'form.prepareTiming': '문제 준비 시점',
     'form.prepareHours': '시간 전에 준비',
     'form.prepareHoursInvalid': '{min}부터 {max}까지의 정수를 입력해 주세요.',
-    'form.prepareCost': '문제를 준비할 때 문제 준비 비용과 오답·패스 페널티 코인이 먼저 차감되고, 정답을 맞히면 페널티 코인은 돌려받습니다.',
+    'form.prepareCost':
+        '문제를 준비할 때 문제 준비 비용과 오답·패스 페널티 코인이 먼저 차감되고, 정답을 맞히면 페널티 코인은 돌려받습니다.',
 
     // 벨소리 종류
     'sound.alarm': '알람음',
@@ -118,9 +122,12 @@ const ko = {
     'prepare.after_solve': '문제 푼 직후',
     'prepare.before_alarm': '알람 몇 시간 전',
     'prepare.none': '자동 준비 안 함',
-    'prepare.after_solve.description': '알람을 만들거나 켤 때, 그리고 준비된 문제를 푼 직후에 다음 문제를 준비합니다.',
-    'prepare.before_alarm.description': '앱이 켜져 있을 때 정한 시각이 되면 문제를 준비합니다. 앱이 꺼져 있었다면 알람이 울릴 때 준비합니다.',
-    'prepare.none.description': '알람이 울릴 때 문제를 준비합니다. 그때 코인이 부족하면 간단한 계산 문제를 풀어야 알람이 꺼집니다.',
+    'prepare.after_solve.description':
+        '알람을 만들거나 켤 때, 그리고 준비된 문제를 푼 직후에 다음 문제를 준비합니다.',
+    'prepare.before_alarm.description':
+        '앱이 켜져 있을 때 정한 시각이 되면 문제를 준비합니다. 앱이 꺼져 있었다면 알람이 울릴 때 준비합니다.',
+    'prepare.none.description':
+        '알람이 울릴 때 문제를 준비합니다. 그때 코인이 부족하면 간단한 계산 문제를 풀어야 알람이 꺼집니다.',
     'badge.ready': '준비 완료',
     'badge.preparing': '준비 중',
     'badge.failed': '준비 실패',
@@ -135,7 +142,8 @@ const ko = {
 
     // 알람 예약 안내
     'sync.prepareFailed': '문제 준비 대기',
-    'sync.prepareFailedBody': '알람은 저장됐지만 문제 준비에 실패했어요. 코인 잔액과 네트워크를 확인해 주세요.',
+    'sync.prepareFailedBody':
+        '알람은 저장됐지만 문제 준비에 실패했어요. 코인 잔액과 네트워크를 확인해 주세요.',
     'sync.noModule': '알람 모듈 없음',
     'sync.noModuleBody': '네이티브 알람을 사용하려면 Development Build를 설치해 주세요.',
     'sync.exactAlarm': '알람 권한 필요',
@@ -151,8 +159,10 @@ const ko = {
     'ringing.hint': '문제를 풀어야 알람이 꺼져요.',
     'ringing.solve': '문제 풀기',
     'solving.preparing': '문제를 준비하고 있어요',
-    'solving.loadFailed': '문제를 불러오지 못했어요. 다시 시도하거나 계산 문제를 풀어 알람을 꺼 주세요.',
-    'solving.stateFailed': '풀이 상태를 저장하거나 복구하지 못했어요. 계산 문제를 풀면 알람을 끌 수 있어요.',
+    'solving.loadFailed':
+        '문제를 불러오지 못했어요. 다시 시도하거나 계산 문제를 풀어 알람을 꺼 주세요.',
+    'solving.stateFailed':
+        '풀이 상태를 저장하거나 복구하지 못했어요. 계산 문제를 풀면 알람을 끌 수 있어요.',
     'solving.useArithmetic': '계산 문제로 끄기',
     'solving.refundNotice': '정답이면 예약된 페널티 코인을 돌려드려요.',
     'solving.submit': '제출하기',
@@ -247,11 +257,13 @@ const ko = {
     'purchase.conflict': '이미 다른 계정에서 처리된 결제입니다.',
     'purchase.environmentMismatch': '결제 환경이 서버 설정과 일치하지 않습니다.',
     'purchase.accountMismatch': '다른 계정으로 진행된 결제입니다.',
-    'purchase.balanceLimit': '코인 보유 한도를 넘어 충전할 수 없습니다. 결제는 반영되지 않았습니다.',
+    'purchase.balanceLimit':
+        '코인 보유 한도를 넘어 충전할 수 없습니다. 결제는 반영되지 않았습니다.',
     'purchase.unknownProduct': '서버에 등록되지 않은 상품입니다.',
     'purchase.storeDisabled': '이 스토어 결제는 아직 사용할 수 없습니다.',
     'purchase.invalidTransaction': '결제 내역을 확인하지 못했습니다.',
-    'purchase.providerUnavailable': '스토어 확인이 지연되고 있습니다. 잠시 후 앱을 다시 열어 주세요.',
+    'purchase.providerUnavailable':
+        '스토어 확인이 지연되고 있습니다. 잠시 후 앱을 다시 열어 주세요.',
     'purchase.alreadyOwned': '이미 구매한 상품입니다. 앱을 다시 열어 결제를 반영해 주세요.',
     'purchase.network': '네트워크 오류로 결제하지 못했습니다. 연결을 확인해 주세요.',
     'purchase.itemUnavailable': '현재 구매할 수 없는 상품입니다.',
@@ -269,7 +281,7 @@ const ko = {
     'user.login': '로그인',
     'user.signup': '회원가입',
     'user.logout': '로그아웃',
-    'user.brand': '배움알람',
+    'user.brand': '공부알람',
     'user.nameOrEmailTaken': '이미 사용 중인 이름 또는 이메일입니다.',
     'user.verified': '이메일 인증이 완료되었습니다.',
     'login.title': '다시 만나서 반가워요',
@@ -297,7 +309,8 @@ const ko = {
     'signup.loginAfterVerify': '이메일 인증이 완료되었습니다. 로그인 화면에서 로그인해 주세요.',
     'signup.resendFailed': '인증번호를 다시 보내지 못했습니다. 잠시 후 다시 시도해 주세요.',
     'signup.goLogin': '로그인하기',
-    'signup.codeSent': '{email}로 보낸 인증번호를 입력해 주세요. 인증 완료 전까지 계정은 생성되지 않습니다.',
+    'signup.codeSent':
+        '{email}로 보낸 인증번호를 입력해 주세요. 인증 완료 전까지 계정은 생성되지 않습니다.',
     'signup.verify': '이메일 인증하고 가입하기',
     'signup.resend': '인증번호 다시 받기',
     'signup.cancel': '가입 취소',
@@ -322,13 +335,16 @@ const ko = {
     'verify.sentTo': '{email}로 인증번호를 보냈습니다.',
     'verify.sendFailed': '인증 메일을 보내지 못했습니다. 다시 시도해 주세요.',
     'verify.codeLength': '{length}자리 숫자를 입력해 주세요.',
-    'verify.instruction': '{email}로 받은 {length}자리 인증번호를 입력해 주세요. 인증번호는 {minutes}분 동안 유효합니다.',
+    'verify.instruction':
+        '{email}로 받은 {length}자리 인증번호를 입력해 주세요. 인증번호는 {minutes}분 동안 유효합니다.',
     'verify.submit': '인증하기',
     'verify.resend': '인증번호 재전송',
     'verify.resendIn': '인증번호 재전송 ({time})',
     'verify.later': '나중에 하기',
-    'verify.codeInvalid': '인증번호가 올바르지 않거나 만료되었습니다. 다시 확인하거나 새 번호를 받아 주세요.',
-    'verify.tooManyAttempts': '인증번호를 너무 많이 틀렸습니다. 잠시(약 10분) 후 다시 시도해 주세요.',
+    'verify.codeInvalid':
+        '인증번호가 올바르지 않거나 만료되었습니다. 다시 확인하거나 새 번호를 받아 주세요.',
+    'verify.tooManyAttempts':
+        '인증번호를 너무 많이 틀렸습니다. 잠시(약 10분) 후 다시 시도해 주세요.',
     'verify.failed': '인증에 실패했습니다. 서버 연결을 확인해 주세요.',
     'verify.cooldown': '인증번호를 이미 보냈습니다. 메일함을 확인하고, 잠시 후 다시 요청해 주세요.',
     'verify.mailDown': '지금은 인증 메일을 보낼 수 없습니다. 잠시 후 다시 시도해 주세요.',

@@ -10,6 +10,7 @@ import { router } from 'expo-router';
 import { z } from 'zod';
 import { useTranslation } from '@/features/settings/hooks/useTranslation';
 import { ApiError } from '@/lib/api/request';
+import PageLayout from '@/shared/PageLayout';
 
 export default function SignupScreen() {
     const { t } = useTranslation();
@@ -59,9 +60,11 @@ export default function SignupScreen() {
             setVerificationPending(true);
         } catch (error) {
             console.error(error);
-            setErrorMessage(error instanceof ApiError && error.status === 409
-                ? t('user.nameOrEmailTaken')
-                : t('signup.failed'));
+            setErrorMessage(
+                error instanceof ApiError && error.status === 409
+                    ? t('user.nameOrEmailTaken')
+                    : t('signup.failed'),
+            );
             return;
         }
     };
@@ -73,9 +76,11 @@ export default function SignupScreen() {
             setEmailVerified(true);
         } catch (error) {
             console.error(error);
-            setErrorMessage(error instanceof ApiError && error.status === 400
-                ? t('signup.codeInvalid')
-                : t('signup.verifyFailed'));
+            setErrorMessage(
+                error instanceof ApiError && error.status === 400
+                    ? t('signup.codeInvalid')
+                    : t('signup.verifyFailed'),
+            );
             return;
         }
         try {
@@ -93,97 +98,122 @@ export default function SignupScreen() {
             await mutateAsync({ name: name.trim(), password, email: email.trim() });
         } catch (error) {
             console.error(error);
-            setErrorMessage(error instanceof ApiError && error.status === 409
-                ? t('user.nameOrEmailTaken')
-                : t('signup.resendFailed'));
+            setErrorMessage(
+                error instanceof ApiError && error.status === 409
+                    ? t('user.nameOrEmailTaken')
+                    : t('signup.resendFailed'),
+            );
         }
     };
 
     return (
-        <AuthLayout title={t('signup.title')} subtitle={t('signup.subtitle')}>
-            <View className='gap-5'>
-                {emailVerified ? (
-                    <>
-                        <Text className='text-success'>{t('user.verified')}</Text>
-                        <ConFirmButton size='md' onPress={() => router.replace('/user/login')} text={t('signup.goLogin')} />
-                    </>
-                ) : verificationPending ? (
-                    <>
-                        <Text className='text-foreground-secondary'>
-                            {t('signup.codeSent', { email: email.trim() })}
-                        </Text>
-                        <InputCard
-                            label={t('user.code')}
-                            value={verificationCode}
-                            onChangeText={(value) => setVerificationCode(value.replace(/\D/g, '').slice(0, 6))}
-                            placeholder='000000'
-                            keyboardType='number-pad'
-                            maxLength={6}
-                        />
-                        {errorMessage ? <Text className='text-danger'>{errorMessage}</Text> : null}
-                        <ConFirmButton
-                            size='md'
-                            isPending={verifyPending || loginPending}
-                            disabled={verificationCode.length !== 6}
-                            onPress={handleVerify}
-                            text={t('signup.verify')}
-                        />
-                        <TouchableOpacity disabled={isPending} onPress={handleResend} className='items-center py-2'>
-                            <Text className='text-primary'>{t('signup.resend')}</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={() => router.replace('/user/login')} className='items-center py-2'>
-                            <Text className='text-foreground-secondary'>{t('signup.cancel')}</Text>
-                        </TouchableOpacity>
-                    </>
-                ) : (
-                    <>
-                        <InputCard
-                            label={t('user.name')}
-                            value={name}
-                            onChangeText={setName}
-                            placeholder={t('signup.namePlaceholder')}
-                        />
-                        <InputCard
-                            label={t('user.email')}
-                            value={email}
-                            onChangeText={setEmail}
-                            placeholder='example@test.com'
-                            keyboardType='email-address'
-                        />
-                        <InputCard
-                            label={t('user.password')}
-                            value={password}
-                            onChangeText={setPassword}
-                            placeholder={t('signup.passwordPlaceholder')}
-                            secure
-                        />
-                        <InputCard
-                            label={t('signup.passwordConfirm')}
-                            value={passwordConfirm}
-                            onChangeText={setPasswordConfirm}
-                            placeholder={t('signup.passwordConfirm')}
-                            secure
-                        />
-                        {errorMessage ? <Text className='text-danger'>{errorMessage}</Text> : null}
-                        <ConFirmButton
-                            size='md'
-                            isPending={isPending || checking}
-                            onPress={handleSignup}
-                            text={t('signup.submit')}
-                        />
-                        <TouchableOpacity
-                            disabled={checking || isPending || loginPending}
-                            onPress={() => router.replace('/user/login')}
-                            className='items-center py-2'
-                        >
+        <PageLayout title={<></>}>
+            <AuthLayout title={t('signup.title')} subtitle={t('signup.subtitle')}>
+                <View className='gap-5'>
+                    {emailVerified ? (
+                        <>
+                            <Text className='text-success'>{t('user.verified')}</Text>
+                            <ConFirmButton
+                                size='md'
+                                onPress={() => router.replace('/user/login')}
+                                text={t('signup.goLogin')}
+                            />
+                        </>
+                    ) : verificationPending ? (
+                        <>
                             <Text className='text-foreground-secondary'>
-                                {t('signup.haveAccount')}{' '}
-                                <Text className='text-primary font-semibold'>{t('user.login')}</Text>
+                                {t('signup.codeSent', { email: email.trim() })}
                             </Text>
-                        </TouchableOpacity>
-                    </>
-                )}
-            </View>
-        </AuthLayout>
+                            <InputCard
+                                label={t('user.code')}
+                                value={verificationCode}
+                                onChangeText={(value) =>
+                                    setVerificationCode(value.replace(/\D/g, '').slice(0, 6))
+                                }
+                                placeholder='000000'
+                                keyboardType='number-pad'
+                                maxLength={6}
+                            />
+                            {errorMessage ? (
+                                <Text className='text-danger'>{errorMessage}</Text>
+                            ) : null}
+                            <ConFirmButton
+                                size='md'
+                                isPending={verifyPending || loginPending}
+                                disabled={verificationCode.length !== 6}
+                                onPress={handleVerify}
+                                text={t('signup.verify')}
+                            />
+                            <TouchableOpacity
+                                disabled={isPending}
+                                onPress={handleResend}
+                                className='items-center py-2'
+                            >
+                                <Text className='text-primary'>{t('signup.resend')}</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                onPress={() => router.replace('/user/login')}
+                                className='items-center py-2'
+                            >
+                                <Text className='text-foreground-secondary'>
+                                    {t('signup.cancel')}
+                                </Text>
+                            </TouchableOpacity>
+                        </>
+                    ) : (
+                        <>
+                            <InputCard
+                                label={t('user.name')}
+                                value={name}
+                                onChangeText={setName}
+                                placeholder={t('signup.namePlaceholder')}
+                            />
+                            <InputCard
+                                label={t('user.email')}
+                                value={email}
+                                onChangeText={setEmail}
+                                placeholder='example@test.com'
+                                keyboardType='email-address'
+                            />
+                            <InputCard
+                                label={t('user.password')}
+                                value={password}
+                                onChangeText={setPassword}
+                                placeholder={t('signup.passwordPlaceholder')}
+                                secure
+                            />
+                            <InputCard
+                                label={t('signup.passwordConfirm')}
+                                value={passwordConfirm}
+                                onChangeText={setPasswordConfirm}
+                                placeholder={t('signup.passwordConfirm')}
+                                secure
+                            />
+                            {errorMessage ? (
+                                <Text className='text-danger'>{errorMessage}</Text>
+                            ) : null}
+                            <ConFirmButton
+                                size='md'
+                                isPending={isPending || checking}
+                                onPress={handleSignup}
+                                text={t('signup.submit')}
+                            />
+                            <TouchableOpacity
+                                disabled={checking || isPending || loginPending}
+                                onPress={() => router.replace('/user/login')}
+                                className='items-center py-2'
+                            >
+                                <Text className='text-foreground-secondary'>
+                                    {t('signup.haveAccount')}{' '}
+                                    <Text className='text-primary font-semibold'>
+                                        {t('user.login')}
+                                    </Text>
+                                </Text>
+                            </TouchableOpacity>
+                        </>
+                    )}
+                </View>
+            </AuthLayout>
+        </PageLayout>
     );
 }

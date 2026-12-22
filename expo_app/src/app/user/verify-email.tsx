@@ -20,7 +20,11 @@ import {
 
 export default function VerifyEmailScreen() {
     const { t } = useTranslation();
-    const { auto, sent, sendFailed } = useLocalSearchParams<{ auto?: string; sent?: string; sendFailed?: string }>();
+    const { auto, sent, sendFailed } = useLocalSearchParams<{
+        auto?: string;
+        sent?: string;
+        sendFailed?: string;
+    }>();
     const { features } = useFeatures();
     const policy = features.emailVerification;
     const { data: user, isPending: userPending } = useUser();
@@ -98,15 +102,13 @@ export default function VerifyEmailScreen() {
     return (
         <PageLayout title={t('verify.title')}>
             <View className='gap-6'>
-                {status.isPending && <Text className='text-foreground-secondary'>{t('common.loading')}</Text>}
-                {status.isError && (
-                    <Text className='text-danger'>{t('verify.statusFailed')}</Text>
+                {status.isPending && (
+                    <Text className='text-foreground-secondary'>{t('common.loading')}</Text>
                 )}
+                {status.isError && <Text className='text-danger'>{t('verify.statusFailed')}</Text>}
 
                 {status.data && !status.data.email && (
-                    <Text className='text-foreground-secondary'>
-                        {t('verify.noEmail')}
-                    </Text>
+                    <Text className='text-foreground-secondary'>{t('verify.noEmail')}</Text>
                 )}
 
                 {status.data?.verified && (
@@ -160,7 +162,9 @@ export default function VerifyEmailScreen() {
                                         }
                                     >
                                         {secondsLeft > 0
-                                            ? t('verify.resendIn', { time: formatCountdown(secondsLeft) })
+                                            ? t('verify.resendIn', {
+                                                  time: formatCountdown(secondsLeft),
+                                              })
                                             : t('verify.resend')}
                                     </Text>
                                 </TouchableOpacity>
