@@ -20,8 +20,8 @@ function hash(value: string) {
     return createHash('sha256').update(value).digest('hex');
 }
 
-function codeHash(userId: string, code: string) {
-    return hash(`verify-code:${userId}:${code}`);
+function codeHash(userId: string, code: string, purpose: 'verify' | 'reset' = 'verify') {
+    return hash(`${purpose}-code:${userId}:${code}`);
 }
 
 function signupCodeHash(email: string, code: string) {
@@ -54,7 +54,12 @@ export function createEmailService(options: {
         }
     }
 
-    async function insertVerificationCode(userId: string, email: string) {
+    async function insertCode(
+        userId: string,
+        email: string,
+        purpose: 'verify' | 'reset',
+        expectedPasswordHash?: string,
+    ) {
         // The code is stored only as a user-bound hash; a duplicate hash retries with a new code.
         for (let attempt = 0; attempt < 3; attempt++) {
             const code = newCode();
@@ -63,11 +68,12 @@ export function createEmailService(options: {
                 inserted = await options.repository.insertToken({
                     userId,
                     email,
-                    purpose: 'verify',
-                    tokenHash: codeHash(userId, code),
+                    purpose,
+                    tokenHash: codeHash(userId, code, purpose),
                     expiresAt: new Date(
                         now().getTime() + emailVerificationPolicy.codeTtlSeconds * 1000,
                     ),
+                    ...(expectedPasswordHash === undefined ? {} : { expectedPasswordHash }),
                 });
             } catch {
                 continue;
@@ -108,13 +114,13 @@ export function createEmailService(options: {
         });
         if (!inserted)
             throw new HttpError(409, 'EMAIL_CHANGED', 'Account email changed; retry the request.');
-        const code = purpose === 'verify' ? await insertVerificationCode(userId, email) : undefined;
+        const code = await insertCode(userId, email, purpose, expectedPasswordHash);
         try {
             await options.provider.send({
                 to: email,
                 purpose,
                 token,
-                ...(code === undefined ? {} : { code }),
+                code,
             });
         } catch {
             throw new HttpError(
@@ -299,6 +305,38 @@ export function createEmailService(options: {
                 }))
             ) {
                 throw new HttpError(400, 'INVALID_EMAIL_TOKEN', 'Invalid or expired email token.');
+            }
+        },
+        async resetWithCode(email: string, code: string, newPassword: string, ip: string) {
+            const normalizedEmail = email.trim().toLowerCase();
+            await limit(`password-reset-confirm:${ip}`);
+            if (
+                !(await options.authRepository.consumeRateLimit(
+                    hash(`password-reset-code:${normalizedEmail}`),
+                    emailVerificationPolicy.maxAttempts,
+                    emailVerificationPolicy.attemptWindowSeconds * 1000,
+                    now(),
+                ))
+            ) {
+                throw new HttpError(
+                    429,
+                    'TOO_MANY_CODE_ATTEMPTS',
+                    'Too many incorrect codes. Try again later.',
+                );
+            }
+            // Hash before the lookup so unknown emails take about as long as known ones.
+            const newPasswordHash = await hashPassword(newPassword);
+            const user = await options.repository.findVerifiedPasswordUserByEmail(normalizedEmail);
+            if (
+                !user ||
+                !(await options.repository.consumeToken({
+                    tokenHash: codeHash(user.id, code, 'reset'),
+                    purpose: 'reset',
+                    now: now(),
+                    newPasswordHash,
+                }))
+            ) {
+                throw new HttpError(400, 'INVALID_EMAIL_CODE', 'Invalid or expired email code.');
             }
         },
         async change(userId: string, oldPassword: string, newPassword: string, ip: string) {

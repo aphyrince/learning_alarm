@@ -4,7 +4,7 @@ export interface EmailMessage {
     to: string;
     purpose: 'verify' | 'reset';
     token: string;
-    // Six-digit code typed into the app; present for verification messages.
+    // Six-digit code typed into the app.
     code?: string;
 }
 
@@ -43,6 +43,12 @@ export function renderEmail(message: EmailMessage): { subject: string; text: str
         return {
             subject: '[배움알람] 이메일 인증',
             text: `인증 코드: ${message.token}\n본인이 요청하지 않았다면 이 메일을 무시해 주세요.`,
+        };
+    }
+    if (message.code) {
+        return {
+            subject: '[배움알람] 비밀번호 재설정 인증번호',
+            text: `인증번호는 ${message.code} 입니다.\n10분 안에 앱에서 입력하고 새 비밀번호를 설정해 주세요. 본인이 요청하지 않았다면 이 메일을 무시해 주세요.`,
         };
     }
     return {

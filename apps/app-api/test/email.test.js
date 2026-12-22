@@ -93,6 +93,63 @@ test('email verification and password reset use one-time hashed tokens', async (
     assert.equal(revoked, true);
 });
 
+test('password reset codes are bound to the email, single-use and attempt limited', async (t) => {
+    const user = {
+        id: randomUUID(), email: 'user@example.com', emailVerifiedAt: new Date(),
+        passwordHash: await hashPassword('old password'),
+    };
+    const { service, provider, clock } = codeFixture({
+        repository: resetRepository(user),
+    });
+    const app = buildApp({
+        logger: false,
+        authService: { async authenticate() { return { userId: user.id, role: 'user' }; } },
+        userService: { async getById() {}, async deleteAccount() {} },
+        emailService: service,
+    });
+    t.after(() => app.close());
+    const request = (email) => app.inject({
+        method: 'POST', url: '/v1/auth/password/reset/request', payload: { email },
+    });
+    const confirm = (email, code, newPassword = 'new password') => app.inject({
+        method: 'POST', url: '/v1/auth/password/reset/verify-code', payload: { email, code, newPassword },
+    });
+
+    assert.equal((await request(user.email)).statusCode, 202);
+    const { code, purpose } = provider.messages[0];
+    assert.equal(purpose, 'reset');
+    assert.match(code, /^\d{6}$/);
+    assert.equal((await confirm('other@example.com', code)).statusCode, 400);
+    assert.equal((await confirm(user.email, code, 'short')).statusCode, 400);
+    assert.equal(await verifyPassword('old password', user.passwordHash), true);
+    assert.equal((await confirm('USER@example.com', code)).statusCode, 204);
+    assert.equal(await verifyPassword('new password', user.passwordHash), true);
+    assert.equal((await confirm(user.email, code, 'another password')).statusCode, 400);
+
+    await request(user.email);
+    clock.value = new Date(clock.value.getTime() + 10 * 60 * 1000 + 1000);
+    assert.equal((await confirm(user.email, provider.messages[1].code)).statusCode, 400);
+    await confirm(user.email, '000000');
+    await confirm(user.email, '000000');
+    assert.equal((await confirm(user.email, '000000')).statusCode, 429);
+    assert.equal(await verifyPassword('new password', user.passwordHash), true);
+});
+
+function resetRepository(user) {
+    const tokens = new Map();
+    return {
+        async findVerifiedPasswordUserByEmail(email) { return email === user.email ? { ...user } : null; },
+        async insertToken(input) { tokens.set(input.tokenHash, { ...input, consumed: false }); return true; },
+        async consumeToken(input) {
+            const token = tokens.get(input.tokenHash);
+            if (!token || token.consumed || token.purpose !== input.purpose || token.expiresAt <= input.now) return false;
+            token.consumed = true;
+            user.passwordHash = input.newPasswordHash;
+            return true;
+        },
+    };
+}
+
 test('mock email provider is forbidden in production', () => {
     assert.throws(() => createMockEmailProvider('production'), /production/);
 });

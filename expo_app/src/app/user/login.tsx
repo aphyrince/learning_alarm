@@ -85,9 +85,9 @@ export default function LoginScreen() {
                             <Text className='text-primary font-semibold'>{t('user.signup')}</Text>
                         </TouchableOpacity>
 
-                        <TouchableOpacity disabled accessibilityState={{ disabled: true }}>
+                        <TouchableOpacity onPress={() => router.push('/user/recovery')}>
                             <Text className='text-foreground-secondary'>
-                                {t('login.recoveryPending')}
+                                {t('recovery.title')}
                             </Text>
                         </TouchableOpacity>
                     </View>

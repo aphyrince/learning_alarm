@@ -15,6 +15,13 @@ const emailStatusResponse = z.object({
 });
 export const resetRequestBody = z.object({ email: z.email().max(254) }).strict();
 export const resetPasswordBody = z.object({ token, newPassword: password }).strict();
+export const resetPasswordCodeBody = z
+    .object({
+        email: z.string().trim().pipe(z.email().max(254)),
+        code: z.string().regex(/^\d{6}$/),
+        newPassword: password,
+    })
+    .strict();
 export const changePasswordBody = z
     .object({
         oldPassword: z.string().min(1).max(128),
@@ -44,6 +51,11 @@ export const emailPublicRoutes: FastifyPluginAsync<{ service: EmailService }> = 
     app.post('/auth/password/reset', async (request, reply) => {
         const body = resetPasswordBody.parse(request.body);
         await service.reset(body.token, body.newPassword, request.ip);
+        return reply.code(204).send();
+    });
+    app.post('/auth/password/reset/verify-code', async (request, reply) => {
+        const body = resetPasswordCodeBody.parse(request.body);
+        await service.resetWithCode(body.email, body.code, body.newPassword, request.ip);
         return reply.code(204).send();
     });
 };

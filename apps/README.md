@@ -409,8 +409,9 @@ Authenticated users may request a six-digit verification code with
 `POST /v1/auth/email/verify`.
 `POST /v1/auth/password/reset/request` accepts an email and returns the same 202 for
 known and unknown addresses; only verified email accounts with a password are eligible.
-Complete a reset with `POST /v1/auth/password/reset`, or use the authenticated
-`POST /v1/auth/password/change`. Password changes and resets revoke all sessions.
+The app completes a reset with the emailed six-digit code through
+`POST /v1/auth/password/reset/verify-code` (`email`, `code`, `newPassword`). `POST /v1/auth/password/reset` still
+accepts the older one-time token. Signed-in users can use `POST /v1/auth/password/change`. Password changes and resets revoke all sessions.
 Email/password login does not require verified email.
 
 The in-memory mock email provider is for isolated development and tests only and
