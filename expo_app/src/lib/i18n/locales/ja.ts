@@ -249,6 +249,8 @@ const ja: Record<TranslationKey, string> = {
 
     'user.email': 'メールアドレス',
     'user.password': 'パスワード',
+    'user.showPassword': 'パスワードを表示',
+    'user.hidePassword': 'パスワードを隠す',
     'user.name': '名前',
     'user.code': '認証番号',
     'user.login': 'ログイン',

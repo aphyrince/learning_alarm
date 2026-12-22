@@ -249,6 +249,8 @@ const en: Record<TranslationKey, string> = {
 
     'user.email': 'Email',
     'user.password': 'Password',
+    'user.showPassword': 'Show password',
+    'user.hidePassword': 'Hide password',
     'user.name': 'Name',
     'user.code': 'Verification code',
     'user.login': 'Log in',

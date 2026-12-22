@@ -276,6 +276,8 @@ const ko = {
     // 계정
     'user.email': '이메일',
     'user.password': '비밀번호',
+    'user.showPassword': '비밀번호 표시',
+    'user.hidePassword': '비밀번호 숨기기',
     'user.name': '이름',
     'user.code': '인증번호',
     'user.login': '로그인',
