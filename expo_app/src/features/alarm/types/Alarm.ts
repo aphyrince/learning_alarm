@@ -1,3 +1,5 @@
+import type { NativeSoundType } from '../../../../modules/alarm-module/src';
+
 export default interface Alarm {
     id: string;
     userId: string;
@@ -17,4 +19,4 @@ export default interface Alarm {
 }
 
 export type PrepareTiming = 'after_solve' | 'before_alarm' | 'none';
-export type AlarmSoundType = 'alarm' | 'notification' | 'ringtone';
+export type AlarmSoundType = NativeSoundType;

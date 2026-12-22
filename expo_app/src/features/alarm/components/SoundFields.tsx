@@ -7,13 +7,11 @@ import Dropdown from '@/shared/Dropdown';
 import PressableScale from '@/shared/PressableScale';
 import Reveal from '@/shared/Reveal';
 import ThemedSwitch from '@/shared/ThemedSwitch';
-import { getAlarmModule, hasAlarmModule } from '../../../../modules/alarm-module/src';
-import type { AlarmSoundType } from '../types/Alarm';
+import { getAlarmModule, hasAlarmModule, nativeSoundTypes } from '../../../../modules/alarm-module/src';
 import { defaultSoundSettings, type SoundSettings } from '../utils/sound';
 import LevelSlider from './LevelSlider';
 import Text from '@/shared/Text';
 
-const soundTypes: AlarmSoundType[] = ['alarm', 'notification', 'ringtone'];
 const MIN_VIBRATION = 10;
 
 interface Props {
@@ -48,7 +46,7 @@ export default function SoundFields({ value, onChange }: Props) {
             <Dropdown
                 label={t('form.soundType')}
                 value={soundType}
-                options={soundTypes.map((type) => ({ value: type, label: t(`sound.${type}`) }))}
+                options={nativeSoundTypes.map((type) => ({ value: type, label: t(`sound.${type}`) }))}
                 onChange={(next) => onChange({ soundType: next })}
             />
             <LevelSlider

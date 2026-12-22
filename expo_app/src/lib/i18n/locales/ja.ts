@@ -106,6 +106,10 @@ const ja: Record<TranslationKey, string> = {
     'sound.alarm': 'アラーム音',
     'sound.notification': '通知音',
     'sound.ringtone': '着信音',
+    'sound.siren': 'サイレン',
+    'sound.digital': 'デジタル時計',
+    'sound.bell': 'ベル',
+    'sound.marimba': 'マリンバ',
 
     'prepare.after_solve': '問題を解いた直後',
     'prepare.before_alarm': 'アラームの数時間前',

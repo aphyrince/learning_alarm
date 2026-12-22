@@ -117,6 +117,10 @@ const ko = {
     'sound.alarm': '알람음',
     'sound.notification': '알림음',
     'sound.ringtone': '벨소리',
+    'sound.siren': '사이렌',
+    'sound.digital': '디지털 시계',
+    'sound.bell': '종소리',
+    'sound.marimba': '마림바',
 
     // 문제 준비
     'prepare.after_solve': '문제 푼 직후',

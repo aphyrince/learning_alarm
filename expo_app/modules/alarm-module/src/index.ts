@@ -3,7 +3,17 @@ import { Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import type { EventSubscription } from 'expo-modules-core';
 
-export type NativeSoundType = 'alarm' | 'notification' | 'ringtone';
+// Android의 AlarmSound.kt, iOS의 AlarmTone.swift와 같은 목록이어야 한다.
+export const nativeSoundTypes = [
+    'alarm',
+    'notification',
+    'ringtone',
+    'siren',
+    'digital',
+    'bell',
+    'marimba',
+] as const;
+export type NativeSoundType = (typeof nativeSoundTypes)[number];
 
 export interface RingSettings {
     soundType: NativeSoundType;

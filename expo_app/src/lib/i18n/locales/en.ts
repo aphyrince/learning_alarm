@@ -106,6 +106,10 @@ const en: Record<TranslationKey, string> = {
     'sound.alarm': 'Alarm',
     'sound.notification': 'Notification',
     'sound.ringtone': 'Ringtone',
+    'sound.siren': 'Siren',
+    'sound.digital': 'Digital clock',
+    'sound.bell': 'Bell',
+    'sound.marimba': 'Marimba',
 
     'prepare.after_solve': 'After solving',
     'prepare.before_alarm': 'Hours before the alarm',
