@@ -6,6 +6,7 @@
     "scripts": {
         "dev": "node --env-file-if-exists=.env --import tsx --watch src/server.ts",
         "build": "tsc -p tsconfig.json",
+        "vercel-build": "npm run build && node scripts/migrate-on-deploy.js",
         "start": "node --env-file-if-exists=.env dist/server.js",
         "test": "npm run build && node --test test/*.test.js",
         "test:integration:q3c": "node --env-file-if-exists=.env scripts/q3c.js",

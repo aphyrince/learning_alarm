@@ -54,6 +54,11 @@ node-postgres driver; other PostgreSQL URLs use the Neon serverless driver. Use 
 Neon pooled connection string with `sslmode=require` in deployed environments.
 `db:generate` and tests do not connect to a database.
 
+Vercel production builds run `npm run vercel-build` (see `apps/app-api/vercel.json`), which applies
+pending migrations with the deployment's `DATABASE_URL` before the new code goes live. A failed
+migration fails the build, so the previous deployment keeps serving. Preview builds skip this step;
+use `npm run db:migrate` for other databases.
+
 ## AI Question API
 
 ```sh
